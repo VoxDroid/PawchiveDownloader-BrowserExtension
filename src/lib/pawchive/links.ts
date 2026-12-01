@@ -121,22 +121,43 @@ function clean(raw: string): URL | null {
   }
 }
 
+/**
+ * A Mega key written after a link that lacks it: posts often put it after a
+ * space ("mega.nz/file/ID #KEY") or label it ("Key: KEY"). 22 characters for
+ * a folder, 43 for a file. Same rule as the desktop app.
+ */
+const MEGA_KEY_AFTER_RE =
+  /^[\s:：]*(?:(?:decryption\s+)?key|キー|復号キー|密钥|密鑰|키)?[\s:：=]*[#!]?([A-Za-z0-9_-]{43}|[A-Za-z0-9_-]{22})(?:[^A-Za-z0-9_-]|$)/i;
+
+function isMega(url: URL): boolean {
+  return ['mega.nz', 'mega.co.nz', 'mega.io'].includes(
+    url.hostname.replace(/^www\./, '').toLowerCase(),
+  );
+}
+
 /** File-host links in a post's HTML, in order, without duplicates. */
 export function fileHostLinks(contentHtml: string): string[] {
   const text = htmlToText(contentHtml);
-  const candidates = [
-    ...Array.from(contentHtml.matchAll(HREF_RE), (m) => m[1] ?? ''),
-    ...Array.from(text.matchAll(URL_RE), (m) => m[0]),
-  ];
-  const out: string[] = [];
+  const written = Array.from(text.matchAll(URL_RE), (m) => {
+    const raw = m[0];
+    const lacksKey = !raw.includes('#') && (clean(raw) ? isMega(clean(raw) as URL) : false);
+    const after = MEGA_KEY_AFTER_RE.exec(text.slice((m.index ?? 0) + raw.length));
+    return lacksKey && after ? `${raw}#${after[1]}` : raw;
+  });
+  const candidates = [...Array.from(contentHtml.matchAll(HREF_RE), (m) => m[1] ?? ''), ...written];
+  const urls: URL[] = [];
   for (const raw of candidates) {
     const url = clean(raw);
     if (!url || !isFileHost(url)) continue;
-    const s = url.href;
-    if (!out.includes(s)) out.push(s);
-    if (out.length >= 200) break;
+    if (!urls.some((u) => u.href === url.href)) urls.push(url);
+    if (urls.length >= 200) break;
   }
-  return out;
+  // A Mega link without its key cannot be opened: dropped when the same
+  // link with its key is there too.
+  const keyed = new Set(
+    urls.filter((u) => isMega(u) && u.hash.length > 1).map((u) => u.href.split('#')[0]),
+  );
+  return urls.filter((u) => !(isMega(u) && u.hash === '' && keyed.has(u.href))).map((u) => u.href);
 }
 
 /** Passwords written next to "password", "pass", "パスワード" and the like. */

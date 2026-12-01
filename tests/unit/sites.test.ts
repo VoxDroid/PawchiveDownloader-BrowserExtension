@@ -197,6 +197,28 @@ describe('outside links and passwords (same cases as the desktop app)', () => {
     ]);
   });
 
+  it('joins a Mega key written after the link', () => {
+    // As real posts write them: the key after a space, the link itself a
+    // hyperlink without it.
+    const html = `<p><a href="https://mega.nz/file/T4cm1IRK">https://mega.nz/file/T4cm1IRK</a> #cO7-iSoezOPlHu1ABmdziM-wHPUQeXimksZY7g3rJ5o</p>
+      <p>trailer : https://mega.nz/file/C59iTDIT #n9uLn5UMPxKP_3ve9LCwQ-IOnc5_OfUBsBlfjvfa04Q Hello guys</p>
+      <p>https://mega.nz/folder/AbCdEfGh</p><p>Decryption key: 9ELgROMHalKV81hwrtjixg</p>
+      <p>https://mega.nz/folder/ZzZzZzZz キー：GsrlRIZXgNCaDsKm5uGGcw</p>
+      <p>https://mega.nz/file/NoKey123 Password: hunter2</p>`;
+    expect(fileHostLinks(html)).toEqual([
+      'https://mega.nz/file/T4cm1IRK#cO7-iSoezOPlHu1ABmdziM-wHPUQeXimksZY7g3rJ5o',
+      'https://mega.nz/file/C59iTDIT#n9uLn5UMPxKP_3ve9LCwQ-IOnc5_OfUBsBlfjvfa04Q',
+      'https://mega.nz/folder/AbCdEfGh#9ELgROMHalKV81hwrtjixg',
+      'https://mega.nz/folder/ZzZzZzZz#GsrlRIZXgNCaDsKm5uGGcw',
+      'https://mega.nz/file/NoKey123',
+    ]);
+    expect(
+      fileHostLinks(
+        '<p>https://mega.nz/file/A#key1 #cO7-iSoezOPlHu1ABmdziM-wHPUQeXimksZY7g3rJ5o</p>',
+      ),
+    ).toEqual(['https://mega.nz/file/A#key1']);
+  });
+
   it('finds passwords in many languages', () => {
     const html =
       '<p>Password: cat123</p><p>パスワード：「にゃん」</p><p>密码：abcd</p>' +
