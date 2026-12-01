@@ -16,12 +16,8 @@
     const controller = createCardController(t('select.card'));
     cards = controller;
     controller.scan();
-    let pending = 0;
-    const observer = new MutationObserver(() => {
-      cancelAnimationFrame(pending);
-      pending = requestAnimationFrame(() => controller.scan());
-    });
-    observer.observe(document.body, { childList: true, subtree: true });
+    // Cards that come and go; not the marks and boxes added to them.
+    const stopObserving = controller.observe();
 
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && page.selecting) controller.setSelecting(false);
@@ -29,7 +25,7 @@
     };
     window.addEventListener('keydown', onKey);
     return () => {
-      observer.disconnect();
+      stopObserving();
       window.removeEventListener('keydown', onKey);
       controller.destroy();
     };
@@ -41,7 +37,7 @@
 
   // Re-mark downloaded posts when the cards, the setting or finished jobs change.
   $effect(() => {
-    void page.cards.length;
+    void page.cardsRev;
     void finishedJobs;
     void cards?.markDownloaded(
       app.settings.markDownloaded && app.settings.cardSelectors,
@@ -56,7 +52,7 @@
       void call('reads:mark', { key: cardKey(ref) }).catch(() => undefined);
   });
   $effect(() => {
-    void page.cards.length;
+    void page.cardsRev;
     void cards?.markRead(app.settings.readMarkers && app.settings.cardSelectors, t('cards.read'));
   });
 
