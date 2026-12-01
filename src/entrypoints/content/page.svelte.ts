@@ -13,6 +13,8 @@ export const page = $state({
   selected: {} as Record<string, JobPostRef & { title: string }>,
   /** Cards on the page, in page order. */
   cards: [] as Array<JobPostRef & { title: string }>,
+  /** Goes up when the cards change, or their marks must be put back. */
+  cardsRev: 0,
 });
 
 export const selectedCount = () => Object.keys(page.selected).length;

@@ -6,6 +6,19 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **"Seen" and "Saved" badges on post lists stay still** ([#16]): adding a
+  badge made the extension look at the page again, which redrew every badge,
+  so on Kemono and Coomer lists they flashed nonstop and could pile up as
+  "SeenSeenSeen". Badges are now changed only where they differ, one per
+  card, and the extension no longer reacts to its own changes to the page.
+- **Card styles survive an extension update or reload**: the copy of the
+  extension being replaced took the card styles and selection boxes with it,
+  leaving plain white buttons until the page was reloaded. Each copy now only
+  removes what it added itself, and the styles and badges are put back when
+  something else takes them away.
+
 ## [1.1.2] - 2026-12-01
 
 Mega links whose key is written after them work, alongside desktop app
@@ -171,3 +184,4 @@ history start fresh.
 [1.1.1]: https://github.com/VoxDroid/PawchiveDownloader-BrowserExtension/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/VoxDroid/PawchiveDownloader-BrowserExtension/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/VoxDroid/PawchiveDownloader-BrowserExtension/releases/tag/v1.0.0
+[#16]: https://github.com/VoxDroid/PawchiveDownloader-BrowserExtension/issues/16
