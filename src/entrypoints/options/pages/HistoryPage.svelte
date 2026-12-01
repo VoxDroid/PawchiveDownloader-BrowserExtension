@@ -120,8 +120,10 @@
       variant="danger"
       icon="trash"
       disabled={!entries?.length && stats.files === 0}
-      onclick={() => (clearOpen = true)}>{t('history.clear')}</Button
+      onclick={() => (clearOpen = true)}
     >
+      {t('history.clear')}
+    </Button>
   {/snippet}
 </PageHeader>
 
@@ -129,9 +131,9 @@
   <div class="banner" in:fade>
     <Icon name="pause" />
     <span>{t('history.recordingOff')}</span>
-    <Button size="sm" variant="subtle" onclick={() => updateSettings({ recordHistory: true })}
-      >{t('history.turnOn')}</Button
-    >
+    <Button size="sm" variant="subtle" onclick={() => updateSettings({ recordHistory: true })}>
+      {t('history.turnOn')}
+    </Button>
   </div>
 {/if}
 
@@ -208,21 +210,23 @@
                 <a
                   href={pageUrls.creator(entry.creator.service, entry.creator.id)}
                   target="_blank"
-                  rel="noreferrer">{entry.creator.name}</a
+                  rel="noreferrer"
                 >
+                  {entry.creator.name}
+                </a>
                 <span class="sep">/</span>
               {/if}
               <span class="mono-num">{t('history.rowFiles', { count: entry.files.done })}</span>
-              {#if entry.files.failed}<span class="sep">/</span><span class="fail mono-num"
-                  >{t('jobs.failed', { count: entry.files.failed })}</span
-                >{/if}
-              {#if entry.files.skipped}<span class="sep">/</span><span class="mono-num"
-                  >{t('jobs.skipped', { count: entry.files.skipped })}</span
-                >{/if}
+              {#if entry.files.failed}<span class="sep">/</span><span class="fail mono-num">
+                  {t('jobs.failed', { count: entry.files.failed })}
+                </span>{/if}
+              {#if entry.files.skipped}<span class="sep">/</span><span class="mono-num">
+                  {t('jobs.skipped', { count: entry.files.skipped })}
+                </span>{/if}
               <span class="sep">/</span><span class="mono-num">{fmt.bytes(entry.bytes)}</span>
-              {#if entry.startedAt}<span class="sep">/</span><span class="mono-num"
-                  >{fmt.duration(entry.finishedAt - entry.startedAt)}</span
-                >{/if}
+              {#if entry.startedAt}<span class="sep">/</span><span class="mono-num">
+                  {fmt.duration(entry.finishedAt - entry.startedAt)}
+                </span>{/if}
             </span>
             {#if entry.errors.length}
               <details>
@@ -235,9 +239,9 @@
               </details>
             {/if}
           </div>
-          <span class="time faint mono-num" title={fmt.date(entry.finishedAt, true)}
-            >{fmt.relative(entry.finishedAt)}</span
-          >
+          <span class="time faint mono-num" title={fmt.date(entry.finishedAt, true)}>
+            {fmt.relative(entry.finishedAt)}
+          </span>
           <div class="actions">
             <IconButton
               icon="folderOpen"
@@ -263,9 +267,9 @@
   {/each}
   {#if filtered.length > limit}
     <div class="more">
-      <Button variant="ghost" onclick={() => (limit += 100)}
-        >{t('history.more', { count: filtered.length - limit })}</Button
-      >
+      <Button variant="ghost" onclick={() => (limit += 100)}>
+        {t('history.more', { count: filtered.length - limit })}
+      </Button>
     </div>
   {/if}
 {/if}

@@ -17,12 +17,16 @@
     <SelectionBar {cards} prominent />
   {/if}
   <Empty icon="paw" title={t('other.title')} body={t('other.body')}>
-    <Button icon="search" onclick={() => (location.href = pageUrls.recent(site))}
-      >{t('other.browse')}</Button
+    <Button icon="search" onclick={() => (location.href = pageUrls.recent(site))}>
+      {t('other.browse')}
+    </Button>
+    <Button
+      variant="ghost"
+      icon="account"
+      onclick={() => (location.href = pageUrls.creators(site))}
     >
-    <Button variant="ghost" icon="account" onclick={() => (location.href = pageUrls.creators(site))}
-      >{t('other.creators')}</Button
-    >
+      {t('other.creators')}
+    </Button>
   </Empty>
 </div>
 

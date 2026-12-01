@@ -56,9 +56,9 @@
     <div class="actions">
       <Button variant="ghost" onclick={oncancel}>{t('common.cancel')}</Button>
       {#if onconfirm}
-        <Button variant={danger ? 'danger' : 'primary'} loading={busy} onclick={onconfirm}
-          >{confirmLabel ?? t('common.confirm')}</Button
-        >
+        <Button variant={danger ? 'danger' : 'primary'} loading={busy} onclick={onconfirm}>
+          {confirmLabel ?? t('common.confirm')}
+        </Button>
       {/if}
     </div>
   </div>

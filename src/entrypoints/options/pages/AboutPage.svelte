@@ -75,17 +75,19 @@
 </section>
 
 <section class="links">
-  <Button icon="github" onclick={() => browser.tabs.create({ url: LINKS.repo })}
-    >{t('about.source')}</Button
-  >
-  <Button icon="warning" onclick={() => browser.tabs.create({ url: LINKS.issues })}
-    >{t('about.report')}</Button
-  >
+  <Button icon="github" onclick={() => browser.tabs.create({ url: LINKS.repo })}>
+    {t('about.source')}
+  </Button>
+  <Button icon="warning" onclick={() => browser.tabs.create({ url: LINKS.issues })}>
+    {t('about.report')}
+  </Button>
   <Button
     variant="ghost"
     icon="external"
-    onclick={() => browser.tabs.create({ url: LINKS.kemonoDownloader })}>KemonoDownloader</Button
+    onclick={() => browser.tabs.create({ url: LINKS.kemonoDownloader })}
   >
+    KemonoDownloader
+  </Button>
 </section>
 
 <p class="credits faint">{t('about.credits')}</p>

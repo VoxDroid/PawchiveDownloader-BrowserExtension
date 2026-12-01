@@ -261,9 +261,9 @@
           {/each}
         </div>
         <div class="toolbar">
-          <span class="muted mono-num"
-            >{t('post.selected', { count: selected.size, total: post.files.length })}</span
-          >
+          <span class="muted mono-num">
+            {t('post.selected', { count: selected.size, total: post.files.length })}
+          </span>
           <span class="spacer"></span>
           <IconButton
             size="sm"
@@ -284,11 +284,11 @@
         {#if previewOnly > 0}
           <p class="notice">
             <Icon name="info" />
-            <span
-              >{app.settings.previewOnly === 'relay'
+            <span>
+              {app.settings.previewOnly === 'relay'
                 ? t('post.previewNoticeRelay', { count: previewOnly })
-                : t('post.previewNotice', { count: previewOnly })}</span
-            >
+                : t('post.previewNotice', { count: previewOnly })}
+            </span>
           </p>
         {/if}
         <div
@@ -314,9 +314,9 @@
       <div class="text-view">
         {#if text}
           <div class="text-tools">
-            <Button size="sm" variant="ghost" icon="copy" onclick={copyText}
-              >{t('common.copy')}</Button
-            >
+            <Button size="sm" variant="ghost" icon="copy" onclick={copyText}>
+              {t('common.copy')}
+            </Button>
           </div>
           <pre>{text}</pre>
         {:else}

@@ -39,9 +39,9 @@
     <span class="glyph"><Logo size={38} /></span>
     <span class="tip" role="tooltip">{t('fab.tooltip')}</span>
     {#if count > 0 || progress.active > 0}
-      <span class="badge mono-num" transition:scale={{ duration: 180 }}
-        >{count > 0 ? count : progress.active}</span
-      >
+      <span class="badge mono-num" transition:scale={{ duration: 180 }}>
+        {count > 0 ? count : progress.active}
+      </span>
     {/if}
   </button>
 {/if}

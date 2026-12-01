@@ -88,8 +88,9 @@
 <PageHeader title={t('nav.favorites')} description={t('favorites.description')}>
   {#snippet actions()}
     <Button icon="import" onclick={importList}>{t('common.import')}</Button>
-    <Button icon="export" disabled={!list?.length} onclick={exportList}>{t('common.export')}</Button
-    >
+    <Button icon="export" disabled={!list?.length} onclick={exportList}>
+      {t('common.export')}
+    </Button>
   {/snippet}
 </PageHeader>
 
@@ -102,9 +103,9 @@
     oninput={(v) => (paste = v)}
     onkeydown={(e) => e.key === 'Enter' && paste.trim() && void addPasted()}
   />
-  <Button variant="primary" icon="star" disabled={!paste.trim()} onclick={addPasted}
-    >{t('favorites.add')}</Button
-  >
+  <Button variant="primary" icon="star" disabled={!paste.trim()} onclick={addPasted}>
+    {t('favorites.add')}
+  </Button>
 </div>
 
 <div class="filters">
@@ -141,9 +142,9 @@
           loading="lazy"
         />
         <div class="info">
-          <a class="title truncate" href={favoriteUrl(f)} target="_blank" rel="noreferrer"
-            >{f.title}</a
-          >
+          <a class="title truncate" href={favoriteUrl(f)} target="_blank" rel="noreferrer">
+            {f.title}
+          </a>
           <span class="sub muted">
             {f.kind === 'post' ? t('favorites.posts') : t('favorites.creator')} /
             {siteName(siteOfService(f.service))} / {bareService(f.service)} /
@@ -156,9 +157,9 @@
             onchange={(v) => void saveNote(f, v)}
           />
         </div>
-        <Button size="sm" icon="download" onclick={() => download(f)}
-          >{t('favorites.download')}</Button
-        >
+        <Button size="sm" icon="download" onclick={() => download(f)}>
+          {t('favorites.download')}
+        </Button>
         <IconButton
           size="sm"
           icon="trash"

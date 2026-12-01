@@ -47,11 +47,11 @@
     <span class="icon-wrap"><Icon name="cursor" /></span>
     <div class="text">
       <span class="title">{t('selection.title')}</span>
-      <span class="hint"
-        >{page.cards.length
+      <span class="hint">
+        {page.cards.length
           ? t('selection.hint', { count: page.cards.length })
-          : t('selection.noCards')}</span
-      >
+          : t('selection.noCards')}
+      </span>
     </div>
     <Switch
       label={t('selection.title')}
@@ -64,15 +64,17 @@
     <div class="body" transition:slide={{ duration: 200 }}>
       <div class="row">
         <span class="mono-num count">{t('selection.count', { count })}</span>
-        <Button size="sm" variant="ghost" onclick={() => selectAllCards(true)}
-          >{t('selection.all')}</Button
-        >
+        <Button size="sm" variant="ghost" onclick={() => selectAllCards(true)}>
+          {t('selection.all')}
+        </Button>
         <Button
           size="sm"
           variant="ghost"
           disabled={count === 0}
-          onclick={() => selectAllCards(false)}>{t('common.clear')}</Button
+          onclick={() => selectAllCards(false)}
         >
+          {t('common.clear')}
+        </Button>
       </div>
       <Button
         variant={prominent ? 'primary' : 'subtle'}

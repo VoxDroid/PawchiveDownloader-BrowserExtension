@@ -570,9 +570,9 @@
   {#each commands.filter((c) => c.name && !c.name.startsWith('_')) as command (command.name)}
     <SettingRow label={t(`shortcut.${command.name}`)}>
       {#if command.shortcut}
-        <span class="keys"
-          >{#each command.shortcut.split('+') as key, i (i)}<kbd>{key}</kbd>{/each}</span
-        >
+        <span class="keys">
+          {#each command.shortcut.split('+') as key, i (i)}<kbd>{key}</kbd>{/each}
+        </span>
       {:else}
         <span class="faint">{t('settings.noShortcut')}</span>
       {/if}
@@ -593,8 +593,10 @@
           `pawchive-downloader-settings-${stamp()}.json`,
           exportSettings(s),
           'application/json',
-        )}>{t('common.export')}</Button
+        )}
     >
+      {t('common.export')}
+    </Button>
     <Button size="sm" icon="import" onclick={importFile}>{t('common.import')}</Button>
   </SettingRow>
   <SettingRow label={t('settings.backup')} description={t('settings.backupHint')}>
@@ -602,9 +604,9 @@
     <Button size="sm" icon="import" onclick={restoreBackup}>{t('settings.backupRestore')}</Button>
   </SettingRow>
   <SettingRow label={t('settings.reset')} description={t('settings.resetHint')}>
-    <Button size="sm" variant="danger" icon="restore" onclick={() => (resetOpen = true)}
-      >{t('settings.reset')}</Button
-    >
+    <Button size="sm" variant="danger" icon="restore" onclick={() => (resetOpen = true)}>
+      {t('settings.reset')}
+    </Button>
   </SettingRow>
 </SettingSection>
 

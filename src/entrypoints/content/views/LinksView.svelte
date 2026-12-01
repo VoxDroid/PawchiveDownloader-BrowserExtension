@@ -28,9 +28,9 @@
 <div class="links-view">
   <p class="hint"><Icon name="info" /><span>{t('post.linksHint')}</span></p>
   <div class="tools">
-    <Button size="sm" variant="ghost" icon="copy" onclick={() => copy(everything)}
-      >{t('post.copyAll')}</Button
-    >
+    <Button size="sm" variant="ghost" icon="copy" onclick={() => copy(everything)}>
+      {t('post.copyAll')}
+    </Button>
   </div>
   <ul class="list">
     {#each links as link (link)}
