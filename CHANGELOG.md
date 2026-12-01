@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **Mega links with the key written after them work**: posts often give a
+  Mega link and its key apart (`mega.nz/file/ID #KEY`, or "Key: KEY" next
+  to it). The key is now joined to the link, so the Links tab, `links.txt`
+  and the desktop app get a link that opens, and the copy without its key is
+  left out.
+
 ## [1.1.1] - 2026-11-25
 
 Reliability fixes from a full audit: a failed first watchlist check no longer
