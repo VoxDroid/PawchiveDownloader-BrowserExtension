@@ -6,6 +6,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.1.2] - 2026-12-01
+
+Mega links whose key is written after them work, alongside desktop app
+2.1.2, which fixes Mega downloads that came out as unusable files.
+
+### Changed
+
+- Updated components: Svelte 5.59.2, and the test and lint tools.
+
 ### Fixed
 
 - **Mega links with the key written after them work**: posts often give a
@@ -157,7 +166,8 @@ history start fresh.
 - Request pacing that follows Pawchive's rules: at most five downloads at
   once, one new request per second, and shared cooldowns on rate limits.
 
-[Unreleased]: https://github.com/VoxDroid/PawchiveDownloader-BrowserExtension/compare/v1.1.1...HEAD
+[Unreleased]: https://github.com/VoxDroid/PawchiveDownloader-BrowserExtension/compare/v1.1.2...HEAD
+[1.1.2]: https://github.com/VoxDroid/PawchiveDownloader-BrowserExtension/compare/v1.1.1...v1.1.2
 [1.1.1]: https://github.com/VoxDroid/PawchiveDownloader-BrowserExtension/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/VoxDroid/PawchiveDownloader-BrowserExtension/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/VoxDroid/PawchiveDownloader-BrowserExtension/releases/tag/v1.0.0
