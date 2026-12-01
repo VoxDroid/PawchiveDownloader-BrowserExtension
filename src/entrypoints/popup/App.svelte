@@ -124,17 +124,18 @@
           variant="primary"
           icon="external"
           onclick={() => browser.tabs.create({ url: `${SITE_ORIGIN}/posts` })}
-          >{t('popup.openSite')}</Button
         >
+          {t('popup.openSite')}
+        </Button>
       </Empty>
     {:else}
       <div class="ctx" in:fade={{ duration: 160 }}>
         <div class="ctx-head">
-          <span class="ctx-icon"
-            ><Icon
+          <span class="ctx-icon">
+            <Icon
               name={ref.kind === 'post' ? 'file' : ref.kind === 'creator' ? 'account' : 'web'}
-            /></span
-          >
+            />
+          </span>
           <div class="ctx-text">
             <span class="eyebrow">{t(`popup.kind.${ref.kind}`)}</span>
             <span class="ctx-title truncate" title={tab.title}>{cleanTitle(tab.title)}</span>
@@ -233,10 +234,10 @@
     <div class="jobs-head">
       <h2>{t('nav.downloads')}</h2>
       {#if totals.active > 0}
-        <span class="mono-num muted"
-          >{t('popup.active', { count: totals.active })}{#if totals.speed > 0}
-            / {fmt.bytes(totals.speed)}/s{/if}</span
-        >
+        <span class="mono-num muted">
+          {t('popup.active', { count: totals.active })}{#if totals.speed > 0}
+            / {fmt.bytes(totals.speed)}/s{/if}
+        </span>
       {/if}
     </div>
     {#if jobs.length === 0}
@@ -251,18 +252,20 @@
   </section>
 
   <footer>
-    <Button variant="ghost" size="sm" icon="history" onclick={() => dashboard('history')}
-      >{t('nav.history')}</Button
-    >
-    <Button variant="ghost" size="sm" icon="eye" onclick={() => dashboard('watchlist')}
-      >{t('nav.watchlist')}</Button
-    >
+    <Button variant="ghost" size="sm" icon="history" onclick={() => dashboard('history')}>
+      {t('nav.history')}
+    </Button>
+    <Button variant="ghost" size="sm" icon="eye" onclick={() => dashboard('watchlist')}>
+      {t('nav.watchlist')}
+    </Button>
     <Button
       variant="ghost"
       size="sm"
       icon="folderOpen"
-      onclick={() => call('app:open-downloads-folder')}>{t('popup.folder')}</Button
+      onclick={() => call('app:open-downloads-folder')}
     >
+      {t('popup.folder')}
+    </Button>
   </footer>
 </div>
 <Toaster position="top" />

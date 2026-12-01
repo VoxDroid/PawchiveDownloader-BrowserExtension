@@ -95,16 +95,18 @@
 <PageHeader title={t('nav.watchlist')} description={t('watch.description')}>
   {#snippet actions()}
     <Button icon="import" onclick={importList}>{t('common.import')}</Button>
-    <Button icon="export" disabled={!entries?.length} onclick={exportList}
-      >{t('common.export')}</Button
-    >
+    <Button icon="export" disabled={!entries?.length} onclick={exportList}>
+      {t('common.export')}
+    </Button>
     <Button
       variant="primary"
       icon="sync"
       loading={checking === 'all'}
       disabled={!entries?.length}
-      onclick={() => check()}>{t('watch.checkAll')}</Button
+      onclick={() => check()}
     >
+      {t('watch.checkAll')}
+    </Button>
   {/snippet}
 </PageHeader>
 
@@ -117,9 +119,9 @@
     bind:value={link}
     onkeydown={(e) => e.key === 'Enter' && add()}
   />
-  <Button icon="plus" loading={adding} disabled={!link.trim()} onclick={add}
-    >{t('watch.add')}</Button
-  >
+  <Button icon="plus" loading={adding} disabled={!link.trim()} onclick={add}>
+    {t('watch.add')}
+  </Button>
 </div>
 <p class="schedule faint">
   <Icon name="clock" />
@@ -152,17 +154,19 @@
               class="name truncate"
               href={pageUrls.creator(entry.service, entry.creatorId)}
               target="_blank"
-              rel="noreferrer">{entry.name}</a
+              rel="noreferrer"
             >
+              {entry.name}
+            </a>
             <span class="faint truncate">
               {entry.service}<span class="sep">/</span>{entry.lastCheckedAt
                 ? t('watch.checked', { time: fmt.relative(entry.lastCheckedAt) })
                 : t('watch.neverChecked')}
             </span>
           </div>
-          {#if entry.newPosts.length}<span class="new mono-num"
-              >{t('watch.newCount', { count: entry.newPosts.length })}</span
-            >{/if}
+          {#if entry.newPosts.length}<span class="new mono-num">
+              {t('watch.newCount', { count: entry.newPosts.length })}
+            </span>{/if}
         </div>
         {#if entry.error}<p class="error"><Icon name="warning" />{entry.error}</p>{/if}
 
@@ -183,8 +187,10 @@
                     class="truncate"
                     href={pageUrls.post(entry.service, entry.creatorId, post.id)}
                     target="_blank"
-                    rel="noreferrer">{post.title || post.id}</a
+                    rel="noreferrer"
                   >
+                    {post.title || post.id}
+                  </a>
                   <span class="faint mono-num">{fmt.date(post.published)}</span>
                 </li>
               {/each}
@@ -225,9 +231,9 @@
           </div>
         </div>
         {#if entry.newPosts.length}
-          <Button variant="primary" icon="download" block onclick={() => downloadNew(entry)}
-            >{t('watch.downloadNew', { count: entry.newPosts.length })}</Button
-          >
+          <Button variant="primary" icon="download" block onclick={() => downloadNew(entry)}>
+            {t('watch.downloadNew', { count: entry.newPosts.length })}
+          </Button>
         {/if}
       </article>
     {/each}

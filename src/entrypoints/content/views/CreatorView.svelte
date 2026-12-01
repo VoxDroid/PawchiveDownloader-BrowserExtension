@@ -264,13 +264,13 @@
       />
       <div class="who">
         <h2 class="truncate">{creator?.name ?? ref.creatorId}</h2>
-        <span class="muted truncate"
-          >{bareService(ref.service)}<span class="sep">/</span>{siteName(
+        <span class="muted truncate">
+          {bareService(ref.service)}<span class="sep">/</span>{siteName(
             siteOfService(ref.service),
           )}{#if creator?.updated}<span class="sep">/</span>{t('creator.updated', {
               date: fmt.date(creator.updated),
-            })}{/if}</span
-        >
+            })}{/if}
+        </span>
       </div>
       <FavoriteStar
         kind="creator"
@@ -295,8 +295,9 @@
             class="linked-chip"
             href={pageUrls.creator(account.service, account.id)}
             title={account.name}
-            >{bareService(account.service)}<span class="muted">{account.name}</span></a
           >
+            {bareService(account.service)}<span class="muted">{account.name}</span>
+          </a>
         {/each}
       </div>
     {/if}
@@ -312,14 +313,14 @@
         <div class="scan-progress" in:fade>
           <div class="scan-text">
             <span>{t('creator.scanning')}</span>
-            <span class="mono-num muted"
-              >{t('creator.scanCount', { pages: scanned.pages, posts: scanned.posts })}</span
-            >
+            <span class="mono-num muted">
+              {t('creator.scanCount', { pages: scanned.pages, posts: scanned.posts })}
+            </span>
           </div>
           <Progress indeterminate label={t('creator.scanning')} />
-          <Button size="sm" variant="ghost" icon="stop" onclick={() => controller?.abort()}
-            >{t('common.cancel')}</Button
-          >
+          <Button size="sm" variant="ghost" icon="stop" onclick={() => controller?.abort()}>
+            {t('common.cancel')}
+          </Button>
         </div>
       {:else}
         <Empty
@@ -328,9 +329,9 @@
           title={t('creator.scanTitle')}
           body={scanError ?? t('creator.scanBody')}
         >
-          <Button variant="primary" icon="search" onclick={scan}
-            >{scanError ? t('common.retry') : t('creator.scan')}</Button
-          >
+          <Button variant="primary" icon="search" onclick={scan}>
+            {scanError ? t('common.retry') : t('creator.scan')}
+          </Button>
         </Empty>
       {/if}
     </div>
@@ -355,20 +356,20 @@
       </div>
       {#if showFilters}
         <div class="filters" transition:slide={{ duration: 200 }}>
-          <label class="date"
-            ><span>{t('creator.from')}</span><TextInput
+          <label class="date">
+            <span>{t('creator.from')}</span><TextInput
               label={t('creator.from')}
               type="date"
               bind:value={from}
-            /></label
-          >
-          <label class="date"
-            ><span>{t('creator.to')}</span><TextInput
+            />
+          </label>
+          <label class="date">
+            <span>{t('creator.to')}</span><TextInput
               label={t('creator.to')}
               type="date"
               bind:value={to}
-            /></label
-          >
+            />
+          </label>
           <Checkbox bind:checked={onlyFiles}>{t('creator.onlyFiles')}</Checkbox>
           <Checkbox bind:checked={hideDownloaded}>{t('creator.hideDownloaded')}</Checkbox>
         </div>
@@ -380,13 +381,13 @@
           label={t('common.selectAll')}
           onchange={(on) => selectAll(on)}
         />
-        <span class="mono-num"
-          >{t('creator.selectedSummary', {
+        <span class="mono-num">
+          {t('creator.selectedSummary', {
             count: selectedPosts.length,
             total: filtered.length,
             files: selectedFiles,
-          })}</span
-        >
+          })}
+        </span>
       </div>
     </div>
     <div class="list">
@@ -417,8 +418,9 @@
                 <span class="mono-num">{fmt.date(post.published)}</span>
                 {#if counts.image}<span class="pill"><Icon name="image" />{counts.image}</span>{/if}
                 {#if counts.video}<span class="pill"><Icon name="video" />{counts.video}</span>{/if}
-                {#if counts.archive}<span class="pill"><Icon name="archive" />{counts.archive}</span
-                  >{/if}
+                {#if counts.archive}<span class="pill">
+                    <Icon name="archive" />{counts.archive}
+                  </span>{/if}
                 {#if counts.other}<span class="pill"><Icon name="file" />{counts.other}</span>{/if}
                 {#if post.files.length === 0}<span class="faint">{t('creator.textOnly')}</span>{/if}
               </span>
@@ -426,14 +428,18 @@
             {#if isKnown}<span
                 class="known"
                 data-tip={t('file.downloadedHint')}
-                data-tip-side="left"><Icon name="success" /></span
-              >{/if}
+                data-tip-side="left"
+              >
+                <Icon name="success" />
+              </span>{/if}
             <a
               class="open"
               href={post.url}
               aria-label={t('creator.openPost')}
-              onclick={(e) => e.stopPropagation()}><Icon name="chevronRight" /></a
+              onclick={(e) => e.stopPropagation()}
             >
+              <Icon name="chevronRight" />
+            </a>
           </div>
         {/snippet}
         {#snippet empty()}

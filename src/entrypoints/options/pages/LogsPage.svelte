@@ -80,11 +80,12 @@
       icon="export"
       disabled={!shown.length}
       onclick={() => saveTextFile(`pawchive-downloader-${stamp()}.log`, `${formatLog(shown)}\n`)}
-      >{t('common.save')}</Button
     >
-    <Button variant="ghost" icon="trash" disabled={!entries.length} onclick={clear}
-      >{t('common.clear')}</Button
-    >
+      {t('common.save')}
+    </Button>
+    <Button variant="ghost" icon="trash" disabled={!entries.length} onclick={clear}>
+      {t('common.clear')}
+    </Button>
   {/snippet}
 </PageHeader>
 
@@ -107,9 +108,9 @@
     clearable
     bind:value={query}
   />
-  <label class="follow"
-    ><Switch label={t('logs.follow')} bind:checked={follow} /><span>{t('logs.follow')}</span></label
-  >
+  <label class="follow">
+    <Switch label={t('logs.follow')} bind:checked={follow} /><span>{t('logs.follow')}</span>
+  </label>
   <label class="level">
     <span>{t('logs.record')}</span>
     <Select
@@ -128,9 +129,9 @@
         <span class="time mono-num">{time(entry.at)}</span>
         <span class="lvl">{entry.level}</span>
         <span class="scope truncate">{entry.scope}</span>
-        <span class="msg truncate"
-          >{entry.message}{#if entry.detail}<span class="detail"> {entry.detail}</span>{/if}</span
-        >
+        <span class="msg truncate">
+          {entry.message}{#if entry.detail}<span class="detail"> {entry.detail}</span>{/if}
+        </span>
       </div>
     {/snippet}
     {#snippet empty()}

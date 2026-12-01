@@ -110,18 +110,20 @@
 
 <PageHeader title={t('nav.downloads')} description={t('downloads.description')}>
   {#snippet actions()}
-    {#if anyRunning}<Button icon="pause" onclick={() => all('pause')}
-        >{t('downloads.pauseAll')}</Button
-      >{/if}
-    {#if anyPaused}<Button icon="play" onclick={() => all('resume')}
-        >{t('downloads.resumeAll')}</Button
-      >{/if}
+    {#if anyRunning}<Button icon="pause" onclick={() => all('pause')}>
+        {t('downloads.pauseAll')}
+      </Button>{/if}
+    {#if anyPaused}<Button icon="play" onclick={() => all('resume')}>
+        {t('downloads.resumeAll')}
+      </Button>{/if}
     <Button
       variant="ghost"
       icon="trash"
       disabled={finishedCount === 0}
-      onclick={() => call('jobs:clear-finished')}>{t('downloads.clearFinished')}</Button
+      onclick={() => call('jobs:clear-finished')}
     >
+      {t('downloads.clearFinished')}
+    </Button>
   {/snippet}
 </PageHeader>
 
@@ -140,9 +142,9 @@
   </div>
   <div class="stat">
     <span class="label">{t('downloads.statProgress')}</span>
-    <span class="value mono-num"
-      >{totals.active > 0 ? `${Math.round(totals.ratio * 100)}%` : '-'}</span
-    >
+    <span class="value mono-num">
+      {totals.active > 0 ? `${Math.round(totals.ratio * 100)}%` : '-'}
+    </span>
   </div>
   <div class="stat">
     <span class="label">{t('downloads.statFinished')}</span>
@@ -211,14 +213,14 @@
                           <div class="item-main">
                             <span class="truncate" title={item.path}>{item.label}</span>
                             {#if item.error || item.skipReason}
-                              <span class="item-note truncate" title={item.error}
-                                >{item.skipReason ? t(`skip.${item.skipReason}`) : item.error}</span
-                              >
+                              <span class="item-note truncate" title={item.error}>
+                                {item.skipReason ? t(`skip.${item.skipReason}`) : item.error}
+                              </span>
                             {/if}
                           </div>
-                          <span class="mono-num faint"
-                            >{item.bytes > 0 ? fmt.bytes(item.bytes) : ''}</span
-                          >
+                          <span class="mono-num faint">
+                            {item.bytes > 0 ? fmt.bytes(item.bytes) : ''}
+                          </span>
                           {#if item.status === 'done'}
                             <IconButton
                               size="sm"

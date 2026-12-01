@@ -67,9 +67,9 @@
         {t('bridge.statusOff')}
       {/if}
     </span>
-    <Button size="sm" variant="ghost" icon="retry" loading={checking} onclick={refresh}
-      >{t('bridge.refresh')}</Button
-    >
+    <Button size="sm" variant="ghost" icon="retry" loading={checking} onclick={refresh}>
+      {t('bridge.refresh')}
+    </Button>
   </div>
 
   {#if status?.paired}
@@ -94,9 +94,9 @@
           oninput={(v) => (code = v)}
           onkeydown={(e) => e.key === 'Enter' && void pair()}
         />
-        <Button variant="primary" icon="link" loading={busy} onclick={pair}
-          >{t('bridge.pair')}</Button
-        >
+        <Button variant="primary" icon="link" loading={busy} onclick={pair}>
+          {t('bridge.pair')}
+        </Button>
       </div>
     </SettingRow>
     {#if status && !status.running}
