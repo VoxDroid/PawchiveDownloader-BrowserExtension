@@ -69,7 +69,20 @@
     await refresh();
   }
 
+  // The favorite being queued: a double click queues it once.
+  let queuing: string | null = null;
+
   async function download(f: Favorite) {
+    if (queuing === f.key) return;
+    queuing = f.key;
+    try {
+      await queue(f);
+    } finally {
+      queuing = null;
+    }
+  }
+
+  async function queue(f: Favorite) {
     const request: JobRequest =
       f.kind === 'post' && f.postId
         ? {
@@ -78,8 +91,9 @@
             refs: [{ service: f.service, creatorId: f.creatorId, postId: f.postId }],
           }
         : { kind: 'creator', service: f.service, creatorId: f.creatorId };
-    await call('jobs:create', { request });
-    toast(t('favorites.queued', { count: 1 }), 'success');
+    const { duplicate } = await call('jobs:create', { request });
+    if (duplicate) toast(t('toast.alreadyQueued'), 'info');
+    else toast(t('favorites.queued', { count: 1 }), 'success');
   }
 
   onMount(() => void refresh());
@@ -157,16 +171,18 @@
             onchange={(v) => void saveNote(f, v)}
           />
         </div>
-        <Button size="sm" icon="download" onclick={() => download(f)}>
-          {t('favorites.download')}
-        </Button>
-        <IconButton
-          size="sm"
-          icon="trash"
-          label={t('favorites.remove')}
-          tipSide="left"
-          onclick={() => remove(f)}
-        />
+        <div class="actions">
+          <Button size="sm" icon="download" onclick={() => download(f)}>
+            {t('favorites.download')}
+          </Button>
+          <IconButton
+            size="sm"
+            icon="trash"
+            label={t('favorites.remove')}
+            tipSide="left"
+            onclick={() => remove(f)}
+          />
+        </div>
       </li>
     {/each}
   </ul>
@@ -176,9 +192,13 @@
   .add,
   .filters {
     display: flex;
+    flex-wrap: wrap;
     gap: 10px;
     align-items: center;
     margin-bottom: 14px;
+  }
+  .filters > :global(.field) {
+    min-width: 180px;
   }
   .add > :global(*:first-child),
   .filters > :global(*:last-child) {
@@ -190,6 +210,7 @@
     margin: 0;
     padding: 0;
     list-style: none;
+    container-type: inline-size;
   }
   .row {
     display: flex;
@@ -224,5 +245,24 @@
   }
   .sub {
     font-size: var(--fs-sm);
+  }
+  .actions {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex: none;
+  }
+  /* Narrow: the buttons go under the text instead of squeezing it. */
+  @container (max-width: 520px) {
+    .row {
+      flex-wrap: wrap;
+    }
+    .info {
+      flex-basis: calc(100% - 56px);
+    }
+    .actions {
+      flex-basis: 100%;
+      justify-content: flex-end;
+    }
   }
 </style>

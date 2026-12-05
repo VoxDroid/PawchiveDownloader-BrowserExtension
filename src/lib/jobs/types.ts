@@ -153,6 +153,8 @@ export interface Job {
   error?: string;
   /** Posts to re-create this job later from history ("download again"). */
   refs: PostRef[];
+  /** The request this job came from, so the same one is not queued twice. */
+  signature?: string;
 }
 
 /** What the UI sends to start a job. */

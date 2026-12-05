@@ -37,6 +37,7 @@
   }
 
   let route = $state<Route>(fromHash());
+  let tabs = $state<HTMLUListElement>();
   const progress = $derived(overallProgress(app.jobs));
   const version = browser.runtime.getManifest().version;
 
@@ -48,6 +49,16 @@
 
   $effect(() => {
     document.title = `${t(`nav.${route}`)} - ${t('app.name')}`;
+  });
+
+  // On a narrow screen the pages are a strip of tabs: keep the open one in
+  // view, centred where the strip allows.
+  $effect(() => {
+    const list = tabs;
+    const link = list?.querySelector<HTMLElement>(`a[href="#${route}"]`);
+    if (!list || !link || list.scrollWidth <= list.clientWidth) return;
+    const left = link.offsetLeft - (list.clientWidth - link.offsetWidth) / 2;
+    list.scrollTo({ left: Math.max(0, left), behavior: 'smooth' });
   });
 
   function go(id: Route) {
@@ -65,7 +76,7 @@
         <span class="faint mono-num">v{version}</span>
       </div>
     </div>
-    <ul>
+    <ul bind:this={tabs}>
       {#each ROUTES as item (item.id)}
         <li>
           <a
@@ -272,17 +283,46 @@
   }
   @media (max-width: 760px) {
     .layout {
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
     }
     nav {
       position: static;
       height: auto;
+      min-width: 0;
+      gap: 12px;
+      padding: 14px 0 10px;
       border-right: 0;
       border-bottom: 1px solid var(--border);
     }
+    .brand {
+      padding: 0 20px;
+    }
     ul {
-      grid-auto-flow: column;
+      display: flex;
+      gap: 4px;
+      padding: 0 14px 4px;
       overflow-x: auto;
+      overscroll-behavior-x: contain;
+      scrollbar-width: none;
+      /* Fade the edges: more pages are a swipe away. */
+      mask-image: linear-gradient(
+        to right,
+        transparent,
+        #000 14px,
+        #000 calc(100% - 14px),
+        transparent
+      );
+    }
+    ul::-webkit-scrollbar {
+      display: none;
+    }
+    li {
+      flex: none;
+    }
+    a {
+      gap: 8px;
+      padding: 8px 12px;
+      white-space: nowrap;
     }
     .nav-foot {
       display: none;

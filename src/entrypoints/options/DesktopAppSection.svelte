@@ -110,6 +110,7 @@
 <style>
   .status {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 10px;
     padding: 10px 12px;
@@ -120,7 +121,11 @@
     color: var(--text-dim);
   }
   .status > span {
-    flex: 1;
+    flex: 1 1 160px;
+    min-width: 0;
+  }
+  .status > :global(.btn) {
+    margin-left: auto;
   }
   .status.ok {
     color: var(--text);

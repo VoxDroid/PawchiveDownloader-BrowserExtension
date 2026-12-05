@@ -66,6 +66,58 @@ export const FILE_CATEGORIES: readonly FileCategory[] = [
 /** Thumbnails exist only for these; the server answers 404 for anything else. */
 const THUMBNAIL_EXTENSIONS = new Set(['jpg', 'jpeg', 'png', 'gif', 'webp', 'avif', 'bmp', 'jfif']);
 
+// The site's answers are read field by field: a value of the wrong type
+// (a site change, a broken record) becomes empty instead of throwing, so one
+// bad post cannot fail a whole creator.
+
+/** A string, or a finite number as text; anything else is empty. */
+function text(value: unknown): string {
+  if (typeof value === 'string') return value;
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  return '';
+}
+
+/** An id fit for a site address: letters, digits, `_`, `.` and `-`. */
+function idOf(value: unknown): string | null {
+  const id = text(value).trim();
+  return /^[\w.-]{1,128}$/.test(id) && !/^\.+$/.test(id) ? id : null;
+}
+
+/** A bare service name such as `patreon`, or null. */
+function serviceOf(value: unknown): string | null {
+  return typeof value === 'string' && /^[a-z][a-z0-9_-]{0,31}$/i.test(value) ? value : null;
+}
+
+const dateOf = (value: unknown): string | null => text(value).trim() || null;
+
+const listOf = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
+
+function record(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
+}
+
+/** A post entry the extension can use at all: ids and a service. */
+export function isRawPost(value: unknown): value is RawPost {
+  const raw = record(value);
+  return !!raw && !!idOf(raw.id) && !!idOf(raw.user) && !!serviceOf(raw.service);
+}
+
+/** The file fields the extension reads, each of its type. */
+function rawFile(value: unknown): RawFile | null {
+  const raw = record(value);
+  if (!raw) return null;
+  const path = text(raw.path);
+  if (!path) return null;
+  return {
+    path,
+    name: text(raw.name) || undefined,
+    server: text(raw.server) || undefined,
+    preview_only: raw.preview_only === true,
+  };
+}
+
 export function extensionOf(name: string): string {
   const base = name.split(/[\\/]/).pop() ?? '';
   const dot = base.lastIndexOf('.');
@@ -78,7 +130,7 @@ export function categoryOf(ext: string): FileCategory {
 }
 
 function buildFile(site: Site, raw: RawFile, role: FileRole, index: number): PostFile | null {
-  if (!raw.path) return null;
+  if (!raw.path || !raw.path.startsWith('/')) return null;
   const info = hashFromPath(raw.path);
   const name = raw.name?.trim() || raw.path.split('/').pop() || `file-${index}`;
   const ext = extensionOf(name) || info?.ext || '';
@@ -135,11 +187,19 @@ export function inlineImages(contentHtml: string, site: Site = 'pawchive'): RawF
  * files are de-duplicated by content hash (or path when there is none).
  */
 export function normalizePost(raw: RawPost, site: Site = 'pawchive'): Post {
+  if (!isRawPost(raw)) throw new TypeError('Not a post');
+  const id = idOf(raw.id) as string;
+  const creatorId = idOf(raw.user) as string;
   const service = qualify(site, raw.service);
-  const contentHtml = raw.content ?? raw.substring ?? '';
+  const contentHtml = text(raw.content) || text(raw.substring);
+  const attachments = listOf(raw.attachments);
   const candidates: Array<[RawFile, FileRole]> = [];
-  if (raw.file && raw.file.path) candidates.push([raw.file, 'file']);
-  for (const attachment of raw.attachments ?? []) candidates.push([attachment, 'attachment']);
+  const main = rawFile(raw.file);
+  if (main) candidates.push([main, 'file']);
+  for (const attachment of attachments) {
+    const file = rawFile(attachment);
+    if (file) candidates.push([file, 'attachment']);
+  }
   for (const inline of inlineImages(contentHtml, site)) candidates.push([inline, 'inline']);
 
   const seen = new Set<string>();
@@ -154,83 +214,109 @@ export function normalizePost(raw: RawPost, site: Site = 'pawchive'): Post {
   }
 
   return {
-    id: String(raw.id),
+    id,
     service,
-    creatorId: String(raw.user),
-    title: (raw.title ?? '').trim(),
+    creatorId,
+    title: text(raw.title).trim(),
     contentHtml,
-    published: raw.published ?? null,
-    added: raw.added ?? null,
-    edited: raw.edited ?? null,
-    tags: Array.isArray(raw.tags) ? raw.tags.filter((t) => typeof t === 'string') : [],
+    published: dateOf(raw.published),
+    added: dateOf(raw.added),
+    edited: dateOf(raw.edited),
+    tags: [...new Set(listOf(raw.tags).filter((t): t is string => typeof t === 'string'))],
     files,
-    url: pageUrls.post(service, String(raw.user), String(raw.id)),
-    nextId: raw.next != null && raw.next !== '' ? String(raw.next) : null,
-    prevId: raw.prev != null && raw.prev !== '' ? String(raw.prev) : null,
-    incomplete: (raw.attachments ?? []).some((a) => !a || !a.path),
+    url: pageUrls.post(service, creatorId, id),
+    nextId: idOf(raw.next),
+    prevId: idOf(raw.prev),
+    incomplete: attachments.some((a) => !rawFile(a)),
     links: fileHostLinks(contentHtml),
     passwords: findPasswords(contentHtml),
   };
 }
 
-function toIsoDate(value: string | number | null | undefined): string | null {
-  if (value == null || value === '') return null;
-  if (typeof value === 'number') return new Date(value * 1000).toISOString();
-  return value;
+function toIsoDate(value: unknown): string | null {
+  if (typeof value === 'number') {
+    const date = new Date(value * 1000);
+    return Number.isFinite(date.getTime()) ? date.toISOString() : null;
+  }
+  return dateOf(value);
 }
 
-export function normalizeCreator(raw: RawProfile, site: Site = 'pawchive'): Creator {
-  const service = qualify(site, raw.service);
+/**
+ * A creator's profile. `fallback` is the creator asked for, used when the
+ * answer leaves out or garbles its ids.
+ */
+export function normalizeCreator(
+  raw: RawProfile,
+  site: Site = 'pawchive',
+  fallback?: { service: string; id: string },
+): Creator {
+  const profile = record(raw) ?? {};
+  const id = idOf(profile.id) ?? fallback?.id;
+  const bare = serviceOf(profile.service);
+  const service = bare ? qualify(site, bare) : fallback?.service;
+  if (!id || !service) throw new TypeError('Not a creator');
   return {
-    id: String(raw.id),
+    id,
     service,
-    name: raw.name?.trim() || String(raw.id),
-    publicId: raw.public_id ?? null,
-    url: pageUrls.creator(service, String(raw.id)),
-    iconUrl: pageUrls.icon(service, String(raw.id)),
-    bannerUrl: pageUrls.banner(service, String(raw.id)),
-    updated: toIsoDate(raw.updated),
+    name: text(profile.name).trim() || id,
+    publicId: text(profile.public_id) || null,
+    url: pageUrls.creator(service, id),
+    iconUrl: pageUrls.icon(service, id),
+    bannerUrl: pageUrls.banner(service, id),
+    updated: toIsoDate(profile.updated),
   };
 }
 
-function toEpochSeconds(value: string | number | undefined): number {
-  if (typeof value === 'number') return value;
-  if (!value) return 0;
-  const ms = Date.parse(value);
+function toEpochSeconds(value: unknown): number {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : 0;
+  const ms = Date.parse(text(value));
   return Number.isFinite(ms) ? Math.floor(ms / 1000) : 0;
 }
 
-export function normalizeCreatorEntry(raw: RawCreatorEntry, site: Site): CreatorEntry {
+/** An entry of a site's creator list, or null when it cannot be one. */
+export function normalizeCreatorEntry(raw: RawCreatorEntry, site: Site): CreatorEntry | null {
+  const entry = record(raw);
+  const id = idOf(entry?.id);
+  const bare = serviceOf(entry?.service);
+  if (!entry || !id || !bare) return null;
   return {
-    id: String(raw.id),
-    service: qualify(site, raw.service),
-    name: (raw.name ?? '').trim() || String(raw.id),
-    favorited: typeof raw.favorited === 'number' ? raw.favorited : 0,
-    updated: toEpochSeconds(raw.updated ?? raw.indexed),
+    id,
+    service: qualify(site, bare),
+    name: text(entry.name).trim() || id,
+    favorited:
+      typeof entry.favorited === 'number' && Number.isFinite(entry.favorited) ? entry.favorited : 0,
+    updated: toEpochSeconds(entry.updated ?? entry.indexed),
   };
 }
 
-export function normalizeLinkedAccount(
-  raw: { id: string | number; service: string; name?: string | null },
-  site: Site,
-): LinkedAccount {
+/** A linked account, or null when it cannot be one. */
+export function normalizeLinkedAccount(raw: unknown, site: Site): LinkedAccount | null {
+  const account = record(raw);
+  const id = idOf(account?.id);
+  const bare = serviceOf(account?.service);
+  if (!account || !id || !bare) return null;
+  return { id, service: qualify(site, bare), name: text(account.name).trim() || id };
+}
+
+/** A comment, or null when it cannot be one. */
+export function normalizeComment(raw: RawComment): Comment | null {
+  const comment = record(raw);
+  if (!comment) return null;
   return {
-    id: String(raw.id),
-    service: qualify(site, raw.service),
-    name: raw.name?.trim() || String(raw.id),
+    id: text(comment.id),
+    parentId: text(comment.parent_id) || null,
+    author: text(comment.commenter_name).trim() || 'Anonymous',
+    content: text(comment.content),
+    published: dateOf(comment.published),
   };
 }
 
-export function normalizeComment(raw: RawComment): Comment {
+/** An announcement, or null when it cannot be one. */
+export function normalizeAnnouncement(raw: RawAnnouncement): Announcement | null {
+  const announcement = record(raw);
+  if (!announcement) return null;
   return {
-    id: String(raw.id),
-    parentId: raw.parent_id != null && raw.parent_id !== '' ? String(raw.parent_id) : null,
-    author: raw.commenter_name?.trim() || 'Anonymous',
-    content: raw.content ?? '',
-    published: raw.published ?? null,
+    content: text(announcement.content),
+    published: dateOf(announcement.published) ?? dateOf(announcement.added),
   };
-}
-
-export function normalizeAnnouncement(raw: RawAnnouncement): Announcement {
-  return { content: raw.content ?? '', published: raw.published ?? raw.added ?? null };
 }

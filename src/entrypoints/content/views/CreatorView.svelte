@@ -16,7 +16,7 @@
   import TextInput from '../../../ui/components/TextInput.svelte';
   import VirtualList from '../../../ui/components/VirtualList.svelte';
   import type { CardController } from '../cards';
-  import { cardKey, siteClient } from '../page.svelte';
+  import { cardKey, describeError, siteClient } from '../page.svelte';
   import DownloadFooter, { type FooterChoice } from './DownloadFooter.svelte';
   import FavoriteStar from './FavoriteStar.svelte';
   import { bareService, siteName, siteOfService } from '../../../lib/pawchive/sites';
@@ -125,8 +125,7 @@
       selected = new Set(all.filter((p) => p.files.length > 0).map((p) => p.id));
       void refreshKnown();
     } catch (error) {
-      if (!controller.signal.aborted)
-        scanError = error instanceof Error ? error.message : String(error);
+      if (!controller.signal.aborted) scanError = describeError(error);
     } finally {
       scanning = false;
     }
@@ -167,6 +166,8 @@
   }
 
   async function downloadSelected(choice: FooterChoice) {
+    // A second click before the button shows it is busy queues nothing.
+    if (busy) return;
     busy = true;
     await queueJob(
       {
@@ -183,6 +184,7 @@
   }
 
   async function downloadEverything(choice: FooterChoice) {
+    if (busy) return;
     busy = true;
     await queueJob(
       {
@@ -272,25 +274,27 @@
             })}{/if}
         </span>
       </div>
-      <FavoriteStar
-        kind="creator"
-        service={ref.service}
-        creatorId={ref.creatorId}
-        title={creator?.name ?? ref.creatorId}
-      />
-      <Button
-        size="sm"
-        variant={watching ? 'subtle' : 'secondary'}
-        icon={watching ? 'bellRing' : 'bell'}
-        loading={watchBusy}
-        onclick={toggleWatch}
-      >
-        {watching ? t('creator.watching') : t('creator.watch')}
-      </Button>
+      <div class="profile-actions">
+        <FavoriteStar
+          kind="creator"
+          service={ref.service}
+          creatorId={ref.creatorId}
+          title={creator?.name ?? ref.creatorId}
+        />
+        <Button
+          size="sm"
+          variant={watching ? 'subtle' : 'secondary'}
+          icon={watching ? 'bellRing' : 'bell'}
+          loading={watchBusy}
+          onclick={toggleWatch}
+        >
+          {watching ? t('creator.watching') : t('creator.watch')}
+        </Button>
+      </div>
     </div>
     {#if linked.length}
       <div class="linked">
-        {#each linked as account (account.service + account.id)}
+        {#each linked as account (`${account.service}:${account.id}`)}
           <a
             class="linked-chip"
             href={pageUrls.creator(account.service, account.id)}
@@ -487,6 +491,7 @@
   .profile-row {
     position: relative;
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 12px;
     padding: 12px;
@@ -494,7 +499,14 @@
   .who {
     display: grid;
     min-width: 0;
-    flex: 1;
+    /* Room for a name: on a narrow screen the buttons go under it. */
+    flex: 1 1 120px;
+  }
+  .profile-actions {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-left: auto;
   }
   h2 {
     font-size: var(--fs-lg);

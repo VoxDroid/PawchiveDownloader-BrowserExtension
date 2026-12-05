@@ -45,6 +45,41 @@ describe('normalizePost', () => {
     expect(post.files[1]!.role).toBe('attachment');
   });
 
+  it('reads a post whose fields have the wrong type instead of failing', () => {
+    const p = normalizePost({
+      ...full,
+      title: { evil: true },
+      content: 42,
+      published: 7,
+      tags: 'tag',
+      file: 'nope',
+      attachments: [
+        null,
+        7,
+        'x',
+        { name: null, path: null },
+        { name: 5, path: 9 },
+        full.attachments[0],
+      ],
+      next: {},
+      prev: '../../x',
+    } as never);
+    expect(p.title).toBe('');
+    expect(p.contentHtml).toBe('42');
+    expect(p.published).toBe('7');
+    expect(p.tags).toEqual([]);
+    expect(p.files.map((f) => f.name)).toEqual([full.attachments[0]!.name]);
+    expect(p.incomplete).toBe(true);
+    expect([p.nextId, p.prevId]).toEqual([null, null]);
+    for (const bad of [null, 7, 'x', [], {}, { ...full, id: '../1' }, { ...full, service: 7 }])
+      expect(() => normalizePost(bad as never)).toThrow();
+  });
+
+  it('lists each tag once', () => {
+    const p = normalizePost({ ...full, tags: ['mod', 'mod', 7, null, 're4', 'mod'] } as never);
+    expect(p.tags).toEqual(['mod', 're4']);
+  });
+
   it('marks preview-only files', () => {
     const p = normalizePost(previewOnly);
     expect(p.files).toHaveLength(3);

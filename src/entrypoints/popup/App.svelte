@@ -27,6 +27,13 @@
   let onSite = $state(false);
   let watching = $state(false);
   let busy = $state<string | null>(null);
+  // On Android the popup opens as a whole page: fill the screen, whatever
+  // its width.
+  let phone = $state(false);
+  browser.runtime.getPlatformInfo().then(
+    (info) => (phone = info.os === 'android'),
+    () => undefined,
+  );
 
   const version = browser.runtime.getManifest().version;
   const jobs = $derived(
@@ -61,10 +68,15 @@
   });
 
   async function run(id: string, action: () => Promise<unknown>, message?: string) {
+    // A second click before the button shows it is busy does nothing.
+    if (busy) return;
     busy = id;
     try {
-      await action();
-      if (message) toast(message, 'success');
+      const result = await action();
+      // The same download still in the queue is not added again.
+      if ((result as { duplicate?: boolean } | null)?.duplicate)
+        toast(t('toast.alreadyQueued'), 'info');
+      else if (message) toast(message, 'success');
     } catch (error) {
       toast(error instanceof Error ? error.message : String(error), 'error');
     } finally {
@@ -88,7 +100,7 @@
   }
 </script>
 
-<div class="popup">
+<div class="popup" class:phone>
   <header>
     <Logo size={30} />
     <div class="brand">
@@ -279,6 +291,11 @@
     flex-direction: column;
     background: var(--bg);
   }
+  .popup.phone {
+    width: auto;
+    max-height: none;
+    min-height: 100vh;
+  }
   header {
     display: flex;
     align-items: center;
@@ -414,8 +431,22 @@
   footer {
     display: flex;
     justify-content: space-around;
+    gap: 4px;
     padding: 8px;
     border-top: 1px solid var(--border);
     background: var(--bg-elev);
+  }
+  footer > :global(.btn) {
+    min-width: 0;
+  }
+  /* On a phone the footer is a tab bar: icons over their names, which then
+     fit even a long word ("Beobachtungsliste") on a narrow screen. */
+  .phone footer > :global(.btn) {
+    flex: 1 1 0;
+    flex-direction: column;
+    gap: 3px;
+    height: auto;
+    padding: 6px 4px;
+    font-size: var(--fs-xs);
   }
 </style>

@@ -70,8 +70,15 @@
     }
   }
 
+  // The creator whose new posts are being queued: a double click queues once.
+  let queuing: string | null = null;
+
   async function downloadNew(entry: WatchEntry) {
-    const result = await call('watch:download-new', { key: entry.key });
+    if (queuing === entry.key) return;
+    queuing = entry.key;
+    const result = await call('watch:download-new', { key: entry.key }).finally(
+      () => (queuing = null),
+    );
     if (result) toast(t('toast.queuedPosts', { count: entry.newPosts.length }), 'success');
     await load();
   }
@@ -257,11 +264,13 @@
   }
   .grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
     gap: 12px;
   }
   .card {
     display: grid;
+    /* Long labels shorten instead of widening the card. */
+    grid-template-columns: minmax(0, 1fr);
     gap: 12px;
     align-content: start;
     padding: 14px;
@@ -323,8 +332,10 @@
   .error {
     display: flex;
     gap: 6px;
+    min-width: 0;
     font-size: var(--fs-xs);
     color: var(--warning);
+    overflow-wrap: anywhere;
   }
   .expander {
     display: inline-flex;
@@ -362,6 +373,7 @@
   }
   .bottom {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: 8px;

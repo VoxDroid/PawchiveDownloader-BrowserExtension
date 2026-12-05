@@ -52,7 +52,9 @@ export function parsePageUrl(url: string): PageRef {
   } catch {
     return { kind: 'other' };
   }
-  // Only the site itself, not its media or image servers.
+  // Only web addresses (not javascript:, file: or ftp:), and only the site
+  // itself, not its media or image servers.
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return { kind: 'other' };
   if (!isSitePageHost(parsed.hostname)) return { kind: 'other' };
   const site = siteFromHost(parsed.hostname) as Site;
   let parts: string[];

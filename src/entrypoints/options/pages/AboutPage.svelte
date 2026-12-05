@@ -119,7 +119,19 @@
   }
   .meta {
     display: flex;
+    flex-wrap: wrap;
     gap: 6px;
+  }
+  @media (max-width: 520px) {
+    .hero {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 16px;
+      padding: 20px;
+    }
+    h1 {
+      font-size: 24px;
+    }
   }
   .pill {
     padding: 2px 10px;

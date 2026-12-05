@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_PATH_LENGTH, sanitizePath, sanitizeSegment } from '../../src/lib/download/sanitize';
+import {
+  MAX_PATH_LENGTH,
+  MAX_SEGMENT_BYTES,
+  sanitizePath,
+  sanitizeSegment,
+} from '../../src/lib/download/sanitize';
 import {
   buildArchivePath,
   buildFilePath,
@@ -54,6 +59,159 @@ describe('sanitizeSegment', () => {
     const long = sanitizeSegment(`${'a'.repeat(300)}.jpeg`);
     expect(long.length).toBe(120);
     expect(long.endsWith('.jpeg')).toBe(true);
+  });
+});
+
+/**
+ * Chromium's rule for one path component, as measured against the browser
+ * itself (every code point tried in a download name): what passes here is
+ * accepted by `downloads.download`, what fails is "Invalid filename".
+ */
+function chromeAccepts(component: string): boolean {
+  if (!component || component === '.' || component === '..') return false;
+  if (/["*:<>?|~/\\]|[\p{Cc}\p{Cf}\p{Noncharacter_Code_Point}]/u.test(component)) return false;
+  if (/^[\s.]|[\s.]$/u.test(component)) return false;
+  const lower = component.toLowerCase();
+  const device = /^(con|prn|aux|nul|com[1-9]|lpt[1-9]|clock\$)(\..*)?$/;
+  if (device.test(lower) || lower === 'desktop.ini' || lower === 'thumbs.db') return false;
+  const ext = lower.includes('.') ? lower.slice(lower.lastIndexOf('.') + 1) : '';
+  if (['lnk', 'local', 'scf', 'url'].includes(ext) || /^\{.*\}$/.test(ext)) return false;
+  return true;
+}
+
+/** Every segment fits Chromium, the path cannot escape, and lengths hold. */
+function expectSafe(path: string) {
+  expect(path.length).toBeLessThanOrEqual(MAX_PATH_LENGTH + 12);
+  expect(path.startsWith('/')).toBe(false);
+  for (const segment of path.split('/')) {
+    expect(chromeAccepts(segment), JSON.stringify(segment)).toBe(true);
+    expect(new TextEncoder().encode(segment).length).toBeLessThanOrEqual(MAX_SEGMENT_BYTES);
+    // No half of an emoji left behind.
+    expect(/\p{Cs}/u.test(segment), JSON.stringify(segment)).toBe(false);
+  }
+}
+
+describe('names the browser accepts', () => {
+  it('turns a tilde into the full-width one, which the browser takes', () => {
+    expect(sanitizeSegment('Thank you~')).toBe('Thank you\uFF5E');
+    expect(sanitizeSegment('2024~2025 set')).toBe('2024\uFF5E2025 set');
+    expect(sanitizeSegment('~hidden~')).toBe('hidden\uFF5E');
+  });
+
+  it('drops format characters and noncharacters', () => {
+    expect(sanitizeSegment('soft\u00adhyphen')).toBe('softhyphen');
+    expect(
+      sanitizeSegment('flag \u{1F3F4}\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}'),
+    ).toBe('flag \u{1F3F4}');
+    expect(sanitizeSegment('a\u061cb\u180ec\u206ad\ufff9e\ufdd0f\uffffg\u{1FFFE}h')).toBe(
+      'abcdefgh',
+    );
+    expect(sanitizeSegment('half \ud800 pair')).toBe('half pair');
+  });
+
+  it('defuses every name Windows or the shell keeps', () => {
+    expect(sanitizeSegment('clock$')).toBe('_clock$');
+    expect(sanitizeSegment('Thumbs.db')).toBe('_Thumbs.db');
+    expect(sanitizeSegment('desktop.ini')).toBe('_desktop.ini_');
+    expect(sanitizeSegment('folder.{20D04FE0-3AEA-1069}')).toBe('folder.{20D04FE0-3AEA-1069}_');
+  });
+
+  it('keeps names within 200 bytes without cutting a character', () => {
+    const cjk = sanitizeSegment(`${'\u6f22'.repeat(150)}.png`);
+    expect(new TextEncoder().encode(cjk).length).toBeLessThanOrEqual(MAX_SEGMENT_BYTES);
+    expect(cjk.endsWith('.png')).toBe(true);
+    const emoji = sanitizeSegment(`a${'\u{1F600}'.repeat(100)}`);
+    expect(/\p{Cs}/u.test(emoji)).toBe(false);
+    expect(emoji.length).toBeLessThanOrEqual(120);
+  });
+
+  it('never leaves a dot or space at the end of a shortened folder', () => {
+    const folder = `${'a'.repeat(60)}. . .${'b'.repeat(100)}`;
+    const path = sanitizePath(`${folder}/${folder}/${'c'.repeat(100)}.png`);
+    expectSafe(path);
+    expect(path.endsWith('.png')).toBe(true);
+  });
+
+  it('cleans hostile names to ones the browser takes', () => {
+    const inputs = [
+      '..\\..\\Windows\\System32',
+      '../../../etc/passwd',
+      '....//....//x',
+      '/absolute/path',
+      'C:\\Users\\x',
+      '\\\\server\\share\\x',
+      'a\u0000b/c\u0007d',
+      '\u202egpj.exe',
+      'CON',
+      'con.txt',
+      'NUL.tar.gz',
+      'COM1/LPT9/aux ',
+      ' . / .. / ... ',
+      'trailing. . .',
+      '%2e%2e/%2e%2e/x',
+      '~/~~/~.~',
+      'Merry Christmas~/Thank you~.png',
+      `a${'\u0301'.repeat(2000)}`,
+      'x'.repeat(10_000),
+      '\u{1F600}'.repeat(300),
+      `x${'\u{1F600}'.repeat(300)}`,
+      '\u6f22'.repeat(300),
+      '',
+      '/',
+      '\ufeff\u200b',
+      'name.lnk/name.url/name.{abc}',
+      '\u3000lead/trail\u3000/\u00a0x\u00a0',
+    ];
+    for (const input of inputs) expectSafe(sanitizePath(input));
+  });
+
+  it('cleans random names to ones the browser takes', () => {
+    // Characters the browser is fussy about, mixed with ordinary text.
+    const alphabet = [
+      ...'abc XYZ 019.-_~',
+      ...'"*:<>?|/\\',
+      '\t',
+      '\n',
+      '\u0000',
+      '\u001f',
+      '\u007f',
+      '\u0085',
+      '\u00a0',
+      '\u00ad',
+      '\u0600',
+      '\u200b',
+      '\u200d',
+      '\u202e',
+      '\u2066',
+      '\u3000',
+      '\ufeff',
+      '\ufdd0',
+      '\uffff',
+      '\ud800',
+      '\udc00',
+      '\u6f22',
+      '\uff5e',
+      '\u{1F600}',
+      '\u{E0067}',
+      '\u{1FFFE}',
+      '\u0301',
+      'con',
+      'clock$',
+      '.lnk',
+      '.{x}',
+      'thumbs.db',
+    ];
+    let seed = 7;
+    const random = () => {
+      seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648;
+      return seed / 2_147_483_648;
+    };
+    for (let run = 0; run < 3000; run++) {
+      const length = Math.floor(random() * 400);
+      let input = '';
+      for (let i = 0; i < length; i++) input += alphabet[Math.floor(random() * alphabet.length)];
+      expectSafe(sanitizePath(input));
+    }
   });
 });
 

@@ -20,6 +20,7 @@
 <style>
   .row {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: 12px 24px;
@@ -31,13 +32,18 @@
   }
   .stacked {
     flex-direction: column;
+    flex-wrap: nowrap;
     align-items: stretch;
+  }
+  .stacked .text {
+    flex: none;
   }
   .text {
     display: grid;
     gap: 3px;
     min-width: 0;
-    flex: 1;
+    /* Without room for the text beside it, the control goes below. */
+    flex: 1 1 240px;
   }
   .label {
     font-weight: 600;
@@ -49,9 +55,16 @@
   }
   .control {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 8px;
-    flex: none;
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 100%;
+  }
+  .control > :global(*) {
+    min-width: 0;
+    max-width: 100%;
   }
   .stacked .control {
     display: grid;

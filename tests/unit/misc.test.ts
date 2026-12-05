@@ -132,6 +132,28 @@ describe('i18n', () => {
     );
   });
 
+  it('never reads "1 posts" with any number at 1', () => {
+    // Every message with every number set to 1, in each language whose
+    // nouns change after 1: no plural noun may follow a bare 1.
+    const plural: Record<string, RegExp> = {
+      en: /\b1 (posts|pages|files|creators|favorites|downloads|items|errors|links)\b/,
+      de: /\b1 (Beiträge|Seiten|Dateien|Favoriten|Downloads)\b/,
+      es: /\b1 (publicaciones|páginas|archivos|creadores|favoritos|descargas)\b/,
+      fr: /\b1 (publications|pages|fichiers|créateurs|favoris|téléchargements)\b/,
+      pt_BR: /\b1 (posts|páginas|arquivos|criadores|favoritos|downloads)\b/,
+    };
+    for (const [locale, pattern] of Object.entries(plural)) {
+      const dict = DICTIONARIES[locale as keyof typeof DICTIONARIES] as Record<string, string>;
+      for (const key of Object.keys(dict)) {
+        const base = key.replace(/_(zero|one|two|few|many|other)$/, '');
+        const names = [...(dict[key] as string).matchAll(/\{(\w+)\}/g)].map((m) => m[1]!);
+        const params = Object.fromEntries(names.map((n) => [n, 1]));
+        const text = translate(locale as never, base, params);
+        expect(pattern.test(text), `${locale} ${key}: ${text}`).toBe(false);
+      }
+    }
+  });
+
   it('falls back to English, then to the key', () => {
     expect(translate('fr', 'no.such.key')).toBe('no.such.key');
     expect(translate('en', 'jobs.progress', { done: 1 })).toBe('1 of {total} done');

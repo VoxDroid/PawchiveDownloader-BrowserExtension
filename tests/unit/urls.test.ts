@@ -76,6 +76,28 @@ describe('parsePageUrl', () => {
     expect(parsePageUrl('garbage').kind).toBe('other');
     expect(parsePageUrl('https://pawchive.pw/x%20y/user/1').kind).toBe('other');
   });
+
+  it('reads only web addresses, and survives hostile ones', () => {
+    for (const url of [
+      'ftp://kemono.cr/fanbox/user/1',
+      'file:///kemono.cr/fanbox/user/1',
+      'javascript:alert(1)//kemono.cr/fanbox/user/1',
+      'data:text/html,kemono.cr/fanbox/user/1',
+      'blob:https://kemono.cr/fanbox/user/1',
+      'https://kemono.cr@evil.example/fanbox/user/1',
+      'https://evil.example/?u=https://kemono.cr/fanbox/user/1',
+      'https://kemono.cr:99999/fanbox/user/1',
+      'https://kemono.cr/fanbox/user/%E0%A4%A',
+      'https://kemono.cr/fanbox/user/../../x',
+      `https://kemono.cr/fanbox/user/${'9'.repeat(200)}`,
+      `https://kemono.cr/${'a'.repeat(100_000)}`,
+    ])
+      expect(parsePageUrl(url).kind, url).toBe('other');
+    expect(parsePageUrl('HTTPS://KEMONO.CR/fanbox/user/1').kind).toBe('creator');
+    expect(parsePageUrl('http://kemono.cr/fanbox/user/1').kind).toBe('creator');
+    expect(parsePageUrl('https://kemono.cr./fanbox/user/1').kind).toBe('creator');
+    expect(parsePageUrl('  kemono.cr/fanbox/user/1  ').kind).toBe('creator');
+  });
 });
 
 describe('url builders', () => {

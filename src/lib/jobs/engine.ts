@@ -122,8 +122,47 @@ interface Waiter {
 const RELAY_TTL_MS = 10 * 60 * 1000;
 const FINISHED: ReadonlySet<JobStatus> = new Set(['done', 'failed', 'cancelled']);
 
+/** Same JSON for the same value, whatever order its keys were written in. */
+function stable(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(stable).join(',')}]`;
+  if (value && typeof value === 'object') {
+    const entries = Object.entries(value as Record<string, unknown>)
+      .filter(([, v]) => v !== undefined)
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+    return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${stable(v)}`).join(',')}}`;
+  }
+  return JSON.stringify(value ?? null);
+}
+
+/** What makes two requests the same download. */
+export function signatureOf(request: JobRequest): string {
+  if (request.kind === 'posts') {
+    return stable({
+      kind: 'posts',
+      posts: request.posts.map((p) => [
+        p.post.service,
+        p.post.creatorId,
+        p.post.id,
+        p.fileIndexes ?? null,
+      ]),
+      options: request.options ?? {},
+    });
+  }
+  const {
+    title: _title,
+    creator: _creator,
+    ...rest
+  } = request as JobRequest & {
+    title?: unknown;
+    creator?: unknown;
+  };
+  return stable({ ...rest, options: request.options ?? {} });
+}
+
 export class DownloadEngine {
   private jobs: Job[] = [];
+  /** Requests still being planned, by signature. */
+  private creating = new Map<string, Promise<string>>();
   private readonly active = new Map<string, Active>();
   private readonly waiters = new Map<number, Waiter>();
   /** Relay links per post, shared by every file of the post (in flight too). */
@@ -270,6 +309,29 @@ export class DownloadEngine {
   // ------------------------------------------------------------ creating
 
   async create(request: JobRequest): Promise<string> {
+    return (await this.createChecked(request)).jobId;
+  }
+
+  /**
+   * Starts a job, unless the same request is still queued or running: then
+   * that job is returned with `duplicate`, so a second click adds nothing.
+   */
+  async createChecked(request: JobRequest): Promise<{ jobId: string; duplicate: boolean }> {
+    const signature = signatureOf(request);
+    const pending = this.creating.get(signature);
+    if (pending) return { jobId: await pending, duplicate: true };
+    const existing = this.jobs.find((j) => !FINISHED.has(j.status) && j.signature === signature);
+    if (existing) return { jobId: existing.id, duplicate: true };
+    const making = this.make(request, signature);
+    this.creating.set(signature, making);
+    try {
+      return { jobId: await making, duplicate: false };
+    } finally {
+      this.creating.delete(signature);
+    }
+  }
+
+  private async make(request: JobRequest, signature: string): Promise<string> {
     const settings = this.deps.settings();
     const options = optionsFromSettings(settings, request.options);
     const job: Job = {
@@ -283,6 +345,7 @@ export class DownloadEngine {
       postCount: 0,
       items: [],
       refs: [],
+      signature,
     };
 
     if (request.kind === 'posts') {
@@ -330,8 +393,19 @@ export class DownloadEngine {
           .catch(() => new Set<string>())
       : new Set<string>();
     const now = new Date(this.now());
+    const planned = new Set(job.refs.map((r) => `${r.service}:${r.creatorId}:${r.postId}`));
+    const ids = new Set(job.items.map((i) => i.id));
     for (const { post, fileIndexes } of posts) {
+      // A post asked for twice is saved once.
+      const ref = `${post.service}:${post.creatorId}:${post.id}`;
+      if (planned.has(ref)) continue;
+      planned.add(ref);
       const items = planPost(post, job.creator, job.options, fileIndexes, known, now);
+      // Posts of two sites or services can share an id; their items must not.
+      for (const item of items) {
+        if (ids.has(item.id)) item.id = `${post.service}:${post.creatorId}:${item.id}`;
+        ids.add(item.id);
+      }
       // The same file often appears in several posts: fetch it once per job.
       if (job.options.skipDownloaded) {
         for (const item of items)
@@ -340,7 +414,7 @@ export class DownloadEngine {
       job.items.push(...items);
       job.refs.push({ service: post.service, creatorId: post.creatorId, postId: post.id });
     }
-    job.postCount = posts.length;
+    job.postCount = planned.size;
     if (
       job.options.saveAnnouncements &&
       job.creator &&

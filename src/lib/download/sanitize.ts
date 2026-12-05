@@ -1,29 +1,85 @@
 /**
  * File name sanitizing for the downloads API. Chromium refuses a download
- * outright when any path component is not "safe portable", so every segment
- * is cleaned to that standard (which also keeps Windows, macOS and Linux
- * happy).
+ * outright ("Invalid filename") when any path component is not "safe
+ * portable", so every segment is cleaned to that standard, which also keeps
+ * Windows, macOS, Linux and Firefox happy.
+ *
+ * What Chromium refuses was measured against the browser itself, every code
+ * point in turn: anywhere in a name `" * : < > ? | ~` and `/ \`, control
+ * characters, format characters (Unicode category Cf: soft hyphens, zero-width
+ * and direction marks, the tags inside flag emoji) and noncharacters; at the
+ * start or end also white space and `.`. Plus Windows device names, two shell
+ * files and shell-integrated extensions.
  */
 
 const ILLEGAL = /[<>:"/\\|?*]/g;
-// Control characters, plus invisible direction and zero-width marks that can
-// disguise a file's real extension.
-const INVISIBLE =
-  // eslint-disable-next-line no-control-regex
-  /[\u0000-\u001f\u007f\u0080-\u009f\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g;
-const RESERVED = /^(con|prn|aux|nul|com\d|lpt\d|conin\$|conout\$)$/i;
-// Extensions the shell treats as shortcuts or system hooks; Chromium blocks them.
-const SHELL_EXTENSIONS = /\.(lnk|local|scf|url|desktop|sys|cpl|cfg|ini)$/i;
+// Control, format and noncharacter code points, and halves of a broken
+// surrogate pair: refused by Chromium, or invisible marks that can disguise a
+// file's real extension.
+const INVISIBLE = /[\p{Cc}\p{Cf}\p{Cs}\p{Noncharacter_Code_Point}]/gu;
+// Windows device names, also with an extension (`con.txt`).
+const RESERVED = /^(con|prn|aux|nul|com\d|lpt\d|conin\$|conout\$|clock\$)$/i;
+// Names the Windows shell keeps for itself.
+const SHELL_FILES = /^(desktop\.ini|thumbs\.db)$/i;
+// Extensions the shell treats as shortcuts or system hooks, and class ids
+// (`.{...}`); Chromium blocks them.
+const SHELL_EXTENSIONS = /\.(lnk|local|scf|url|desktop|sys|cpl|cfg|ini|\{[^.]*\})$/i;
 
 export const MAX_SEGMENT_LENGTH = 120;
 export const MAX_PATH_LENGTH = 240;
+/**
+ * Linux and macOS limit a name to 255 bytes of UTF-8 (a Japanese character
+ * takes 3), Windows to 255 UTF-16 units. 200 bytes leaves room for the
+ * ` (12)` the browser adds to a name already taken. As in the desktop app.
+ */
+export const MAX_SEGMENT_BYTES = 200;
+
+const encoder = new TextEncoder();
+const bytes = (value: string): number => encoder.encode(value).length;
+
+/**
+ * The longest start of `value` within `maxUnits` UTF-16 units and
+ * `maxBytes` bytes, never cutting a character (or an emoji's two halves) apart.
+ */
+function takeWithin(value: string, maxUnits: number, maxBytes: number): string {
+  let units = 0;
+  let size = 0;
+  let out = '';
+  for (const char of value) {
+    const charBytes = bytes(char);
+    if (units + char.length > maxUnits || size + charBytes > maxBytes) break;
+    units += char.length;
+    size += charBytes;
+    out += char;
+  }
+  return out;
+}
+
+/** No `.` or white space at the end: Windows drops them, Chromium refuses them. */
+const trimEnd = (value: string): string => value.replace(/[.\s]+$/u, '');
+
+/**
+ * The last word on a segment, also after it was shortened (cutting
+ * `x.lnkfile` can leave `x.lnk`): no dot or space at the end, no device name,
+ * no shell file or extension. Adds at most one character to each end.
+ */
+function guard(input: string): string {
+  let value = trimEnd(input) || '_';
+  const stem = value.split('.')[0] ?? value;
+  if (RESERVED.test(stem) || SHELL_FILES.test(value)) value = `_${value}`;
+  if (SHELL_EXTENSIONS.test(value)) value = `${value}_`;
+  return value;
+}
 
 function truncateKeepingExtension(value: string, max: number): string {
-  if (value.length <= max) return value;
+  if (value.length <= max && bytes(value) < MAX_SEGMENT_BYTES) return value;
   const dot = value.lastIndexOf('.');
   const ext = dot > 0 && value.length - dot <= 12 ? value.slice(dot) : '';
-  const stem = value.slice(0, max - ext.length).trimEnd();
-  return `${stem}${ext}`;
+  const stem = trimEnd(
+    takeWithin(value, Math.max(0, max - ext.length), MAX_SEGMENT_BYTES - 1 - bytes(ext)),
+  );
+  // Never a bare `.ext`: a leading dot is refused too.
+  return `${stem || '_'}${ext}`;
 }
 
 export function sanitizeSegment(input: string, fallback = '_'): string {
@@ -32,14 +88,13 @@ export function sanitizeSegment(input: string, fallback = '_'): string {
     .replace(/[\t\n\r]/g, ' ')
     .replace(INVISIBLE, '')
     .replace(ILLEGAL, '_');
-  value = value.replace(/\s+/g, ' ').trim();
-  value = value.replace(/^[.~\s]+/, '').replace(/[.\s]+$/, '');
-  if (!value) value = fallback;
-  const stem = value.split('.')[0] ?? value;
-  if (RESERVED.test(stem)) value = `_${value}`;
-  if (SHELL_EXTENSIONS.test(value)) value = `${value}_`;
-  value = truncateKeepingExtension(value, MAX_SEGMENT_LENGTH);
-  return value.replace(/[.\s]+$/, '') || fallback;
+  value = value.replace(/\s+/gu, ' ').trim();
+  value = trimEnd(value.replace(/^[.~\s]+/u, ''));
+  // Chromium refuses `~` anywhere ("Thank you~" is a common title); the
+  // full-width tilde reads the same.
+  value = value.replace(/~/g, '～');
+  if (!value) return fallback;
+  return guard(truncateKeepingExtension(guard(value), MAX_SEGMENT_LENGTH));
 }
 
 /**
@@ -77,10 +132,11 @@ function fitPathLength(segments: string[]): string {
       );
       break;
     }
+    // A shortened name must not end in a dot or space, nor in half an emoji.
     segments[longest] =
       longest === segments.length - 1
         ? truncateKeepingExtension(current, target)
-        : current.slice(0, target).trimEnd() || '_';
+        : takeWithin(current, target, MAX_SEGMENT_BYTES - 1);
   }
-  return segments.join('/');
+  return segments.map(guard).join('/');
 }
