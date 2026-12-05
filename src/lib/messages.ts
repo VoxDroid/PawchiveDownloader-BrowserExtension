@@ -14,7 +14,7 @@ import type { ZipSpec } from './zip/builder';
  * One table keeps both sides in agreement at compile time.
  */
 export interface BackgroundApi {
-  'jobs:create': { req: { request: JobRequest }; res: { jobId: string } };
+  'jobs:create': { req: { request: JobRequest }; res: { jobId: string; duplicate: boolean } };
   'jobs:action': { req: { jobId: string; action: JobAction }; res: null };
   'jobs:all': { req: { action: 'pause' | 'resume' }; res: null };
   'jobs:clear-finished': { req: Record<string, never>; res: null };
@@ -29,7 +29,10 @@ export interface BackgroundApi {
     req: Record<string, never>;
     res: { files: number; posts: number; history: number };
   };
-  'history:requeue': { req: { id: string }; res: { jobId: string } | null };
+  'history:requeue': {
+    req: { id: string };
+    res: { jobId: string; duplicate: boolean } | null;
+  };
   'watch:list': { req: Record<string, never>; res: WatchEntry[] };
   'watch:add': { req: { service: string; creatorId: string; name: string }; res: WatchEntry };
   'watch:remove': { req: { key: string }; res: null };

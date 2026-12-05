@@ -89,10 +89,10 @@ test.describe('in-page panel', () => {
     await expect(page.locator('article.post-card.pdl-selected')).toHaveCount(3);
 
     await panel.getByRole('button', { name: 'Load posts' }).click();
-    await expect(panel.getByText('2 of 2 posts selected, 10 files')).toBeVisible();
+    await expect(panel.getByText('Posts selected: 2 of 2, files: 10')).toBeVisible();
     await panel.getByRole('button', { name: 'Filters' }).click();
     await panel.getByRole('checkbox', { name: 'Only posts with files' }).click();
-    await expect(panel.getByText('2 of 3 posts selected, 10 files')).toBeVisible();
+    await expect(panel.getByText('Posts selected: 2 of 3, files: 10')).toBeVisible();
   });
 });
 

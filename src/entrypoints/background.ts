@@ -16,10 +16,17 @@ import {
   type TabMessage,
 } from '../lib/messages';
 import { SiteLimiter } from '../lib/net/limiter';
-import { PawchiveClient } from '../lib/pawchive/client';
+import { ApiError, PawchiveClient } from '../lib/pawchive/client';
 import { AppBridge, BridgeError, EMPTY_BRIDGE, type BridgeState } from '../lib/bridge';
 import { favoriteKey, parseFavorites, type Favorite } from '../lib/favorites';
-import { createBackup, parseBackup, planRestore } from '../lib/backup';
+import {
+  coerceFavorites,
+  coerceHistory,
+  coerceWatchlist,
+  createBackup,
+  parseBackup,
+  planRestore,
+} from '../lib/backup';
 import { SITE_PAGE_MATCHES, SITES, SITE_IDS } from '../lib/pawchive/sites';
 import { parsePageUrl } from '../lib/pawchive/urls';
 import {
@@ -30,6 +37,7 @@ import {
   type Settings,
 } from '../lib/settings';
 import * as db from '../lib/storage/db';
+import { editor } from '../lib/storage/editor';
 import { loadSettings, saveSettings, watchSettings } from '../lib/storage/settings-store';
 import {
   applyCheck,
@@ -64,6 +72,10 @@ const favoritesItem = storage.defineItem<Favorite[]>('local:favorites', { fallba
 /** Posts opened before, newest first (read markers). */
 const readsItem = storage.defineItem<string[]>('local:reads', { fallback: [] });
 const MAX_READS = 20_000;
+
+const editWatchlist = editor(watchItem);
+const editFavorites = editor(favoritesItem);
+const editReads = editor(readsItem);
 
 export default defineBackground({
   type: 'module',
@@ -301,46 +313,63 @@ export default defineBackground({
 
     let checking: Promise<number> | null = null;
     async function checkWatchlist(onlyKey?: string): Promise<number> {
-      if (checking) return checking;
+      if (checking) {
+        // A creator just added is not in the running check: check it after.
+        return onlyKey ? checking.then(() => checkWatchlist(onlyKey)) : checking;
+      }
       checking = (async () => {
-        const entries = await watchItem.getValue();
+        // A check takes a while (one request per creator); each result is
+        // applied to the entry as it is by then, so creators added, removed
+        // or changed meanwhile stay as they are.
+        const targets = (await watchItem.getValue()).filter((e) => !onlyKey || e.key === onlyKey);
         let found = 0;
         const fresh: string[] = [];
-        for (let i = 0; i < entries.length; i++) {
-          let entry = entries[i] as WatchEntry;
-          if (onlyKey && entry.key !== onlyKey) continue;
+        for (const target of targets) {
+          let page: Awaited<ReturnType<typeof client.getCreatorPage>> | null = null;
+          let failure: unknown = null;
           try {
-            const page = await client.getCreatorPage(entry.service, entry.creatorId, 0);
-            const result = applyCheck(entry, page);
-            entry = result.entry;
-            if (result.found.length) {
-              found += result.found.length;
-              fresh.push(entry.name);
-              log.info(`${result.found.length} new posts from ${entry.name}`);
-              if (entry.autoDownload) {
-                await engine.create({
-                  kind: 'creator',
-                  service: entry.service,
-                  creatorId: entry.creatorId,
-                  postIds: result.found.map((p) => p.id),
-                });
-                entry = markSeen(
-                  entry,
-                  result.found.map((p) => p.id),
-                );
-              }
-            }
+            page = await client.getCreatorPage(target.service, target.creatorId, 0);
           } catch (error) {
-            entry = {
-              ...entry,
-              lastCheckedAt: Date.now(),
-              error: error instanceof Error ? error.message : String(error),
-            };
-            log.warn(`Could not check ${entry.name}`, error);
+            failure = error;
+            log.warn(`Could not check ${target.name}`, error);
           }
-          entries[i] = entry;
+          let entry: WatchEntry | null = null;
+          let newIds: string[] = [];
+          await editWatchlist((entries) => {
+            const current = entries.find((e) => e.key === target.key);
+            if (!current) return entries;
+            if (page) {
+              const result = applyCheck(current, page);
+              newIds = result.found.map((p) => p.id);
+              // Downloaded by itself: taken off the new posts in the same
+              // step, so a click on "download new" meanwhile cannot queue
+              // them a second time.
+              entry = current.autoDownload ? markSeen(result.entry, newIds) : result.entry;
+            } else {
+              entry = {
+                ...current,
+                lastCheckedAt: Date.now(),
+                error: failure instanceof Error ? failure.message : String(failure),
+              };
+            }
+            const next = entry;
+            return entries.map((e) => (e.key === target.key ? next : e));
+          });
+          const checked = entry as WatchEntry | null;
+          if (!checked || newIds.length === 0) continue;
+          found += newIds.length;
+          fresh.push(checked.name);
+          log.info(`${newIds.length} new posts from ${checked.name}`);
+          if (checked.autoDownload) {
+            await engine.create({
+              kind: 'creator',
+              service: checked.service,
+              creatorId: checked.creatorId,
+              postIds: newIds,
+            });
+          }
         }
-        await watchItem.setValue(entries);
+        const entries = await watchItem.getValue();
         if (found > 0 && settings.notifications === 'all') {
           void notify(
             `watch:${Date.now()}`,
@@ -361,22 +390,24 @@ export default defineBackground({
       key: string,
       change: (entry: WatchEntry) => WatchEntry | null,
     ): Promise<void> {
-      const entries = await watchItem.getValue();
-      const next = entries.flatMap((e) =>
-        e.key === key ? [change(e)].filter((x): x is WatchEntry => x !== null) : [e],
+      const next = await editWatchlist((entries) =>
+        entries.flatMap((e) =>
+          e.key === key ? [change(e)].filter((x): x is WatchEntry => x !== null) : [e],
+        ),
       );
-      await watchItem.setValue(next);
       broadcast({ type: 'watch', newCount: totalNew(next) });
       void updateBadge();
     }
 
     async function addWatch(service: string, creatorId: string, name: string): Promise<WatchEntry> {
-      const entries = await watchItem.getValue();
       const key = watchKey(service, creatorId);
-      const existing = entries.find((e) => e.key === key);
-      if (existing) return existing;
+      let existing: WatchEntry | undefined;
       const entry = createWatchEntry(service, creatorId, name);
-      await watchItem.setValue([...entries, entry]);
+      await editWatchlist((entries) => {
+        existing = entries.find((e) => e.key === key);
+        return existing ? entries : [...entries, entry];
+      });
+      if (existing) return existing;
       log.info(`Watching ${name}`);
       // Take a baseline right away so the next check can find new posts.
       void checkWatchlist(key);
@@ -542,7 +573,7 @@ export default defineBackground({
       req: BackgroundApi[K]['req'],
     ) => Promise<BackgroundApi[K]['res']>;
     const handlers: { [K in keyof BackgroundApi]: Handler<K> } = {
-      'jobs:create': async ({ request }) => ({ jobId: await engine.create(request) }),
+      'jobs:create': ({ request }) => engine.createChecked(request),
       'jobs:action': async ({ jobId, action }) => {
         await engine.act(jobId, action);
         return null;
@@ -557,7 +588,7 @@ export default defineBackground({
       },
       'jobs:list': async () => engine.list(),
       'jobs:detail': async ({ jobId }) => engine.get(jobId) ?? null,
-      'history:list': () => db.listHistory(),
+      'history:list': async () => coerceHistory(await db.listHistory()),
       'history:remove': async ({ ids }) => {
         await db.removeHistory(ids);
         return null;
@@ -575,14 +606,13 @@ export default defineBackground({
       'history:requeue': async ({ id }) => {
         const entry = (await db.listHistory()).find((h) => h.id === id);
         if (!entry || entry.refs.length === 0) return null;
-        const jobId = await engine.create({
+        return engine.createChecked({
           kind: 'refs',
           title: entry.title,
           creator: entry.creator,
           refs: entry.refs,
           options: { mode: entry.mode, skipDownloaded: false },
         });
-        return { jobId };
       },
       'watch:list': () => watchItem.getValue(),
       'watch:add': ({ service, creatorId, name }) => addWatch(service, creatorId, name),
@@ -596,15 +626,24 @@ export default defineBackground({
       },
       'watch:check': async ({ key }) => ({ found: await checkWatchlist(key) }),
       'watch:download-new': async ({ key }) => {
-        const entry = (await watchItem.getValue()).find((e) => e.key === key);
-        if (!entry || entry.newPosts.length === 0) return null;
+        // The posts are taken off the new ones in the same step they are
+        // read, so two clicks (or two tabs) queue them once. Posts found
+        // meanwhile stay new.
+        let entry: WatchEntry | undefined;
+        let queued: string[] = [];
+        await updateWatch(key, (e) => {
+          entry = e;
+          queued = e.newPosts.map((p) => p.id);
+          return markSeen(e, queued);
+        });
+        const claimed = entry as WatchEntry | undefined;
+        if (!claimed || queued.length === 0) return null;
         const jobId = await engine.create({
           kind: 'creator',
-          service: entry.service,
-          creatorId: entry.creatorId,
-          postIds: entry.newPosts.map((p) => p.id),
+          service: claimed.service,
+          creatorId: claimed.creatorId,
+          postIds: queued,
         });
-        await updateWatch(key, (e) => markSeen(e));
         return { jobId };
       },
       'watch:mark-seen': async ({ key, ids }) => {
@@ -620,8 +659,15 @@ export default defineBackground({
           const ref = parsePageUrl(line.trim());
           if (ref.kind !== 'creator' && ref.kind !== 'post') continue;
           if (existing.has(watchKey(ref.service, ref.creatorId))) continue;
-          const creator = await client.getCreator(ref.service, ref.creatorId).catch(() => null);
-          await addWatch(ref.service, ref.creatorId, creator?.name ?? ref.creatorId);
+          let name = ref.creatorId;
+          try {
+            name = (await client.getCreator(ref.service, ref.creatorId)).name || name;
+          } catch (error) {
+            // A creator the site does not know is no creator to watch. One
+            // that could not be looked up (offline) is kept under its id.
+            if (error instanceof ApiError && error.notFound) continue;
+          }
+          await addWatch(ref.service, ref.creatorId, name);
           existing.add(watchKey(ref.service, ref.creatorId));
           added += 1;
         }
@@ -629,10 +675,9 @@ export default defineBackground({
       },
       'media:check': async ({ url }) => checkMedia(url),
       'reads:mark': async ({ key }) => {
-        const reads = await readsItem.getValue();
-        if (reads[0] !== key) {
-          await readsItem.setValue([key, ...reads.filter((k) => k !== key)].slice(0, MAX_READS));
-        }
+        await editReads((reads) =>
+          reads[0] === key ? reads : [key, ...reads.filter((k) => k !== key)].slice(0, MAX_READS),
+        );
         return null;
       },
       'favorites:list': async () => favoritesItem.getValue(),
@@ -655,10 +700,19 @@ export default defineBackground({
           reads: await readsItem.getValue(),
         });
         await saveSettings(plan.settings);
-        await watchItem.setValue(plan.watchlist);
-        await favoritesItem.setValue(plan.favorites);
+        // Added to the lists as they are now: nothing changed meanwhile is lost.
+        const addMissing = <T extends { key: string }>(list: T[], extra: T[]) => {
+          const have = new Set(list.map((x) => x.key));
+          const add = extra.filter((x) => !have.has(x.key));
+          return add.length ? [...list, ...add] : list;
+        };
+        await editWatchlist((list) => addMissing(list, backup.watchlist));
+        await editFavorites((list) => addMissing(list, backup.favorites));
         for (const entry of plan.newHistory) await db.addHistory(entry);
-        await readsItem.setValue(plan.reads);
+        await editReads((reads) => {
+          const merged = [...new Set([...reads, ...backup.reads])].slice(0, MAX_READS);
+          return merged.length === reads.length ? reads : merged;
+        });
         scheduleWatchAlarm();
         void updateBadge();
         log.info(
@@ -667,33 +721,28 @@ export default defineBackground({
         return { ok: true, ...plan.report };
       },
       'favorites:toggle': async ({ favorite }) => {
-        const list = await favoritesItem.getValue();
         const key = favoriteKey(
           favorite.kind,
           favorite.service,
           favorite.creatorId,
           favorite.postId,
         );
-        if (list.some((f) => f.key === key)) {
-          await favoritesItem.setValue(list.filter((f) => f.key !== key));
-          return { favorite: false };
-        }
-        await favoritesItem.setValue([
-          { ...favorite, key, note: '', addedAt: Date.now() },
-          ...list,
-        ]);
-        return { favorite: true };
+        let on = false;
+        await editFavorites((list) => {
+          on = !list.some((f) => f.key === key);
+          return on
+            ? [{ ...favorite, key, note: '', addedAt: Date.now() }, ...list]
+            : list.filter((f) => f.key !== key);
+        });
+        return { favorite: on };
       },
       'favorites:remove': async ({ keys }) => {
         const drop = new Set(keys);
-        await favoritesItem.setValue(
-          (await favoritesItem.getValue()).filter((f) => !drop.has(f.key)),
-        );
+        await editFavorites((list) => list.filter((f) => !drop.has(f.key)));
         return null;
       },
       'favorites:update': async ({ key, title, note }) => {
-        const list = await favoritesItem.getValue();
-        await favoritesItem.setValue(
+        await editFavorites((list) =>
           list.map((f) =>
             f.key === key
               ? {
@@ -707,11 +756,15 @@ export default defineBackground({
         return null;
       },
       'favorites:import': async ({ text }) => {
-        const list = await favoritesItem.getValue();
-        const have = new Set(list.map((f) => f.key));
-        const fresh = parseFavorites(text).filter((f) => !have.has(f.key));
-        await favoritesItem.setValue([...fresh, ...list]);
-        return { added: fresh.length };
+        const parsed = parseFavorites(text);
+        let added = 0;
+        await editFavorites((list) => {
+          const have = new Set(list.map((f) => f.key));
+          const fresh = parsed.filter((f) => !have.has(f.key));
+          added = fresh.length;
+          return added ? [...fresh, ...list] : list;
+        });
+        return { added };
       },
       'reads:known': async ({ keys }) => {
         const reads = new Set(await readsItem.getValue());
@@ -839,6 +892,16 @@ export default defineBackground({
       logbook.level = settings.logLevel;
       limiter.configure({ minIntervalMs: settings.requestIntervalMs });
       logbook.restore(await logsItem.getValue());
+      // Entries an older version took from a damaged backup could break the
+      // pages: rebuilt or dropped once. Sound lists are left as they are.
+      const heal =
+        <T>(coerce: (list: unknown) => T[]) =>
+        (list: T[]): T[] => {
+          const healed = coerce(list);
+          return JSON.stringify(healed) === JSON.stringify(list) ? list : healed;
+        };
+      await editWatchlist(heal(coerceWatchlist)).catch(() => undefined);
+      await editFavorites(heal(coerceFavorites)).catch(() => undefined);
       watchSettings(applySettings);
       await buildMenus();
       scheduleWatchAlarm();

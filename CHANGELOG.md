@@ -18,6 +18,64 @@ All notable changes to this project are documented here. The format follows
   leaving plain white buttons until the page was reloaded. Each copy now only
   removes what it added itself, and the styles and badges are put back when
   something else takes them away.
+- **Every file name the browser takes**: Chrome refuses a name with `~`,
+  some invisible characters, or names Windows keeps for itself (`CLOCK$`,
+  `desktop.ini`, `.lnk` or `.url` endings). One `~` in a post title failed
+  every file of the post. Such characters are replaced (`~` becomes `～`),
+  names stay under the browser's length in bytes, and no name is cut in the
+  middle of a character or left ending in a dot.
+- **The Downloads page no longer breaks** when two files of the same name
+  download at once, and a job asked for the same post twice saves it once.
+  Lists of tags, linked accounts and new posts of watched creators no longer
+  break when the site lists an entry twice.
+- **Watched creators keep every change**: checking creators, adding one and
+  marking posts seen at the same time could undo one another. Changes to the
+  watchlist, favorites and read posts now happen one after the other.
+- **A damaged or hand-edited backup restores what it can**: entries of the
+  wrong shape are repaired or left out instead of breaking pages, and lists
+  already saved are repaired the same way at start.
+- **Opening a file to import is safe**: files over 8 MB (48 MB for a
+  backup) and files that are not text are refused with a message, and
+  UTF-16 files are read.
+- **Offline, the panel says so within seconds**: "Could not reach the
+  server. Check the internet connection." instead of waiting through every
+  retry and showing the browser's own error.
+- **Importing a watchlist adds only creators that exist**, and only web
+  addresses are read as site pages.
+- **No more "1 posts"**: counts are written as "Posts: 1" in every language
+  where the word changes with the number.
+- **On a phone** (Firefox for Android) or in a narrow window: the options
+  page no longer scrolls sideways. Its pages are a strip of tabs that keeps
+  the open one in view. Settings put each control under its text when both
+  do not fit, and watched creators, favorites, log filters and About fit
+  the width.
+- **History rows show their time and size again** when a creator's name is
+  very long: the name shortens instead of pushing the rest of the row out
+  of view, at any window width. On the site's pages the panel keeps the download
+  button and the file or ZIP choice inside its edge, and a creator's name
+  keeps its room, with the buttons below it. The popup fills the screen on
+  Android, with a tab bar at the bottom, instead of keeping its desktop
+  width.
+- **A download is queued once, however many times it is clicked**: clicks
+  that landed before the button showed it was busy each added a job, and so
+  did clicking again while the first was still in the queue. The same
+  download is now added once and the others say "This download is already
+  in the queue.", from the panel, the popup, Favorites and History alike,
+  and also after the browser restarts the extension.
+- **A site that answers with junk no longer breaks the panel**: an empty,
+  cut-off, `null` or wrongly shaped answer (a title that is not text, files
+  without a path) shows "The site sent an answer that could not be read"
+  or loads what can be read, instead of an error or a page that never
+  loads. One broken post in a creator's list no longer ends the list early.
+- **A site that never answers gives up** after 30 seconds on the panel (two
+  minutes for downloads) with "The server took too long to answer" and a
+  Retry button, instead of loading forever. Errors say what happened, as in
+  the desktop app: not on the server (404), not allowed (401/403), asked to
+  slow down (429) or a server problem (5xx).
+- **Watched creators**: "Download new" queued twice when clicked twice or
+  from two tabs, automatic downloads could queue a post again when the
+  check ran at the same time, and a creator added during a check was not
+  checked.
 
 ## [1.1.2] - 2026-12-01
 

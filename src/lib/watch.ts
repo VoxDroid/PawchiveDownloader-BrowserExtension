@@ -63,10 +63,12 @@ export function applyCheck(
   // into "the whole first page is new".
   const baseline =
     entry.seenIds.length === 0 && (entry.lastCheckedAt === null || entry.error !== null);
+  // A page can list a post twice (the site's paging shifts while posts
+  // are added); it is new once.
   const found: NewPost[] = baseline
     ? []
     : page
-        .filter((post) => !seen.has(post.id))
+        .filter((post, i) => !seen.has(post.id) && page.findIndex((p) => p.id === post.id) === i)
         .map((post) => ({
           id: post.id,
           title: post.title,

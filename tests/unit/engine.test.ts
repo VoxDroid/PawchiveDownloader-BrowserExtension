@@ -180,6 +180,87 @@ describe('DownloadEngine: individual files', () => {
     expect(job.items.map((i) => i.status)).toEqual(['active', 'skipped']);
     expect(job.postCount).toBe(2);
   });
+
+  it('saves a post asked for twice once, and keeps items of same-id posts apart', async () => {
+    const elsewhere = { ...post, service: 'fanbox', creatorId: '77' };
+    const h = createHarness({ settings: { saveContent: 'none', skipDownloaded: false } });
+    await h.engine.init();
+    const id = await h.engine.create({
+      kind: 'posts',
+      creator,
+      posts: [
+        { post, fileIndexes: [1, 2] },
+        { post, fileIndexes: [1, 2] },
+        { post: elsewhere, fileIndexes: [1, 2] },
+      ],
+    });
+    await settle();
+    const job = h.engine.get(id)!;
+    expect(job.postCount).toBe(2);
+    expect(job.items).toHaveLength(4);
+    // Lists of items are keyed by id: a repeated one breaks the page.
+    expect(new Set(job.items.map((i) => i.id)).size).toBe(4);
+  });
+
+  it('queues the same download once while it is still in the queue', async () => {
+    const h = createHarness({ settings: { saveContent: 'none', skipDownloaded: false } });
+    await h.engine.init();
+    const request = {
+      kind: 'posts' as const,
+      creator,
+      posts: [{ post, fileIndexes: [1, 2] }],
+    };
+    // Clicks that land together, before the first is planned.
+    const burst = await Promise.all([
+      h.engine.createChecked(request),
+      h.engine.createChecked(request),
+      h.engine.createChecked({ ...request, title: 'Other title' }),
+    ]);
+    expect(burst.map((r) => r.duplicate)).toEqual([false, true, true]);
+    expect(new Set(burst.map((r) => r.jobId)).size).toBe(1);
+    // A later click, once it is queued.
+    expect(await h.engine.createChecked(request)).toEqual({
+      jobId: burst[0]!.jobId,
+      duplicate: true,
+    });
+    // Other files, other options or another creator are other downloads.
+    const others = await Promise.all([
+      h.engine.createChecked({ ...request, posts: [{ post, fileIndexes: [1] }] }),
+      h.engine.createChecked({ ...request, options: { mode: 'zip' } }),
+      h.engine.createChecked({ kind: 'creator', service: 'patreon', creatorId: '1' }),
+      h.engine.createChecked({
+        kind: 'creator',
+        service: 'patreon',
+        creatorId: '1',
+        postIds: ['5'],
+      }),
+    ]);
+    expect(others.every((r) => !r.duplicate)).toBe(true);
+    expect(h.engine.list()).toHaveLength(5);
+
+    // Once it finished, the same download can be asked for again.
+    for (let round = 0; round < 4 && h.downloads.running.length; round++) {
+      h.downloads.finishAll();
+      await settle();
+    }
+    expect(h.engine.get(burst[0]!.jobId)!.status).toBe('done');
+    expect((await h.engine.createChecked(request)).duplicate).toBe(false);
+  });
+
+  it('keeps knowing a queued download after the worker restarts', async () => {
+    const h = createHarness({ settings: { saveContent: 'none', skipDownloaded: false } });
+    await h.engine.init();
+    const request = { kind: 'posts' as const, creator, posts: [{ post, fileIndexes: [1] }] };
+    const first = await h.engine.createChecked(request);
+    await h.engine.act(first.jobId, 'pause');
+    await vi.advanceTimersByTimeAsync(2000);
+    const after = createHarness({ saved: h.saved() });
+    await after.engine.init();
+    expect(await after.engine.createChecked(request)).toEqual({
+      jobId: first.jobId,
+      duplicate: true,
+    });
+  });
 });
 
 describe('DownloadEngine: preview-only files', () => {

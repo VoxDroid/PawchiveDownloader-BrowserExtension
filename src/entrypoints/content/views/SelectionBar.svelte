@@ -15,6 +15,8 @@
   const count = $derived(selectedCount());
 
   async function download() {
+    // A second click before the button shows it is busy queues nothing.
+    if (busy) return;
     const refs = Object.values(page.selected).map(({ service, creatorId, postId }) => ({
       service,
       creatorId,

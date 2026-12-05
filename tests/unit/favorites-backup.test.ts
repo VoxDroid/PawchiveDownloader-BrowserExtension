@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { BACKUP_FORMAT, createBackup, parseBackup, planRestore } from '../../src/lib/backup';
+import {
+  BACKUP_FORMAT,
+  coerceFavorites,
+  coerceHistory,
+  coerceWatchlist,
+  createBackup,
+  parseBackup,
+  planRestore,
+} from '../../src/lib/backup';
 import {
   favoriteKey,
   favoritesText,
@@ -8,7 +16,7 @@ import {
   type Favorite,
 } from '../../src/lib/favorites';
 import { DEFAULT_SETTINGS } from '../../src/lib/settings';
-import { createWatchEntry } from '../../src/lib/watch';
+import { applyCheck, createWatchEntry } from '../../src/lib/watch';
 
 const fav = (over: Partial<Favorite> = {}): Favorite => ({
   key: favoriteKey('post', 'patreon@kemono', '1', '2'),
@@ -127,5 +135,138 @@ describe('backups', () => {
     expect(plan.report).toEqual({ watch: 1, favorites: 1, history: 0 });
     expect(plan.favorites.find((f) => f.key === fav().key)?.note).toBe('mine');
     expect(plan.reads).toEqual(['b', 'c', 'a']);
+  });
+});
+
+describe('damaged backups', () => {
+  // Every value of the wrong type, or missing: what a hand-edited or
+  // damaged file can hold.
+  const junk = [null, 0, -1, NaN, 'x', true, [], {}, { key: 'x' }, { id: 'x' }];
+
+  it('keeps sound entries exactly as they are', () => {
+    const watched = applyCheck(createWatchEntry('fanbox@kemono', '9', 'Cat', 5), [
+      { id: '1', title: 'A', published: '2026-01-01', files: [] },
+    ] as never).entry;
+    const checked = applyCheck(watched, [
+      { id: '2', title: 'B', published: null, files: [{}, {}] },
+      { id: '1', title: 'A', published: '2026-01-01', files: [] },
+    ] as never).entry;
+    const entry = { ...checked, autoDownload: true };
+    expect(coerceWatchlist([entry])).toEqual([entry]);
+    const favorites = [fav(), fav({ kind: 'creator', postId: null, key: 'c:patreon@kemono:1' })];
+    expect(coerceFavorites(favorites)).toEqual(favorites);
+    const entryOfHistory = {
+      id: 'job-1',
+      title: 'Set',
+      subtitle: 'Cat',
+      creator: { service: 'fanbox@kemono', id: '9', name: 'Cat' },
+      mode: 'zip',
+      status: 'failed',
+      createdAt: 1,
+      startedAt: 2,
+      finishedAt: 3,
+      postCount: 1,
+      files: { done: 1, failed: 2, skipped: 3 },
+      bytes: 100,
+      folder: 'Pawchive/Cat',
+      firstFile: 'Pawchive/Cat/a.png',
+      refs: [{ service: 'fanbox@kemono', creatorId: '9', postId: '2' }],
+      errors: ['a.png: 404'],
+    };
+    expect(coerceHistory([entryOfHistory])).toEqual([entryOfHistory]);
+  });
+
+  it('drops entries that cannot be real and repairs the rest', () => {
+    expect(coerceWatchlist(junk)).toEqual([]);
+    expect(coerceFavorites(junk)).toEqual([]);
+    expect(coerceWatchlist('not a list')).toEqual([]);
+    const [watch] = coerceWatchlist([
+      {
+        key: 'wrong',
+        service: 'fanbox',
+        creatorId: '9',
+        name: 7,
+        addedAt: 'yesterday',
+        lastCheckedAt: -5,
+        seenIds: 'all',
+        newPosts: [null, { id: 3 }, { id: '4', title: 1, files: 'many' }],
+        error: {},
+        autoDownload: 'yes',
+      },
+      { service: 'fanbox', creatorId: '9' },
+      { service: 'evil@nowhere', creatorId: '1' },
+      { service: 'fanbox', creatorId: '../../x' },
+    ]);
+    expect(coerceWatchlist([{ service: 'fanbox', creatorId: '9' }])).toHaveLength(1);
+    expect(watch).toMatchObject({
+      key: 'fanbox:9',
+      name: '9',
+      lastCheckedAt: null,
+      seenIds: [],
+      newPosts: [{ id: '4', title: '', published: null, files: 0 }],
+      error: null,
+      autoDownload: false,
+    });
+    expect(typeof watch?.addedAt).toBe('number');
+    const favorites = coerceFavorites([
+      { kind: 'post', service: 'patreon', creatorId: '1' },
+      { kind: 'post', service: 'patreon', creatorId: '1', postId: '2', title: null, note: 5 },
+      { kind: 'other', service: 'patreon', creatorId: '1' },
+    ]);
+    expect(favorites).toEqual([
+      expect.objectContaining({ key: 'p:patreon:1:2', title: '2', note: '' }),
+    ]);
+    const [history] = coerceHistory([
+      { id: 'h', creator: { service: 1 }, files: null, refs: [null, { service: 'patreon' }] },
+      { title: 'no id' },
+    ]);
+    expect(history).toMatchObject({
+      id: 'h',
+      title: '',
+      creator: null,
+      mode: 'individual',
+      status: 'done',
+      files: { done: 0, failed: 0, skipped: 0 },
+      refs: [],
+      errors: [],
+    });
+  });
+
+  it('never lists a post twice', () => {
+    const page = [
+      { id: '3', title: 'C', published: null, files: [] },
+      { id: '3', title: 'C', published: null, files: [] },
+      { id: '1', title: 'A', published: null, files: [] },
+    ] as never;
+    const first = applyCheck(createWatchEntry('fanbox', '9', 'Cat', 5), [
+      { id: '1', title: 'A', published: null, files: [] },
+    ] as never).entry;
+    const { entry, found } = applyCheck(first, page);
+    expect(found.map((p) => p.id)).toEqual(['3']);
+    expect(entry.newPosts.map((p) => p.id)).toEqual(['3']);
+    const [restored] = coerceWatchlist([
+      { ...entry, newPosts: [...entry.newPosts, ...entry.newPosts], seenIds: ['1', '1', '3'] },
+    ]);
+    expect(restored?.newPosts.map((p) => p.id)).toEqual(['3']);
+    expect(restored?.seenIds).toEqual(['1', '3']);
+  });
+
+  it('restores a backup whose lists are junk without failing', () => {
+    const backup = parseBackup(
+      JSON.stringify({
+        format: BACKUP_FORMAT,
+        settings: 'x',
+        watchlist: junk,
+        favorites: { a: 1 },
+        history: junk,
+        reads: [1, 'ok', null],
+      }),
+    );
+    expect(backup).not.toBeNull();
+    expect(backup?.watchlist).toEqual([]);
+    expect(backup?.favorites).toEqual([]);
+    expect(backup?.history.map((h) => h.id)).toEqual(['x']);
+    expect(backup?.reads).toEqual(['ok']);
+    expect(backup?.settings).toEqual(DEFAULT_SETTINGS);
   });
 });

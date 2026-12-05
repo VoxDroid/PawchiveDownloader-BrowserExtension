@@ -84,6 +84,28 @@ describe('PawchiveClient', () => {
     expect(netError.status).toBe(0);
   });
 
+  it('gives up after one retry offline when someone waits on the page', async () => {
+    const clock = new FakeClock();
+    let calls = 0;
+    const client = new PawchiveClient({
+      fetch: (async () => {
+        calls += 1;
+        throw new TypeError('Failed to fetch');
+      }) as unknown as typeof fetch,
+      clock,
+      limiter: new SiteLimiter({ clock, policy: { resumeSpreadMs: 0 } }),
+      minIntervalMs: 0,
+      maxNetworkRetries: 1,
+    });
+    const started = clock.now();
+    const error = await settle(client.getPost('a', 'b', 'c'), clock).catch((e) => e);
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error.unreachable).toBe(true);
+    expect(calls).toBe(2);
+    // One backoff of at most two seconds, not the downloads' long wait.
+    expect(clock.now() - started).toBeLessThanOrEqual(3000);
+  });
+
   it('waits out rate limits without spending retries', async () => {
     const { client, calls, clock } = setup([
       json('', 429, { 'Retry-After': '3' }),
@@ -154,6 +176,93 @@ describe('PawchiveClient', () => {
     expect(await settle(client.getRecentPosts(), clock)).toEqual([]);
     const index = await settle(client.getRelayIndex('patreon', '1', '2'), clock);
     expect(index.byName.get('b.zip')).toBeTruthy();
+  });
+
+  it('lists each linked account once and skips broken entries', async () => {
+    const { client, clock } = setup([
+      json([
+        { id: '5', service: 'fanbox', name: 'Cat' },
+        { id: 5, service: 'fanbox', name: 'Cat again' },
+        null,
+        { service: 'gumroad' },
+        { id: '6', service: 7 },
+        { id: '6', service: 'gumroad' },
+      ]),
+    ]);
+    const linked = await settle(client.getLinkedAccounts('patreon', '1'), clock);
+    expect(linked.map((a) => `${a.service}:${a.id}`)).toEqual(['fanbox:5', 'gumroad:6']);
+  });
+
+  it('skips a broken post without ending the paging early', async () => {
+    const page = (start: number) =>
+      Array.from({ length: 50 }, (_, i) =>
+        i === 3 ? { junk: true } : { ...full, id: String(start + i), attachments: [] },
+      );
+    const { client, calls, clock } = setup([json(page(0)), json([{ ...full, id: '999' }])]);
+    const posts = await settle(client.getAllCreatorPosts('patreon', '1'), clock);
+    expect(posts).toHaveLength(50);
+    expect(calls).toHaveLength(2);
+  });
+
+  it('gives up on a site that never answers, and says so', async () => {
+    const clock = new FakeClock();
+    let calls = 0;
+    const client = new PawchiveClient({
+      fetch: ((_: unknown, init?: RequestInit) => {
+        calls += 1;
+        return new Promise((_resolve, reject) =>
+          init?.signal?.addEventListener('abort', () =>
+            reject(Object.assign(new Error('aborted'), { name: 'AbortError' })),
+          ),
+        );
+      }) as unknown as typeof fetch,
+      clock,
+      limiter: new SiteLimiter({ clock, policy: { resumeSpreadMs: 0 } }),
+      minIntervalMs: 0,
+      maxRetries: 1,
+      timeoutMs: 30_000,
+    });
+    const error = await settle(client.getPost('a', 'b', 'c'), clock).catch((e) => e);
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error.timedOut).toBe(true);
+    expect(calls).toBe(2);
+  });
+
+  it('says at once that a page took too long when asked not to wait again', async () => {
+    const clock = new FakeClock();
+    let calls = 0;
+    const client = new PawchiveClient({
+      fetch: ((_: unknown, init?: RequestInit) => {
+        calls += 1;
+        return new Promise((_resolve, reject) =>
+          init?.signal?.addEventListener('abort', () =>
+            reject(Object.assign(new Error('aborted'), { name: 'AbortError' })),
+          ),
+        );
+      }) as unknown as typeof fetch,
+      clock,
+      limiter: new SiteLimiter({ clock, policy: { resumeSpreadMs: 0 } }),
+      minIntervalMs: 0,
+      maxRetries: 2,
+      maxNetworkRetries: 1,
+      timeoutMs: 30_000,
+      retryTimeouts: false,
+    });
+    const started = clock.now();
+    const error = await settle(client.getPost('a', 'b', 'c'), clock).catch((e) => e);
+    expect(error.timedOut).toBe(true);
+    expect(calls).toBe(1);
+    expect(clock.now() - started).toBeLessThanOrEqual(31_000);
+  });
+
+  it('tries again when the connection drops in the middle of an answer', async () => {
+    const broken = new Response('{"id":');
+    Object.defineProperty(broken, 'text', {
+      value: () => Promise.reject(new TypeError('network')),
+    });
+    const { client, calls, clock } = setup([broken, json(full)]);
+    expect((await settle(client.getPost('patreon', '1', '2'), clock)).id).toBe('175580645');
+    expect(calls).toHaveLength(2);
   });
 
   it('stops when aborted', async () => {

@@ -128,6 +128,7 @@
   "toast.queuedPosts_other": "게시물 {count}개를 대기열에 추가했습니다",
   "toast.queuedPost": "게시물을 대기열에 추가했습니다",
   "toast.queuedCreator": "{name}의 모든 게시물을 대기열에 추가했습니다",
+  "toast.alreadyQueued": "이 다운로드는 이미 대기열에 있습니다.",
   "toast.queueFailed": "다운로드를 시작하지 못했습니다: {error}",
   "popup.offSite": "Pawchive가 아닙니다",
   "popup.offSiteBody": "pawchive.pw에서 게시물이나 크리에이터를 열면 다운로드할 수 있습니다.",
@@ -502,5 +503,15 @@
   "settings.backupRestore": "복원",
   "settings.backupSaved": "백업을 저장했습니다",
   "settings.backupRestored": "복원됨: 관심 {watch}, 즐겨찾기 {favorites}, 다운로드 {history}",
-  "settings.backupInvalid": "Pawchive Downloader 백업 파일이 아닙니다"
+  "settings.backupInvalid": "Pawchive Downloader 백업 파일이 아닙니다",
+  "import.tooLarge": "파일이 너무 커서 열 수 없습니다(최대 {size}MB)",
+  "import.notText": "이 파일은 텍스트 파일이 아닙니다",
+  "error.unreachable": "서버에 연결할 수 없습니다. 인터넷 연결을 확인하세요.",
+  "error.timeout": "서버 응답이 너무 오래 걸렸습니다",
+  "error.http404": "서버에 없습니다 (HTTP {status})",
+  "error.http403": "서버가 접근을 거부했습니다 (HTTP {status})",
+  "error.http429": "서버가 속도를 줄이라고 요청했습니다 (HTTP {status})",
+  "error.http5xx": "서버에 문제가 있습니다 (HTTP {status})",
+  "error.http": "서버 응답: HTTP {status}",
+  "error.badAnswer": "사이트의 응답을 읽을 수 없습니다. 나중에 다시 시도하세요."
 }

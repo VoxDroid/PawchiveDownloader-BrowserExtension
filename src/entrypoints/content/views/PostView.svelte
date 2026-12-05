@@ -16,7 +16,7 @@
   import Segmented from '../../../ui/components/Segmented.svelte';
   import Spinner from '../../../ui/components/Spinner.svelte';
   import { panel } from '../panel';
-  import { siteClient } from '../page.svelte';
+  import { describeError, siteClient } from '../page.svelte';
   import DownloadFooter, { type FooterChoice } from './DownloadFooter.svelte';
   import FileTile from './FileTile.svelte';
   import LinksView from './LinksView.svelte';
@@ -92,7 +92,7 @@
       }
     } catch (e) {
       if (controller.signal.aborted) return;
-      error = e instanceof Error ? e.message : String(e);
+      error = describeError(e);
     }
   }
 
@@ -136,7 +136,8 @@
   }
 
   async function download(choice: FooterChoice, indexes?: number[]) {
-    if (!post) return;
+    // A second click before the button shows it is busy queues nothing.
+    if (!post || busy) return;
     const fileIndexes = indexes ?? [...selected].sort((a, b) => a - b);
     // No file picked and the text unticked: there is nothing to save.
     if (!fileIndexes.length && !choice.saveText) {

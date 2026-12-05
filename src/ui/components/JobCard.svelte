@@ -158,7 +158,7 @@
   {/if}
   {#if !compact && job.current.length && job.status === 'running'}
     <ul class="current">
-      {#each job.current as name (name)}<li class="truncate">
+      {#each job.current as name, i (i)}<li class="truncate">
           <Icon name="downloadOutline" />
           {name}
         </li>{/each}

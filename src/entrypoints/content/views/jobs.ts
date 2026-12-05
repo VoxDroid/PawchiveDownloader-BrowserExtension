@@ -60,7 +60,16 @@ export async function queueJob(
         'info',
       );
     }
-    await call('jobs:create', { request: checked });
+    const { duplicate } = await call('jobs:create', { request: checked });
+    if (duplicate) {
+      toast(t('toast.alreadyQueued'), 'info', {
+        action: {
+          label: t('common.view'),
+          run: () => void call('app:open-dashboard', { tab: 'downloads' }),
+        },
+      });
+      return false;
+    }
     toast(message, 'success', {
       action: {
         label: t('common.view'),

@@ -128,6 +128,7 @@
   "toast.queuedPosts_other": "{count} 件の投稿をキューに追加しました",
   "toast.queuedPost": "投稿をキューに追加しました",
   "toast.queuedCreator": "{name} のすべての投稿をキューに追加しました",
+  "toast.alreadyQueued": "このダウンロードはすでにキューにあります。",
   "toast.queueFailed": "ダウンロードを開始できませんでした: {error}",
   "popup.offSite": "Pawchive ではありません",
   "popup.offSiteBody": "pawchive.pw の投稿かクリエイターを開くとダウンロードできます。",
@@ -502,5 +503,15 @@
   "settings.backupRestore": "復元",
   "settings.backupSaved": "バックアップを保存しました",
   "settings.backupRestored": "復元しました: ウォッチ {watch}、お気に入り {favorites}、ダウンロード {history}",
-  "settings.backupInvalid": "Pawchive Downloader のバックアップではありません"
+  "settings.backupInvalid": "Pawchive Downloader のバックアップではありません",
+  "import.tooLarge": "ファイルが大きすぎて開けません（{size} MB まで）",
+  "import.notText": "このファイルはテキストファイルではありません",
+  "error.unreachable": "サーバーに接続できません。インターネット接続を確認してください。",
+  "error.timeout": "サーバーの応答に時間がかかりすぎました",
+  "error.http404": "サーバーにありません（HTTP {status}）",
+  "error.http403": "サーバーにアクセスを拒否されました（HTTP {status}）",
+  "error.http429": "サーバーから速度を落とすよう求められました（HTTP {status}）",
+  "error.http5xx": "サーバーで問題が発生しました（HTTP {status}）",
+  "error.http": "サーバーの応答: HTTP {status}",
+  "error.badAnswer": "サイトの応答を読み取れませんでした。しばらくしてからもう一度お試しください。"
 }

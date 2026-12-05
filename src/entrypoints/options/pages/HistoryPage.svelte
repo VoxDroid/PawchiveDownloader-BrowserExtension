@@ -64,9 +64,17 @@
     lastFinished = finished;
   });
 
+  // The entry being queued again: a double click queues it once.
+  let requeuing: string | null = null;
+
   async function requeue(entry: HistoryEntry) {
-    const result = await call('history:requeue', { id: entry.id }).catch(() => null);
-    if (result) toast(t('history.requeued', { title: entry.title }), 'success');
+    if (requeuing === entry.id) return;
+    requeuing = entry.id;
+    const result = await call('history:requeue', { id: entry.id })
+      .catch(() => null)
+      .finally(() => (requeuing = null));
+    if (result?.duplicate) toast(t('toast.alreadyQueued'), 'info');
+    else if (result) toast(t('history.requeued', { title: entry.title }), 'success');
     else toast(t('history.requeueFailed'), 'error');
   }
 
@@ -328,15 +336,17 @@
   }
   .toolbar {
     display: flex;
+    flex-wrap: wrap;
     gap: 12px;
     margin-bottom: 16px;
     align-items: center;
   }
   .toolbar > :global(.field) {
-    flex: 1;
+    flex: 1 1 200px;
   }
   .toolbar > :global(.segmented) {
     width: 300px;
+    max-width: 100%;
   }
   .day {
     font-size: var(--fs-xs);
@@ -347,7 +357,10 @@
     margin: 18px 4px 8px;
   }
   .rows {
+    container-type: inline-size;
     display: grid;
+    /* A long name shortens instead of pushing the row past the edge. */
+    grid-template-columns: minmax(0, 1fr);
     border-radius: var(--radius-lg);
     border: 1px solid var(--border);
     background: var(--bg-elev);
@@ -379,6 +392,7 @@
     flex: 1;
     min-width: 0;
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 2px;
   }
   .title {
@@ -394,6 +408,13 @@
   .sep {
     margin: 0 6px;
     color: var(--text-faint);
+  }
+  .meta a {
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .fail {
     color: var(--danger);
@@ -426,6 +447,22 @@
   .row:hover .actions,
   .actions:focus-within {
     opacity: 1;
+  }
+  /* Narrow: the time and buttons go on a line of their own under the text. */
+  @container (max-width: 520px) {
+    .row {
+      flex-wrap: wrap;
+      row-gap: 4px;
+    }
+    .main {
+      flex-basis: calc(100% - 48px);
+    }
+    .time {
+      margin-left: 32px;
+    }
+    .actions {
+      margin-left: auto;
+    }
   }
   .more {
     display: flex;

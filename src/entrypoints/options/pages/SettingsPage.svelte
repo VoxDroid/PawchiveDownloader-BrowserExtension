@@ -43,6 +43,7 @@
   import DesktopAppSection from '../DesktopAppSection.svelte';
   import TemplateField from '../TemplateField.svelte';
   import { pickTextFile, saveTextFile, stamp } from '../download';
+  import { MAX_BACKUP_FILE_MB } from '../../../lib/textfile';
 
   const s = $derived(app.settings);
   let resetOpen = $state(false);
@@ -120,7 +121,7 @@
   }
 
   async function restoreBackup() {
-    const text = await pickTextFile('.json,application/json');
+    const text = await pickTextFile('.json,application/json', MAX_BACKUP_FILE_MB);
     if (text === null) return;
     const result = await call('backup:restore', { text });
     if (!result.ok) toast(t('settings.backupInvalid'), 'error');

@@ -75,6 +75,8 @@
 <style>
   footer {
     display: grid;
+    /* Long labels shorten instead of pushing past the panel's edge. */
+    grid-template-columns: minmax(0, 1fr);
     gap: 10px;
     padding: 12px 14px 14px;
     border-top: 1px solid var(--border);
@@ -87,6 +89,10 @@
   }
   .row > :global(.segmented) {
     flex: 1;
+    min-width: 0;
+  }
+  .row > :global(.btn) {
+    min-width: 0;
   }
   .checks {
     flex-wrap: wrap;

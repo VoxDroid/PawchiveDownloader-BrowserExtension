@@ -173,6 +173,7 @@
   "toast.queuedPosts_other": "{count} поста добавлены в очередь",
   "toast.queuedPost": "Пост добавлен в очередь",
   "toast.queuedCreator": "Все посты автора {name} в очереди",
+  "toast.alreadyQueued": "Эта загрузка уже в очереди.",
   "toast.queueFailed": "Не удалось начать загрузку: {error}",
   "popup.offSite": "Это не Pawchive",
   "popup.offSiteBody": "Откройте пост или автора на pawchive.pw, чтобы начать загрузку.",
@@ -601,5 +602,15 @@
   "settings.backupRestore": "Восстановить",
   "settings.backupSaved": "Копия сохранена",
   "settings.backupRestored": "Восстановлено: отслеживаемых {watch}, избранного {favorites}, загрузок {history}",
-  "settings.backupInvalid": "Это не резервная копия Pawchive Downloader"
+  "settings.backupInvalid": "Это не резервная копия Pawchive Downloader",
+  "import.tooLarge": "Файл слишком большой, чтобы его открыть (не больше {size} МБ)",
+  "import.notText": "Это не текстовый файл",
+  "error.unreachable": "Не удалось связаться с сервером. Проверьте подключение к интернету.",
+  "error.timeout": "Сервер слишком долго не отвечал",
+  "error.http404": "Нет на сервере (HTTP {status})",
+  "error.http403": "Сервер запретил доступ (HTTP {status})",
+  "error.http429": "Сервер попросил снизить скорость (HTTP {status})",
+  "error.http5xx": "Ошибка на сервере (HTTP {status})",
+  "error.http": "Ответ сервера: HTTP {status}",
+  "error.badAnswer": "Не удалось прочитать ответ сайта. Попробуйте позже."
 }

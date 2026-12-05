@@ -148,7 +148,7 @@ describe('JobCard', () => {
         error: 'nothing-found',
       }),
     });
-    expect(screen.getByText('2 pages, 100 posts found')).toBeInTheDocument();
+    expect(screen.getByText('Pages: 2, posts found: 100')).toBeInTheDocument();
     expect(screen.getByText('No posts matched, so nothing was downloaded.')).toBeInTheDocument();
   });
 });
