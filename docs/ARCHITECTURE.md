@@ -99,6 +99,16 @@ uses the same cooldowns.
   badges. The font itself is subset to Latin, Greek, Cyrillic and exactly the
   icons named in `src/ui/icon-names.json` by `scripts/subset-font.py`, which
   also generates `src/ui/icons.generated.ts`.
+- The hand-drawn looks (`src/ui/looks/`, shared with the desktop app) set
+  `data-look` next to `data-theme`: `sketch.ts` turns the same icon outlines
+  into each look's marks, seeded by the icon's name so an icon is drawn the
+  same way every time, and `looks.ts` draws the icons and the waving cat.
+  `src/ui/styles/looks.css` holds each look's colors, paper and panels for
+  the dashboard and popup (`#app`) and the panel on the sites (`#pdl-shell`
+  in its shadow root). `info.ts` keeps the looks' names and accents apart, so
+  the background can color the toolbar badge without loading the drawings.
+  Standard (the default) is the plain theme and accent, and forced colors
+  fall back to it.
 - Tooltips (`data-tip`) are drawn by one floating `Tooltip` component per
   page, above every container and inside the window; on the site it listens
   in the extension's shadow root.

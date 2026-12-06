@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-06
+
+Six hand-drawn looks, the same as in desktop app 2.3.0, and a long list of
+fixes that make the extension much harder to trip up: by the site, by quick
+or repeated clicks, and on narrow screens.
+
 ### Added
 
 - **Hand-drawn looks**, the same ones as the desktop app, in Settings >
@@ -267,7 +273,8 @@ history start fresh.
 - Request pacing that follows Pawchive's rules: at most five downloads at
   once, one new request per second, and shared cooldowns on rate limits.
 
-[Unreleased]: https://github.com/VoxDroid/PawchiveDownloader-BrowserExtension/compare/v1.1.2...HEAD
+[Unreleased]: https://github.com/VoxDroid/PawchiveDownloader-BrowserExtension/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/VoxDroid/PawchiveDownloader-BrowserExtension/compare/v1.1.2...v1.2.0
 [1.1.2]: https://github.com/VoxDroid/PawchiveDownloader-BrowserExtension/compare/v1.1.1...v1.1.2
 [1.1.1]: https://github.com/VoxDroid/PawchiveDownloader-BrowserExtension/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/VoxDroid/PawchiveDownloader-BrowserExtension/compare/v1.0.0...v1.1.0
