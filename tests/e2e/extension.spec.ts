@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import {
   CREATOR_URL,
   expect,
@@ -94,6 +95,39 @@ test.describe('in-page panel', () => {
     await panel.getByRole('checkbox', { name: 'Only posts with files' }).click();
     await expect(panel.getByText('Posts selected: 2 of 3, files: 10')).toBeVisible();
   });
+
+  test('finds posts without a title by the "Untitled" they are listed as', async ({ context }) => {
+    const post = JSON.parse(readFileSync('tests/fixtures/post-full.json', 'utf8'));
+    await context.route(
+      (url) => url.hostname === 'pawchive.pw' && url.pathname.endsWith('/posts'),
+      (route) =>
+        route.fulfill({
+          contentType: 'application/json',
+          body: JSON.stringify(
+            Number(new URL(route.request().url()).searchParams.get('o') ?? 0) > 0
+              ? []
+              : [
+                  { ...post, id: '501', title: '' },
+                  { ...post, id: '502', title: 'Named post' },
+                ],
+          ),
+        }),
+    );
+    const page = await context.newPage();
+    await page.goto(CREATOR_URL);
+    const ui = page.locator('pawchive-downloader');
+    await ui.locator('button.fab').click();
+    const panel = ui.getByRole('complementary', { name: 'Pawchive Downloader' });
+    await panel.getByRole('button', { name: 'Load posts' }).click();
+    const rows = panel.locator('.post-row');
+    await expect(rows).toHaveCount(2);
+    await panel.getByPlaceholder('Filter by title or ID').fill('untitled');
+    await expect(rows).toHaveCount(1);
+    await expect(rows.first()).toContainText('Untitled');
+    await panel.getByPlaceholder('Filter by title or ID').fill('502');
+    await expect(rows).toHaveCount(1);
+    await expect(rows.first()).toContainText('Named post');
+  });
 });
 
 test.describe('extension pages', () => {
@@ -118,6 +152,60 @@ test.describe('extension pages', () => {
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   });
 
+  test('a hand-drawn look redraws every surface and Standard brings it back', async ({
+    context,
+    extensionId,
+  }) => {
+    const page = await context.newPage();
+    await page.goto(`chrome-extension://${extensionId}/options.html#settings`);
+    const html = page.locator('html');
+    const nav = page.getByRole('navigation').first();
+    await expect(nav.locator('svg.hand')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Riso print' }).click();
+    await expect(html).toHaveAttribute('data-look', 'riso');
+    await expect(html).toHaveAttribute('data-theme', 'light');
+    await expect(page.locator('#app')).toHaveAttribute('data-look', 'riso');
+    await expect(
+      page.getByText('Riso print brings its own colors.', { exact: false }),
+    ).toBeVisible();
+    expect(await nav.locator('svg.hand').count()).toBeGreaterThan(5);
+
+    // The in-page panel and the popup follow the setting.
+    const site = await context.newPage();
+    await site.goto(POST_URL);
+    const ui = site.locator('pawchive-downloader');
+    const shell = ui.locator('#pdl-shell');
+    await expect(shell).toHaveAttribute('data-look', 'riso');
+    await ui.locator('button.fab').click();
+    const panel = ui.getByRole('complementary', { name: 'Pawchive Downloader' });
+    await expect(panel.locator('.tile')).toHaveCount(5);
+    expect(await panel.locator('svg.hand').count()).toBeGreaterThan(5);
+    // Riso paints panels with its blue ink border.
+    await expect(panel.locator('.tile').first()).toHaveCSS('border-top-color', 'rgb(70, 54, 196)');
+    // Shades of the accent come from the look's accent inside the page's shadow root too.
+    expect(
+      await shell.evaluate((el) => getComputedStyle(el).getPropertyValue('--accent-softer')),
+    ).toContain('#4636c4');
+    const popup = await context.newPage();
+    await popup.goto(`chrome-extension://${extensionId}/popup.html`);
+    await expect(popup.locator('html')).toHaveAttribute('data-look', 'riso');
+
+    await page.getByRole('button', { name: 'Neon' }).click();
+    await expect(html).toHaveAttribute('data-look', 'neon');
+    // The Standard swatch shows the plain outline whatever look is on.
+    const standard = page.getByRole('button', { name: 'Standard' });
+    await expect(standard.locator('svg')).toHaveCount(1);
+    await expect(standard.locator('svg.hand')).toHaveCount(0);
+    await expect(html).toHaveAttribute('data-theme', 'midnight');
+    await expect(shell).toHaveAttribute('data-look', 'neon');
+    await standard.click();
+    await expect(html).toHaveAttribute('data-look', 'standard');
+    await expect(nav.locator('svg.hand')).toHaveCount(0);
+    await expect(shell).toHaveAttribute('data-look', 'standard');
+    await expect(panel.locator('svg.hand')).toHaveCount(0);
+    await expect(popup.locator('html')).toHaveAttribute('data-look', 'standard');
+  });
+
   test('tooltips float above everything and stay inside the window', async ({
     context,
     extensionId,
@@ -126,6 +214,12 @@ test.describe('extension pages', () => {
     await page.setViewportSize({ width: 900, height: 700 });
     await page.goto(`chrome-extension://${extensionId}/options.html#settings`);
     const anchor = page.locator('[data-tip]').first();
+    // Scrolling hides tooltips: bring the anchor into view and let the scroll
+    // event pass before pointing at it.
+    await anchor.scrollIntoViewIfNeeded();
+    await page.evaluate(
+      () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+    );
     await anchor.hover();
     const tip = page.locator('.tooltip.visible');
     await expect(tip).toHaveText((await anchor.getAttribute('data-tip')) ?? '');

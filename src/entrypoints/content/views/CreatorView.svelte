@@ -53,8 +53,11 @@
   const filtered = $derived.by(() => {
     if (!posts) return [];
     const q = query.trim().toLowerCase();
+    // Posts without a title are listed as "Untitled": find them by that too.
+    const untitled = t('common.untitled').toLowerCase();
     return posts.filter((p) => {
-      if (q && !p.title.toLowerCase().includes(q) && !p.id.includes(q)) return false;
+      const title = p.title ? p.title.toLowerCase() : untitled;
+      if (q && !title.includes(q) && !p.id.includes(q)) return false;
       const day = (p.published ?? '').slice(0, 10);
       if (from && day < from) return false;
       if (to && day > to) return false;

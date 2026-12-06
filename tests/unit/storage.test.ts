@@ -138,6 +138,16 @@ describe('settings storage', () => {
     expect(await resetSettings()).toEqual(DEFAULT_SETTINGS);
   });
 
+  it('keeps every change when saves start together', async () => {
+    const [, , last] = await Promise.all([
+      saveSettings({ theme: 'plum' }),
+      saveSettings({ look: 'riso' }),
+      saveSettings({ concurrency: 4 }),
+    ]);
+    expect(last).toMatchObject({ theme: 'plum', look: 'riso', concurrency: 4 });
+    expect(await loadSettings()).toMatchObject({ theme: 'plum', look: 'riso', concurrency: 4 });
+  });
+
   it('notifies watchers', async () => {
     const seen: string[] = [];
     const stop = watchSettings((s) => seen.push(s.theme));

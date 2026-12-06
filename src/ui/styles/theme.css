@@ -109,6 +109,24 @@
   --text-faint: #846f63;
 }
 
+/*
+ * On Pawchive pages the themed element (#pdl-shell) sits inside .pdl-root,
+ * which worked these shades out from the default accent and colors: work
+ * them out again from the shell's own.
+ */
+#pdl-shell {
+  --accent-soft: color-mix(in srgb, var(--accent) 16%, transparent);
+  --accent-softer: color-mix(in srgb, var(--accent) 9%, transparent);
+  --accent-strong: color-mix(in srgb, var(--accent) 82%, white);
+  --focus-ring: 0 0 0 2px var(--bg), 0 0 0 4px color-mix(in srgb, var(--accent) 70%, transparent);
+  --bg-hover: color-mix(in srgb, var(--text) 6%, transparent);
+  --bg-active: color-mix(in srgb, var(--text) 10%, transparent);
+}
+
+#pdl-shell[data-theme='light'] {
+  --accent-strong: color-mix(in srgb, var(--accent) 85%, black);
+}
+
 [data-theme='light'] {
   --bg: #f6f7fb;
   --bg-elev: #ffffff;

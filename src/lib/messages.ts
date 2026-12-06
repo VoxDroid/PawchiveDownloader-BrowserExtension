@@ -58,7 +58,7 @@ export interface BackgroundApi {
   };
   'favorites:remove': { req: { keys: string[] }; res: null };
   'favorites:update': { req: { key: string; title?: string; note?: string }; res: null };
-  'favorites:import': { req: { text: string }; res: { added: number } };
+  'favorites:import': { req: { text: string }; res: { added: number; found: number } };
   'reads:known': { req: { keys: string[] }; res: string[] };
   'bridge:status': { req: Record<string, never>; res: BridgeStatus & { pairedAt: number | null } };
   'bridge:pair': { req: { code: string }; res: BridgeOutcome<BridgeStatus> };

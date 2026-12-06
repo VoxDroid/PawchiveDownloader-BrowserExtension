@@ -37,6 +37,7 @@ import {
   type Settings,
 } from '../lib/settings';
 import * as db from '../lib/storage/db';
+import { lookAccent } from '../ui/looks/info';
 import { editor } from '../lib/storage/editor';
 import { loadSettings, saveSettings, watchSettings } from '../lib/storage/settings-store';
 import {
@@ -245,7 +246,9 @@ export default defineBackground({
     async function updateBadge(): Promise<void> {
       const running = engine.activeCount;
       if (running > 0) {
-        await browser.action.setBadgeBackgroundColor({ color: settings.accent });
+        await browser.action.setBadgeBackgroundColor({
+          color: lookAccent(settings.look, settings.accent),
+        });
         await browser.action.setBadgeText({ text: String(running) });
         return;
       }
@@ -764,7 +767,7 @@ export default defineBackground({
           added = fresh.length;
           return added ? [...fresh, ...list] : list;
         });
-        return { added };
+        return { added, found: parsed.length };
       },
       'reads:known': async ({ keys }) => {
         const reads = new Set(await readsItem.getValue());
@@ -887,8 +890,20 @@ export default defineBackground({
       engine.pump();
     }
 
+    let started = false;
+    let changedWhileStarting = false;
     const ready = (async () => {
       settings = await loadSettings();
+      // Listen at once: a change saved while the rest of startup runs would
+      // otherwise go unseen until the next one. Until then only the settings
+      // are taken; the steps below read them.
+      watchSettings((next) => {
+        if (started) return applySettings(next);
+        changedWhileStarting = true;
+        settings = next;
+        logbook.level = next.logLevel;
+        limiter.configure({ minIntervalMs: next.requestIntervalMs });
+      });
       logbook.level = settings.logLevel;
       limiter.configure({ minIntervalMs: settings.requestIntervalMs });
       logbook.restore(await logsItem.getValue());
@@ -902,10 +917,16 @@ export default defineBackground({
         };
       await editWatchlist(heal(coerceWatchlist)).catch(() => undefined);
       await editFavorites(heal(coerceFavorites)).catch(() => undefined);
-      watchSettings(applySettings);
       await buildMenus();
       scheduleWatchAlarm();
       await engine.init();
+      started = true;
+      if (changedWhileStarting) {
+        // The menus and the watch schedule may have been set up from older values.
+        void buildMenus();
+        scheduleWatchAlarm();
+        engine.pump();
+      }
       void updateBadge();
       updateHeartbeat();
       log.debug('Background ready');

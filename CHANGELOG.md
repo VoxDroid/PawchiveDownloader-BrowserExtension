@@ -6,8 +6,38 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Hand-drawn looks**, the same ones as the desktop app, in Settings >
+  Appearance > Look: Night ink, Sketchbook, Riso print, Blueprint, Neon and
+  Sticker pack. Each one redraws every icon in its own style (wobbly ink,
+  pencil with hatching, two offset print inks, drafting lines, glowing
+  tubes, die-cut stickers), brings its own colors, paper or wall, panels,
+  buttons and highlights, and puts a waving cat on empty pages. The look
+  covers the dashboard, the popup, the panel and floating button on
+  Pawchive pages, the selection marks on post cards and the toolbar badge.
+  The icons are drawn from the ones the extension already has, so the
+  looks add little to its size. Standard stays the default and keeps the
+  theme and accent color chosen. With high contrast (forced colors) on, the
+  extension uses Standard until it is off.
+
 ### Fixed
 
+- **Settings changed in quick succession are all kept**: two changes made
+  at the same moment on a page could undo each other, because both started
+  from the settings as they were. Saves now run one after the other.
+- **A setting changed while the browser starts the extension applies at
+  once**: the extension began following setting changes only after part of
+  its startup, so a change made in that moment (the number of retries, the
+  request pacing, the watchlist schedule) was ignored until the next one.
+- **Posts without a title can be found in the creator post list** by
+  typing "Untitled", the name they are listed under.
+- **Pasting a link that is already a favorite says so** instead of
+  reporting that no links were found.
+- **The panel on Pawchive pages uses the chosen accent and theme for its
+  shades**: selected files, hover and keyboard focus there were tinted from
+  the default purple and the dark theme, so with the light theme hovering
+  barely showed and another accent color still left purple tints.
 - **"Seen" and "Saved" badges on post lists stay still** ([#16]): adding a
   badge made the extension look at the page again, which redrew every badge,
   so on Kemono and Coomer lists they flashed nonstop and could pile up as
