@@ -13,8 +13,15 @@ import {
 import type { JobSummary } from '../../lib/jobs/types';
 import { LIVE_PORT, type LiveEvent } from '../../lib/messages';
 import type { LogEntry } from '../../lib/log';
-import { DEFAULT_SETTINGS, resolveLocale, type Locale, type Settings } from '../../lib/settings';
+import {
+  DEFAULT_SETTINGS,
+  resolveLocale,
+  type Locale,
+  type Look,
+  type Settings,
+} from '../../lib/settings';
 import { loadSettings, saveSettings, watchSettings } from '../../lib/storage/settings-store';
+import { isHandLook, LOOK_INFO } from '../looks/looks';
 
 /**
  * Shared reactive state for every UI surface: settings (synced with storage),
@@ -28,6 +35,8 @@ export const app = $state({
   watchNew: 0,
   connected: false,
   systemDark: true,
+  /** High contrast (forced colors) is on: hand-drawn looks step aside. */
+  forcedColors: false,
 });
 
 const logListeners = new Set<(entry: LogEntry) => void>();
@@ -45,15 +54,25 @@ function applySettings(settings: Settings): void {
   app.locale = resolveLocale(settings.language, uiLanguage());
 }
 
+/** Settings saves this page started: the latest one, and how many still run. */
+let latestSave = 0;
+let savesRunning = 0;
 let started: Promise<void> | null = null;
 
 export function startApp(options: { live?: boolean } = {}): Promise<void> {
   started ??= (async () => {
     applySettings(await loadSettings());
-    watchSettings(applySettings);
+    // While this page's own saves run, their writes echo back here one by
+    // one; the last save's result (read from storage) is applied instead.
+    watchSettings((settings) => {
+      if (savesRunning === 0) applySettings(settings);
+    });
     const media = matchMedia('(prefers-color-scheme: dark)');
     app.systemDark = media.matches;
     media.addEventListener('change', (e) => (app.systemDark = e.matches));
+    const forced = matchMedia('(forced-colors: active)');
+    app.forcedColors = forced.matches;
+    forced.addEventListener('change', (e) => (app.forcedColors = e.matches));
     app.ready = true;
     if (options.live !== false) connectLive();
   })();
@@ -61,8 +80,17 @@ export function startApp(options: { live?: boolean } = {}): Promise<void> {
 }
 
 export async function updateSettings(patch: Partial<Settings>): Promise<void> {
+  const save = ++latestSave;
+  savesRunning++;
   applySettings({ ...app.settings, ...patch });
-  applySettings(await saveSettings(patch));
+  try {
+    const saved = await saveSettings(patch);
+    // A change made meanwhile is on screen already; this save's result would
+    // briefly undo it.
+    if (save === latestSave) applySettings(saved);
+  } finally {
+    savesRunning--;
+  }
 }
 
 /** Translation bound to the current UI language; reactive in templates. */
@@ -80,34 +108,61 @@ export const fmt = {
 
 // ------------------------------------------------------------------ theme
 
+/**
+ * The look in use: the chosen one, or Standard while high contrast is on,
+ * since a hand-drawn look paints its own colors that high contrast can't
+ * replace.
+ */
+export function activeLook(): Look {
+  return app.forcedColors ? 'standard' : app.settings.look;
+}
+
 export function themeAttributes(): {
   theme: string;
+  look: string;
+  accent: string;
   motion: string;
   blur: string;
   style: string;
 } {
   const s = app.settings;
-  const theme = s.theme === 'system' ? (app.systemDark ? 'midnight' : 'light') : s.theme;
+  // A hand-drawn look brings its own colors over the dark or the light theme.
+  const chosen = activeLook();
+  const look = isHandLook(chosen) ? LOOK_INFO[chosen] : null;
+  const theme = look
+    ? look.dark
+      ? 'midnight'
+      : 'light'
+    : s.theme === 'system'
+      ? app.systemDark
+        ? 'midnight'
+        : 'light'
+      : s.theme;
   const reduce =
     s.reduceMotion === 'on' ||
     (s.reduceMotion === 'auto' && matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const accent = look?.accent ?? s.accent;
   return {
     theme,
+    look: look ? chosen : 'standard',
+    accent,
     motion: reduce ? 'reduced' : 'full',
     blur: s.blurPreviews ? 'on' : 'off',
-    style: `--accent:${s.accent}`,
+    style: `--accent:${accent}`,
   };
+}
+
+function applyTheme(el: HTMLElement, attrs: ReturnType<typeof themeAttributes>): void {
+  el.dataset.theme = attrs.theme;
+  el.dataset.look = attrs.look;
+  el.dataset.motion = attrs.motion;
+  el.dataset.blur = attrs.blur;
+  el.style.setProperty('--accent', attrs.accent);
 }
 
 /** Keeps an element's theme attributes in sync with settings. */
 export function themed(node: HTMLElement): void {
-  $effect(() => {
-    const attrs = themeAttributes();
-    node.dataset.theme = attrs.theme;
-    node.dataset.motion = attrs.motion;
-    node.dataset.blur = attrs.blur;
-    node.style.setProperty('--accent', app.settings.accent);
-  });
+  $effect(() => applyTheme(node, themeAttributes()));
 }
 
 /** For extension pages: themes <html> and #app, and sets the page language. */
@@ -115,11 +170,7 @@ export function themeDocument(): void {
   $effect(() => {
     const attrs = themeAttributes();
     for (const el of [document.documentElement, document.getElementById('app')]) {
-      if (!el) continue;
-      el.dataset.theme = attrs.theme;
-      el.dataset.motion = attrs.motion;
-      el.dataset.blur = attrs.blur;
-      el.style.setProperty('--accent', app.settings.accent);
+      if (el) applyTheme(el, attrs);
     }
     document.documentElement.lang = BCP47[app.locale];
   });

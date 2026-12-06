@@ -35,8 +35,9 @@
   }
 
   async function addPasted() {
-    const { added } = await call('favorites:import', { text: paste });
-    if (added === 0) toast(t('favorites.invalid'), 'error');
+    const { added, found } = await call('favorites:import', { text: paste });
+    if (found > 0 && added === 0) toast(t('favorites.already'), 'info');
+    else if (added === 0) toast(t('favorites.invalid'), 'error');
     else {
       toast(t('favorites.addedCount', { count: added }), 'success');
       paste = '';

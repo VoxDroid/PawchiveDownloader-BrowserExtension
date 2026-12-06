@@ -15,10 +15,21 @@ export async function loadSettings(): Promise<Settings> {
   return coerceSettings({ ...DEFAULT_SETTINGS, ...(await item.getValue()) });
 }
 
-export async function saveSettings(patch: Partial<Settings>): Promise<Settings> {
-  const next = coerceSettings({ ...(await loadSettings()), ...patch });
-  await item.setValue(next);
-  return next;
+let saving: Promise<unknown> = Promise.resolve();
+
+/**
+ * Lays `patch` over the stored settings. Saves run one after the other: two
+ * started together would both read the old settings, and the second would
+ * write back what the first changed.
+ */
+export function saveSettings(patch: Partial<Settings>): Promise<Settings> {
+  const run = saving.then(async () => {
+    const next = coerceSettings({ ...(await loadSettings()), ...patch });
+    await item.setValue(next);
+    return next;
+  });
+  saving = run.catch(() => undefined);
+  return run;
 }
 
 export async function resetSettings(): Promise<Settings> {

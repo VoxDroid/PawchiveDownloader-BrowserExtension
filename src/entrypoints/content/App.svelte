@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { app, t, themed } from '../../ui/state/app.svelte';
+  import { app, t, themeAttributes, themed } from '../../ui/state/app.svelte';
   import Toaster from '../../ui/components/Toaster.svelte';
   import Tooltip from '../../ui/components/Tooltip.svelte';
   import { createCardController, type CardController } from './cards';
@@ -32,7 +32,7 @@
   });
 
   $effect(() => {
-    document.documentElement.style.setProperty('--pdl-accent', app.settings.accent);
+    document.documentElement.style.setProperty('--pdl-accent', themeAttributes().accent);
   });
 
   // Re-mark downloaded posts when the cards, the setting or finished jobs change.
@@ -66,7 +66,7 @@
   });
 </script>
 
-<div class="shell" use:themed>
+<div class="shell" id="pdl-shell" use:themed>
   {#if app.settings.showFloatingButton || page.selecting}
     <Fab />
   {/if}

@@ -17,6 +17,7 @@
     ACCENTS,
     DEFAULT_SETTINGS,
     LOCALES,
+    LOOKS,
     THEMES,
     AUTO_RETRY_MINUTES,
     WATCH_INTERVALS,
@@ -34,6 +35,9 @@
   import Chip from '../../../ui/components/Chip.svelte';
   import Dialog from '../../../ui/components/Dialog.svelte';
   import Icon from '../../../ui/components/Icon.svelte';
+  import Mascot from '../../../ui/components/Mascot.svelte';
+  import { ICON_PATHS } from '../../../ui/icon-paths.generated';
+  import { isHandLook, LOOK_INFO } from '../../../ui/looks/looks';
   import Segmented from '../../../ui/components/Segmented.svelte';
   import Select from '../../../ui/components/Select.svelte';
   import Switch from '../../../ui/components/Switch.svelte';
@@ -185,8 +189,41 @@
       onchange={(v) => set('language', v)}
     />
   </SettingRow>
-  <SettingRow label={t('settings.theme')} stacked>
-    <div class="themes">
+  <SettingRow label={t('settings.look')} description={t('settings.lookHint')} stacked>
+    <div class="themes looks">
+      {#each LOOKS as look (look)}
+        <button
+          type="button"
+          class="theme-swatch"
+          class:active={s.look === look}
+          aria-pressed={s.look === look}
+          onclick={() => set('look', look)}
+        >
+          {#if isHandLook(look)}
+            <span class="look-preview" data-look={look} style:--accent={LOOK_INFO[look].accent}>
+              <Mascot {look} size={58} />
+            </span>
+          {:else}
+            <!-- The plain outline: Icon would draw it in the look now in use. -->
+            <span class="look-preview standard">
+              <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true">
+                <path d={ICON_PATHS.paw} fill="currentColor" />
+              </svg>
+            </span>
+          {/if}
+          <span>{t(`look.${look}`)}</span>
+        </button>
+      {/each}
+    </div>
+  </SettingRow>
+  <SettingRow
+    label={t('settings.theme')}
+    description={isHandLook(s.look)
+      ? t('settings.lookOwnsColors', { look: t(`look.${s.look}`) })
+      : undefined}
+    stacked
+  >
+    <div class="themes" class:overridden={isHandLook(s.look)}>
       {#each [...THEMES, 'system'] as theme (theme)}
         <button
           type="button"
@@ -202,7 +239,7 @@
     </div>
   </SettingRow>
   <SettingRow label={t('settings.accent')}>
-    <div class="accents">
+    <div class="accents" class:overridden={isHandLook(s.look)}>
       {#each ACCENTS as color (color)}
         <button
           type="button"
@@ -671,6 +708,27 @@
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
     gap: 10px;
+  }
+  .overridden {
+    opacity: 0.55;
+  }
+  .look-preview {
+    display: grid;
+    place-items: center;
+    height: 64px;
+    border-radius: 7px;
+    border: 1px solid var(--border);
+    background-color: var(--bg);
+    background-image: var(--look-texture);
+    background-size: var(--look-texture-size, auto);
+    color: var(--accent);
+    overflow: hidden;
+  }
+  /* The default look as it first opens (Midnight), whatever look is on now. */
+  .look-preview.standard {
+    background: #0c0e13;
+    border-color: #232937;
+    color: color-mix(in srgb, #8b7cf6 82%, white);
   }
   .theme-swatch {
     display: grid;

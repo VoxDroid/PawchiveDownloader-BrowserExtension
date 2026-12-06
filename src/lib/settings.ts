@@ -14,6 +14,18 @@ export type Locale = (typeof LOCALES)[number];
 export const THEMES = ['midnight', 'graphite', 'plum', 'forest', 'ember', 'light'] as const;
 export type Theme = (typeof THEMES)[number];
 
+/** Hand-drawn styles (Settings > Appearance > Look); Standard is the default. */
+export const LOOKS = [
+  'standard',
+  'ink',
+  'sketchbook',
+  'riso',
+  'blueprint',
+  'neon',
+  'sticker',
+] as const;
+export type Look = (typeof LOOKS)[number];
+
 export type DownloadMode = 'individual' | 'zip';
 export type ConflictAction = 'uniquify' | 'overwrite' | 'prompt';
 export type PreviewOnlyAction = 'relay' | 'thumbnail' | 'skip';
@@ -26,6 +38,7 @@ export interface Settings {
   // Appearance
   language: 'auto' | Locale;
   theme: Theme | 'system';
+  look: Look;
   accent: string;
   reduceMotion: 'auto' | 'on' | 'off';
   // Downloads
@@ -89,6 +102,7 @@ export const AUTO_RETRY_LIMIT = 3;
 export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze({
   language: 'auto',
   theme: 'midnight',
+  look: 'standard',
   accent: ACCENTS[0],
   reduceMotion: 'auto',
   downloadMode: 'individual',
@@ -178,6 +192,7 @@ export function coerceSettings(input: unknown): Settings {
   return {
     language: s.language === 'auto' ? 'auto' : oneOf(s.language, LOCALES, d.language as Locale),
     theme: s.theme === 'system' ? 'system' : oneOf(s.theme, THEMES, d.theme as Theme),
+    look: oneOf(s.look, LOOKS, d.look),
     accent:
       typeof s.accent === 'string' && /^#[0-9a-f]{6}$/i.test(s.accent)
         ? s.accent.toLowerCase()

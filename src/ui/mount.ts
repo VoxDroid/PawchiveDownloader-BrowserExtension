@@ -3,6 +3,7 @@ import { startApp } from './state/app.svelte';
 import './styles/theme.css';
 import './styles/base.css';
 import './styles/page.css';
+import './styles/looks.css';
 
 /** Starts shared state, then mounts a page's root component into #app. */
 export async function mountPage(App: Component): Promise<void> {

@@ -11,9 +11,11 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 const EXT = resolve('.output/chrome-mv3');
-// PDL_SHOTS_DIR and PDL_THEME (e.g. light) render review sets elsewhere.
+// PDL_SHOTS_DIR, PDL_THEME (e.g. light) and PDL_LOOK (e.g. sketchbook) render
+// review sets elsewhere.
 const OUT = resolve(process.env.PDL_SHOTS_DIR ?? 'docs/screenshots');
 const THEME = process.env.PDL_THEME;
+const LOOK = process.env.PDL_LOOK;
 mkdirSync(OUT, { recursive: true });
 
 const PALETTES = [
@@ -195,11 +197,14 @@ let [sw] = context.serviceWorkers();
 sw ??= await context.waitForEvent('serviceworker');
 const id = new URL(sw.url()).host;
 
-if (THEME) {
-  await sw.evaluate(async (theme) => {
-    const { settings = {} } = await chrome.storage.sync.get('settings');
-    await chrome.storage.sync.set({ settings: { ...settings, theme } });
-  }, THEME);
+if (THEME || LOOK) {
+  await sw.evaluate(
+    async (patch) => {
+      const { settings = {} } = await chrome.storage.sync.get('settings');
+      await chrome.storage.sync.set({ settings: { ...settings, ...patch } });
+    },
+    { ...(THEME && { theme: THEME }), ...(LOOK && { look: LOOK }) },
+  );
 }
 
 // Fake transfers that progress over time; some finish, some keep running.
@@ -233,6 +238,7 @@ const shot = async (name, target = tab) => {
 
 await tab.goto('https://pawchive.pw/patreon/user/880001/post/30120');
 await tab.waitForTimeout(800);
+if (LOOK) await shot('page-fab');
 await ui.locator('button.fab').click();
 await tab.waitForTimeout(1500);
 await ui.locator('.tile').nth(6).click();
