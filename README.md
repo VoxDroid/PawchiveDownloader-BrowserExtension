@@ -89,13 +89,14 @@ Pawchive Downloader adds a download panel to every post and creator page on Pawc
 
 **Interface**
 
-| Feature      | What it does                                                                                                                                                                                                    |
-| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Design       | JetBrains Mono Nerd Font throughout, icons drawn from the font's own outlines and centered on their shape, six themes (Midnight, Graphite, Plum, Forest, Ember, Light) plus Match system, and any accent color. |
-| Motion       | Eased transitions, springy controls and virtualized lists that stay smooth with thousands of posts. Respects reduced motion.                                                                                    |
-| Languages    | English, Japanese, Korean, Simplified Chinese, Spanish, Brazilian Portuguese, Russian, German and French, switchable live.                                                                                      |
-| Dashboard    | Downloads, history, watchlist, favorites, logs, settings and an about page in a full tab. Settings sync across your browsers.                                                                                   |
-| Privacy blur | Thumbnails, avatars and banners stay blurred until you point at them; creator pictures that cannot load show initials.                                                                                          |
+| Feature          | What it does                                                                                                                                                                                                                                                                                                                     |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Design           | JetBrains Mono Nerd Font throughout, icons drawn from the font's own outlines and centered on their shape, six themes (Midnight, Graphite, Plum, Forest, Ember, Light) plus Match system, and any accent color.                                                                                                                  |
+| Hand-drawn looks | Night ink, Sketchbook, Riso print, Blueprint, Neon and Sticker pack, the same as in the desktop app. Each redraws every icon in its own style and brings its own colors, paper, panels and buttons, on the dashboard, the popup and the panel on the sites; Standard keeps your theme and accent. [See them](#hand-drawn-looks). |
+| Motion           | Eased transitions, springy controls and virtualized lists that stay smooth with thousands of posts. Respects reduced motion.                                                                                                                                                                                                     |
+| Languages        | English, Japanese, Korean, Simplified Chinese, Spanish, Brazilian Portuguese, Russian, German and French, switchable live.                                                                                                                                                                                                       |
+| Dashboard        | Downloads, history, watchlist, favorites, logs, settings and an about page in a full tab. Settings sync across your browsers.                                                                                                                                                                                                    |
+| Privacy blur     | Thumbnails, avatars and banners stay blurred until you point at them; creator pictures that cannot load show initials.                                                                                                                                                                                                           |
 
 ## Screenshots
 
@@ -106,6 +107,18 @@ Pawchive Downloader adds a download panel to every post and creator page on Pawc
 | ![Watchlist](docs/screenshots/dashboard-watchlist.png) | ![Settings](docs/screenshots/dashboard-settings.png)   |
 
 <p align="center"><img src="docs/screenshots/popup.png" alt="Toolbar popup" width="300" /></p>
+
+### Hand-drawn looks
+
+Settings > Appearance > Look redraws the whole extension, every icon included. Here is the panel on a post in each of the six:
+
+| ![Night ink](docs/screenshots/look-ink.png)       | ![Sketchbook](docs/screenshots/look-sketchbook.png) | ![Riso print](docs/screenshots/look-riso.png)      |
+| ------------------------------------------------- | --------------------------------------------------- | -------------------------------------------------- |
+| **Night ink**: wobbly ink lines on a dark page    | **Sketchbook**: pencil with hatching on paper       | **Riso print**: two offset print inks              |
+| ![Blueprint](docs/screenshots/look-blueprint.png) | ![Neon](docs/screenshots/look-neon.png)             | ![Sticker pack](docs/screenshots/look-sticker.png) |
+| **Blueprint**: white drafting lines on blue       | **Neon**: glowing tubes on a dark wall              | **Sticker pack**: die-cut stickers                 |
+
+<p align="center"><img src="docs/screenshots/looks.png" alt="Picking a look in the dashboard's Settings, with Sketchbook on" width="880" /></p>
 
 ## Installation
 
@@ -196,7 +209,7 @@ Every value is cleaned so names are valid on Windows, macOS and Linux: reserved 
 
 | Area               | Settings                                                                                                                                                                                                                                                                                                               |
 | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Appearance         | Language, theme, accent color, animations, blur previews                                                                                                                                                                                                                                                               |
+| Appearance         | Language, look, theme, accent color, animations, blur previews                                                                                                                                                                                                                                                         |
 | Downloads          | Default format, simultaneous downloads (1 to 5), time between requests, retries, automatic retries, what to do when a file exists, skip downloaded files, preview-only files (temporary link, preview image or skip), thumbnail fallback, post text, metadata, links file, comments, announcements, default file types |
 | File names         | Folder, file and ZIP templates with presets and a token reference                                                                                                                                                                                                                                                      |
 | ZIP archives       | Largest archive (split above it), save videos beside the archive, save files above a size separately                                                                                                                                                                                                                   |
@@ -252,7 +265,7 @@ src/
     download/            Path templates and file name sanitizing
     storage/             IndexedDB history and synced settings
     i18n/                Runtime translations and formatting
-  ui/                    Design tokens, components, shared state, generated icon map
+  ui/                    Design tokens, hand-drawn looks, components, shared state, generated icon map
 tests/
   unit/                  Vitest unit and component tests
   e2e/                   Playwright tests that load the built extension
