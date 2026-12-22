@@ -4,8 +4,7 @@
   import { cubicOut } from 'svelte/easing';
   import { browser } from 'wxt/browser';
   import { app, overallProgress, t, themeDocument } from '../../ui/state/app.svelte';
-  import type { IconName } from '../../ui/icons.generated';
-  import Icon from '../../ui/components/Icon.svelte';
+  import Cat from '../../ui/components/Cat.svelte';
   import Logo from '../../ui/components/Logo.svelte';
   import Toaster from '../../ui/components/Toaster.svelte';
   import Tooltip from '../../ui/components/Tooltip.svelte';
@@ -21,19 +20,19 @@
   themeDocument();
 
   type Route = 'downloads' | 'history' | 'watchlist' | 'favorites' | 'logs' | 'settings' | 'about';
-  const ROUTES: Array<{ id: Route; icon: IconName }> = [
-    { id: 'downloads', icon: 'queue' },
-    { id: 'history', icon: 'history' },
-    { id: 'watchlist', icon: 'eye' },
-    { id: 'favorites', icon: 'star' },
-    { id: 'logs', icon: 'logs' },
-    { id: 'settings', icon: 'settings' },
-    { id: 'about', icon: 'info' },
+  const ROUTES: Route[] = [
+    'downloads',
+    'history',
+    'watchlist',
+    'favorites',
+    'logs',
+    'settings',
+    'about',
   ];
 
   function fromHash(): Route {
     const id = location.hash.replace('#', '') as Route;
-    return ROUTES.some((r) => r.id === id) ? id : 'downloads';
+    return ROUTES.includes(id) ? id : 'downloads';
   }
 
   let route = $state<Route>(fromHash());
@@ -68,31 +67,28 @@
 </script>
 
 <div class="layout">
-  <nav aria-label={t('app.name')}>
+  <nav class="frame" aria-label={t('app.name')}>
     <div class="brand">
-      <Logo size={34} />
-      <div>
-        <strong>{t('app.name')}</strong>
-        <span class="faint mono-num">v{version}</span>
-      </div>
+      <Logo size={44} />
+      <strong>{t('app.name')}</strong>
     </div>
     <ul bind:this={tabs}>
-      {#each ROUTES as item (item.id)}
+      {#each ROUTES as id (id)}
         <li>
           <a
-            href="#{item.id}"
-            class:active={route === item.id}
-            aria-current={route === item.id ? 'page' : undefined}
+            href="#{id}"
+            class:active={route === id}
+            aria-current={route === id ? 'page' : undefined}
             onclick={(e) => {
               e.preventDefault();
-              go(item.id);
+              go(id);
             }}
           >
-            <Icon name={item.icon} />
-            <span>{t(`nav.${item.id}`)}</span>
-            {#if item.id === 'downloads' && progress.active > 0}
+            {#if route === id}<span class="stroke"></span>{/if}
+            <span class="label">{t(`nav.${id}`)}</span>
+            {#if id === 'downloads' && progress.active > 0}
               <span class="badge mono-num">{progress.active}</span>
-            {:else if item.id === 'watchlist' && app.watchNew > 0}
+            {:else if id === 'watchlist' && app.watchNew > 0}
               <span class="badge ok mono-num">{app.watchNew}</span>
             {/if}
           </a>
@@ -100,15 +96,19 @@
       {/each}
     </ul>
     <div class="nav-foot">
-      <SupportCard variant="compact" />
+      <span class="cat"><Cat size={92} /></span>
       {#if progress.active > 0}
-        <div class="mini-progress" style="--p:{progress.ratio}">
+        <div class="now" style="--p:{progress.ratio}">
           <span>{t('nav.activeJobs', { count: progress.active })}</span>
           <div class="bar"><div></div></div>
         </div>
       {/if}
+      <SupportCard variant="compact" />
       <span class="conn" class:off={!app.connected}>
-        <span class="dot"></span>{app.connected ? t('nav.connected') : t('nav.reconnecting')}
+        <span class="lamp"></span><span
+          >{app.connected ? t('nav.connected') : t('nav.reconnecting')}</span
+        >
+        <span class="version mono-num">v{version}</span>
       </span>
     </div>
   </nav>
@@ -141,7 +141,7 @@
 <style>
   .layout {
     display: grid;
-    grid-template-columns: 248px minmax(0, 1fr);
+    grid-template-columns: 236px minmax(0, 1fr);
     min-height: 100vh;
   }
   nav {
@@ -150,108 +150,91 @@
     height: 100vh;
     display: flex;
     flex-direction: column;
-    gap: 18px;
-    padding: 20px 14px;
-    border-right: 1px solid var(--border);
+    gap: 26px;
+    padding: 24px 0 18px;
     background: var(--bg-elev);
+    overflow: hidden auto;
   }
   .brand {
     display: flex;
     align-items: center;
-    gap: 12px;
-    padding: 0 6px 6px;
-  }
-  .brand div {
-    display: grid;
-    line-height: 1.3;
+    gap: 14px;
+    padding: 0 20px;
   }
   .brand strong {
-    font-size: var(--fs-md);
-  }
-  .brand span {
-    font-size: var(--fs-xs);
+    font-size: 17px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    line-height: 1.15;
   }
   ul {
     list-style: none;
     padding: 0;
     margin: 0;
     display: grid;
-    gap: 2px;
   }
-  a {
+  li a {
     display: flex;
     align-items: center;
     gap: 12px;
-    padding: 9px 12px;
-    border-radius: var(--radius-md);
-    color: var(--text-dim);
-    font-weight: 600;
+    color: var(--text);
     text-decoration: none;
     position: relative;
-    transition:
-      background-color var(--dur-fast) var(--ease),
-      color var(--dur-fast) var(--ease);
+    transition: transform var(--dur) var(--spring);
   }
-  a:hover {
-    color: var(--text);
-    background: var(--bg-hover);
+  li a:hover {
     text-decoration: none;
   }
-  a.active {
-    color: var(--text);
-    background: var(--accent-soft);
+  li a:active {
+    transform: scale(0.96);
   }
-  a.active::before {
-    content: '';
+  /* The block behind the open page. */
+  .stroke {
     position: absolute;
-    left: -14px;
-    top: 8px;
-    bottom: 8px;
-    width: 3px;
-    border-radius: 0 3px 3px 0;
-    background: var(--accent);
+    inset: 0;
+    animation: block var(--dur-slow) var(--ease-out);
   }
-  a.active :global(.icon) {
-    color: var(--accent-strong);
+  @keyframes block {
+    from {
+      clip-path: inset(0 100% 0 0);
+    }
+  }
+  .label {
+    position: relative;
   }
   .badge {
+    position: relative;
     margin-left: auto;
-    min-width: 22px;
-    padding: 0 7px;
-    border-radius: 99px;
-    background: var(--accent);
-    color: var(--accent-contrast);
-    font-size: var(--fs-xs);
-    line-height: 20px;
-    text-align: center;
-  }
-  .badge.ok {
-    background: var(--success);
-    color: #062b1b;
+    color: var(--second);
+    font-weight: 700;
   }
   .nav-foot {
     margin-top: auto;
     display: grid;
+    justify-items: start;
     gap: 12px;
-    padding: 0 6px;
-    font-size: var(--fs-xs);
-    color: var(--text-faint);
+    padding: 0 20px !important;
+    font-size: var(--fs-sm);
   }
-  .mini-progress {
+  .nav-foot > :global(a) {
+    height: auto !important;
+    padding: 0 !important;
+    font-size: inherit !important;
+  }
+  .now {
+    width: 100%;
     display: grid;
-    gap: 6px;
-    color: var(--text-dim);
+    gap: 7px;
+    font-weight: 700;
   }
   .bar {
-    height: 4px;
-    border-radius: 99px;
+    height: 8px;
     background: var(--bg-elev-3);
     overflow: hidden;
   }
   .bar div {
     height: 100%;
-    width: 100%;
-    background: var(--accent);
+    background: var(--second);
     transform-origin: left;
     transform: scaleX(var(--p));
     transition: transform 500ms var(--ease-out);
@@ -259,59 +242,50 @@
   .conn {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 9px;
+    width: 100%;
+    color: var(--text-dim);
   }
-  .dot {
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    background: var(--success);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--success) 20%, transparent);
+  .lamp {
+    width: 10px;
+    height: 10px;
+    background: #3fd394;
   }
-  .off .dot {
+  .off .lamp {
     background: var(--warning);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--warning) 20%, transparent);
     animation: pdl-pulse 1.2s var(--ease) infinite;
   }
-  main {
-    min-width: 0;
-    padding: 32px clamp(20px, 4vw, 56px) 64px;
+  .version {
+    margin-left: auto;
   }
-  .page {
-    max-width: 1040px;
-    margin: 0 auto;
+  main {
+    --pad: clamp(18px, 2.6vw, 36px);
+    min-width: 0;
+    padding: 24px var(--pad) 48px;
+  }
+  /* A low window keeps the room for the pages. */
+  @media (max-height: 760px) {
+    .cat {
+      display: none;
+    }
   }
   @media (max-width: 760px) {
     .layout {
       grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: auto 1fr;
     }
     nav {
       position: static;
       height: auto;
       min-width: 0;
       gap: 12px;
-      padding: 14px 0 10px;
-      border-right: 0;
-      border-bottom: 1px solid var(--border);
-    }
-    .brand {
-      padding: 0 20px;
+      padding: 14px 0 0;
     }
     ul {
       display: flex;
-      gap: 4px;
-      padding: 0 14px 4px;
       overflow-x: auto;
       overscroll-behavior-x: contain;
       scrollbar-width: none;
-      /* Fade the edges: more pages are a swipe away. */
-      mask-image: linear-gradient(
-        to right,
-        transparent,
-        #000 14px,
-        #000 calc(100% - 14px),
-        transparent
-      );
     }
     ul::-webkit-scrollbar {
       display: none;
@@ -319,15 +293,11 @@
     li {
       flex: none;
     }
-    a {
+    li a {
       gap: 8px;
-      padding: 8px 12px;
       white-space: nowrap;
     }
     .nav-foot {
-      display: none;
-    }
-    a.active::before {
       display: none;
     }
   }

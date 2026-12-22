@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import { fade, scale } from 'svelte/transition';
-  import { cubicOut } from 'svelte/easing';
+  import { spring } from '../motion';
   import Button from './Button.svelte';
   import { t } from '../state/app.svelte';
 
@@ -47,7 +47,8 @@
     aria-modal="true"
     aria-label={title}
     bind:this={dialog}
-    transition:scale={{ start: 0.96, duration: 200, easing: cubicOut }}
+    in:scale={{ start: 0.9, duration: 340, easing: spring }}
+    out:scale={{ start: 0.96, duration: 140 }}
     onkeydown={(e) => e.key === 'Escape' && oncancel()}
     tabindex="-1"
   >
@@ -87,9 +88,11 @@
     outline: none;
   }
   h2 {
-    font-size: var(--fs-lg);
-    font-weight: 700;
-    margin-bottom: 8px;
+    font-size: var(--fs-xl);
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    line-height: 1.2;
+    margin-bottom: 12px;
   }
   .body {
     color: var(--text-dim);

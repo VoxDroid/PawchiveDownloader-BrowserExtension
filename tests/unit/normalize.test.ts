@@ -6,7 +6,10 @@ import {
   extensionOf,
   htmlToText,
   inlineImages,
+  normalizeAnnouncement,
+  normalizeComment,
   normalizeCreator,
+  normalizeCreatorEntry,
   normalizePost,
 } from '../../src/lib/pawchive/normalize';
 
@@ -165,5 +168,101 @@ describe('helpers', () => {
     expect(c.iconUrl).toBe('https://pawchive.pw/icons/patreon/1');
     expect(c.updated).toBe(new Date(1794834000 * 1000).toISOString());
     expect(normalizeCreator({ id: '2', name: '', service: 'fanbox' }).name).toBe('2');
+  });
+});
+
+describe('files with little to go by', () => {
+  const hash = 'a'.repeat(64);
+  const base = { id: '2', user: '1', service: 'patreon' };
+
+  it('names a file after its path, or its position', () => {
+    const post = normalizePost({
+      ...base,
+      attachments: [
+        { path: '/aa/bb/scan', name: '' },
+        { path: '/aa/dd/', server: 'https://n1.pawchive.pw' },
+      ],
+    });
+    expect(post.files.map((f) => [f.name, f.ext, f.hash])).toEqual([
+      ['scan', '', null],
+      ['file-2', '', null],
+    ]);
+    expect(post.files[0]!.category).toBe('other');
+  });
+
+  it("takes an embedded image's name from its address", () => {
+    const [named, unnamed] = inlineImages(
+      `<img src="https://n1.pawchive.pw/data/aa/bb/${hash}.png?f=cat.png">
+       <img src="https://n2.pawchive.pw/data/aa/bb/${hash}.jpg">
+       <img src="https://n1.pawchive.pw/logo.png">`,
+    );
+    expect(named).toMatchObject({ name: 'cat.png', server: 'https://n1.pawchive.pw' });
+    expect(unnamed).toMatchObject({ name: `${hash}.jpg`, path: `/aa/bb/${hash}.jpg` });
+    expect(inlineImages('<img src="https://n1.pawchive.pw/logo.png"><img src="">')).toEqual([]);
+  });
+});
+
+describe('creators, comments and announcements', () => {
+  it('stands the ids asked for in for those a profile garbles', () => {
+    const fallback = { service: 'patreon', id: '7' };
+    for (const junk of [null, 'x', []]) {
+      expect(normalizeCreator(junk as never, 'pawchive', fallback)).toMatchObject({
+        id: '7',
+        service: 'patreon',
+        name: '7',
+        updated: null,
+      });
+      expect(() => normalizeCreator(junk as never)).toThrow('Not a creator');
+    }
+    expect(() => normalizeCreator({ id: '7' } as never)).toThrow('Not a creator');
+    const far = { id: '7', service: 'patreon', name: 'x', updated: 1e20 };
+    expect(normalizeCreator(far).updated).toBeNull();
+  });
+
+  it('reads the creator list, whatever form its dates take', () => {
+    const entry = { id: '1', service: 'fanbox', name: ' Cat ', favorited: 12, updated: 100 };
+    expect(normalizeCreatorEntry(entry, 'coomer')).toEqual({
+      id: '1',
+      service: 'fanbox@coomer',
+      name: 'Cat',
+      favorited: 12,
+      updated: 100,
+    });
+    const bare = { id: '1', service: 'fanbox', name: '', favorited: Number.NaN };
+    const read = (extra: object) =>
+      normalizeCreatorEntry({ ...bare, ...extra } as never, 'pawchive');
+    expect(read({})).toMatchObject({ name: '1', favorited: 0, updated: 0 });
+    expect(read({ indexed: '2026-01-01T00:00:00Z' })!.updated).toBe(Date.UTC(2026, 0, 1) / 1000);
+    expect(read({ updated: Number.POSITIVE_INFINITY })!.updated).toBe(0);
+    expect(read({ updated: 'soon' })!.updated).toBe(0);
+    for (const bad of [null, {}, { id: '1' }, { service: 'fanbox' }])
+      expect(normalizeCreatorEntry(bad as never, 'pawchive')).toBeNull();
+  });
+
+  it('reads comments and their replies', () => {
+    expect(
+      normalizeComment({
+        id: 2,
+        parent_id: 1,
+        commenter_name: ' ',
+        content: 'Yes',
+        published: '2026-01-01T00:00:00',
+      }),
+    ).toEqual({
+      id: '2',
+      parentId: '1',
+      author: 'Anonymous',
+      content: 'Yes',
+      published: '2026-01-01T00:00:00',
+    });
+    expect(normalizeComment(null as never)).toBeNull();
+  });
+
+  it('dates an announcement by when it was published, else added', () => {
+    const added = '2026-01-01T00:00:00';
+    const published = '2026-02-01T00:00:00';
+    expect(normalizeAnnouncement({ content: 'a', added, published })!.published).toBe(published);
+    expect(normalizeAnnouncement({ added })).toEqual({ content: '', published: added });
+    expect(normalizeAnnouncement([] as never)).toBeNull();
   });
 });

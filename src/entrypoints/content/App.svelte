@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import { app, t, themeAttributes, themed } from '../../ui/state/app.svelte';
   import Toaster from '../../ui/components/Toaster.svelte';
   import Tooltip from '../../ui/components/Tooltip.svelte';
@@ -9,8 +9,17 @@
   import Fab from './Fab.svelte';
   import Panel from './Panel.svelte';
 
+  let shell = $state<HTMLElement>();
   let cards: CardController | null = $state(null);
   let finishedJobs = $derived(app.jobs.filter((j) => j.status === 'done').length);
+
+  /** Escape leaves the select mode, then closes the panel. */
+  function onKey(event: KeyboardEvent) {
+    // A dialog in the panel closes itself with it.
+    if (event.key !== 'Escape' || (event.target as Element).closest?.('[role="dialog"]')) return;
+    if (page.selecting) cards?.setSelecting(false);
+    else page.panelOpen = false;
+  }
 
   onMount(() => {
     const controller = createCardController(t('select.card'));
@@ -19,10 +28,6 @@
     // Cards that come and go; not the marks and boxes added to them.
     const stopObserving = controller.observe();
 
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && page.selecting) controller.setSelecting(false);
-      else if (event.key === 'Escape' && page.panelOpen) page.panelOpen = false;
-    };
     window.addEventListener('keydown', onKey);
     return () => {
       stopObserving();
@@ -31,8 +36,18 @@
     };
   });
 
+  // The marks on the site's own cards are outside: hand them the colors.
   $effect(() => {
-    document.documentElement.style.setProperty('--pdl-accent', themeAttributes().accent);
+    void themeAttributes();
+    void tick().then(() => {
+      if (!shell) return;
+      const colors = getComputedStyle(shell);
+      for (const name of ['--act', '--act-text'])
+        document.documentElement.style.setProperty(
+          name.replace('--', '--pdl-'),
+          colors.getPropertyValue(name).trim(),
+        );
+    });
   });
 
   // Re-mark downloaded posts when the cards, the setting or finished jobs change.
@@ -66,14 +81,16 @@
   });
 </script>
 
-<div class="shell" id="pdl-shell" use:themed>
+<!-- Keys pressed in here are kept from the page, and so from its window. -->
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<div bind:this={shell} class="shell" id="pdl-shell" use:themed onkeydown={onKey}>
   {#if app.settings.showFloatingButton || page.selecting}
     <Fab />
   {/if}
   {#if page.panelOpen}
     <Panel {cards} />
   {/if}
-  <Toaster />
+  <Toaster beside={page.panelOpen ? app.settings.panelSide : undefined} />
   <Tooltip />
 </div>
 
@@ -82,6 +99,7 @@
     position: relative;
     z-index: 2147483646;
     font-family: var(--font);
+    font-size: var(--fs-md);
     color: var(--text);
   }
 </style>

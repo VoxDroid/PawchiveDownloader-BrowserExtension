@@ -6,7 +6,6 @@
   import { app, t, updateSettings } from '../../ui/state/app.svelte';
   import { toast } from '../../ui/state/toasts.svelte';
   import Button from '../../ui/components/Button.svelte';
-  import Icon from '../../ui/components/Icon.svelte';
   import Switch from '../../ui/components/Switch.svelte';
   import TextInput from '../../ui/components/TextInput.svelte';
   import SettingRow from './SettingRow.svelte';
@@ -53,10 +52,10 @@
   onMount(() => void refresh());
 </script>
 
-<SettingSection id="s-app" icon="link" title={t('settings.app')} description={t('bridge.hint')}>
+<SettingSection id="s-app" title={t('settings.app')} description={t('bridge.hint')}>
   <div class="status" class:ok={status?.paired} aria-live="polite">
-    <Icon name={status?.paired ? 'check' : status?.running ? 'link' : 'close'} />
-    <span>
+    <span class="lamp"></span>
+    <span class="what">
       {#if !status}
         {t('bridge.checking')}
       {:else if status.paired}
@@ -112,27 +111,22 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 10px;
-    padding: 10px 12px;
-    margin-bottom: 6px;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md, 10px);
-    background: var(--bg-elev);
-    color: var(--text-dim);
+    gap: 4px 14px;
+    padding: 6px 0;
+    font-size: 16px;
+    font-weight: 700;
   }
-  .status > span {
+  .lamp {
+    width: 14px;
+    height: 14px;
+    background: var(--border-strong);
+  }
+  .ok .lamp {
+    background: var(--success);
+  }
+  .what {
     flex: 1 1 160px;
     min-width: 0;
-  }
-  .status > :global(.btn) {
-    margin-left: auto;
-  }
-  .status.ok {
-    color: var(--text);
-    border-color: color-mix(in srgb, var(--success, #3ccf91) 50%, var(--border));
-  }
-  .status.ok > :global(.icon) {
-    color: var(--success, #3ccf91);
   }
   .pair {
     display: flex;
@@ -144,7 +138,6 @@
     flex: 1;
   }
   .get {
-    margin: 4px 0 0;
-    font-size: var(--fs-sm);
+    padding: 6px 0;
   }
 </style>

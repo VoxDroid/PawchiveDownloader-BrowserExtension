@@ -159,8 +159,7 @@ test.describe('extension pages', () => {
     const page = await context.newPage();
     await page.goto(`chrome-extension://${extensionId}/options.html#settings`);
     const html = page.locator('html');
-    const nav = page.getByRole('navigation').first();
-    await expect(nav.locator('svg.hand')).toHaveCount(0);
+    await expect(page.locator('main svg.hand:not(.mini *)')).toHaveCount(0);
     await page.getByRole('button', { name: 'Riso print' }).click();
     await expect(html).toHaveAttribute('data-look', 'riso');
     await expect(html).toHaveAttribute('data-theme', 'light');
@@ -168,7 +167,7 @@ test.describe('extension pages', () => {
     await expect(
       page.getByText('Riso print brings its own colors.', { exact: false }),
     ).toBeVisible();
-    expect(await nav.locator('svg.hand').count()).toBeGreaterThan(5);
+    expect(await page.locator('main svg.hand:not(.mini *)').count()).toBeGreaterThan(5);
 
     // The in-page panel and the popup follow the setting.
     const site = await context.newPage();
@@ -180,12 +179,12 @@ test.describe('extension pages', () => {
     const panel = ui.getByRole('complementary', { name: 'Pawchive Downloader' });
     await expect(panel.locator('.tile')).toHaveCount(5);
     expect(await panel.locator('svg.hand').count()).toBeGreaterThan(5);
-    // Riso paints panels with its blue ink border.
-    await expect(panel.locator('.tile').first()).toHaveCSS('border-top-color', 'rgb(70, 54, 196)');
+    // Riso draws the tiles with its blue ink.
+    await expect(panel.locator('.tile').first()).toHaveCSS('border-top-color', 'rgb(36, 26, 124)');
     // Shades of the accent come from the look's accent inside the page's shadow root too.
     expect(
       await shell.evaluate((el) => getComputedStyle(el).getPropertyValue('--accent-softer')),
-    ).toContain('#4636c4');
+    ).toContain('#33259c');
     const popup = await context.newPage();
     await popup.goto(`chrome-extension://${extensionId}/popup.html`);
     await expect(popup.locator('html')).toHaveAttribute('data-look', 'riso');
@@ -200,7 +199,7 @@ test.describe('extension pages', () => {
     await expect(shell).toHaveAttribute('data-look', 'neon');
     await standard.click();
     await expect(html).toHaveAttribute('data-look', 'standard');
-    await expect(nav.locator('svg.hand')).toHaveCount(0);
+    await expect(page.locator('main svg.hand:not(.mini *)')).toHaveCount(0);
     await expect(shell).toHaveAttribute('data-look', 'standard');
     await expect(panel.locator('svg.hand')).toHaveCount(0);
     await expect(popup.locator('html')).toHaveAttribute('data-look', 'standard');
@@ -248,8 +247,8 @@ test.describe('Kemono', () => {
     await ui.locator('button.fab').click();
     const panel = ui.getByRole('complementary', { name: 'Pawchive Downloader' });
     await expect(panel.getByText('Kemono set')).toBeVisible();
-    // The service and the site are shown separately.
-    await expect(panel.getByText(/fanbox\s*\/\s*Kemono/)).toBeVisible();
+    // The creator, the service and the site are shown separately.
+    await expect(panel.getByText(/Kemo, fanbox, Kemono/)).toBeVisible();
 
     // Outside links and passwords have their own tab.
     await panel.getByRole('radio', { name: /1 link/ }).click();

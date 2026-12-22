@@ -70,7 +70,7 @@ export function parsePageUrl(url: string): PageRef {
     const [rawService, , creatorId] = parts as [string, string, string];
     if (!SERVICE_RE.test(rawService) || !ID_RE.test(creatorId)) return { kind: 'other' };
     const service = qualify(site, rawService.toLowerCase());
-    if (parts.length >= 5 && parts[3] === 'post' && ID_RE.test(parts[4] ?? '')) {
+    if (parts.length >= 5 && parts[3] === 'post' && ID_RE.test(parts[4] as string)) {
       return { kind: 'post', service, creatorId, postId: parts[4] as string };
     }
     if (parts.length === 3) return { kind: 'creator', service, creatorId, offset, query };
@@ -158,7 +158,7 @@ export const apiUrls = {
 
 /** The sha256 file name at the end of a storage path, if it has one. */
 export function hashFromPath(path: string): { hash: string; ext: string } | null {
-  const last = path.split('/').pop() ?? '';
+  const last = path.split('/').pop() as string;
   const match = HASH_FILE_RE.exec(last);
   if (!match) return null;
   return { hash: (match[1] as string).toLowerCase(), ext: (match[2] ?? '').toLowerCase() };

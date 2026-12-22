@@ -110,6 +110,8 @@ export interface ZipItem extends ItemBase {
   entries: ZipEntry[];
   /** Entries that could not be fetched, reported once the archive is saved. */
   failedEntries?: string[];
+  /** Names of the entries that are not in the archive: failed or too large for it. */
+  missing?: string[];
   /** How many archive parts were written (large archives are split). */
   parts?: number;
 }

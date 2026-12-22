@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError, PawchiveClient } from '../../src/lib/pawchive/client';
 import { SiteLimiter } from '../../src/lib/net/limiter';
 import full from '../fixtures/post-full.json';
@@ -270,5 +270,149 @@ describe('PawchiveClient', () => {
     const controller = new AbortController();
     controller.abort();
     await expect(settle(client.getPost('a', 'b', 'c', controller.signal), clock)).rejects.toThrow();
+  });
+});
+
+describe('PawchiveClient: lists under a creator', () => {
+  const page = (start: number, count: number) =>
+    Array.from({ length: count }, (_, i) => ({ ...full, id: String(start + i), attachments: [] }));
+
+  it('reads comments and announcements, leaving out what is not one', async () => {
+    const { client, calls, clock } = setup([
+      json([{ id: 1, commenter_name: 'Ann', content: 'Hi' }, null, 'x']),
+      json([{ content: 'Away', added: '2026-05-01T00:00:00' }, 7]),
+    ]);
+    const comments = await settle(client.getComments('patreon', '1', '2'), clock);
+    expect(comments).toEqual([
+      { id: '1', parentId: null, author: 'Ann', content: 'Hi', published: null },
+    ]);
+    const announcements = await settle(client.getAnnouncements('patreon', '1'), clock);
+    expect(announcements).toEqual([{ content: 'Away', published: '2026-05-01T00:00:00' }]);
+    expect(calls.map((c) => new URL(c.url).pathname)).toEqual([
+      '/api/v1/patreon/user/1/post/2/comments',
+      '/api/v1/patreon/user/1/announcements',
+    ]);
+  });
+
+  const lists: Record<string, (c: PawchiveClient) => Promise<unknown[]>> = {
+    comments: (c: PawchiveClient) => c.getComments('patreon', '1', '2'),
+    announcements: (c: PawchiveClient) => c.getAnnouncements('patreon', '1'),
+    'linked accounts': (c: PawchiveClient) => c.getLinkedAccounts('patreon', '1'),
+  };
+
+  it.each(Object.entries(lists))(
+    'has no %s when the site finds none or answers with something else',
+    async (_name, list) => {
+      const { client, clock } = setup([json('', 404), json({ error: 'x' })]);
+      expect(await settle(list(client), clock)).toEqual([]);
+      expect(await settle(list(client), clock)).toEqual([]);
+    },
+  );
+
+  it.each(Object.entries(lists))('reports a refusal to list %s', async (_name, list) => {
+    const { client, clock } = setup([json('', 403)]);
+    await expect(settle(list(client), clock)).rejects.toMatchObject({ status: 403 });
+  });
+
+  it("reads a site's creator list, and refuses something that is not one", async () => {
+    const { client, calls, clock } = setup([
+      json([{ id: '1', service: 'fanbox', name: 'Cat' }, { id: '2' }]),
+      json({ error: 'maintenance' }),
+    ]);
+    const list = await settle(client.getCreatorList('kemono'), clock);
+    expect(list.map((c) => `${c.service}:${c.id}`)).toEqual(['fanbox@kemono:1']);
+    expect(calls[0]!.url).toBe('https://kemono.cr/api/v1/creators');
+    await expect(settle(client.getCreatorList('kemono'), clock)).rejects.toThrow(
+      'Unexpected creator list',
+    );
+  });
+
+  it('refuses a profile that names no creator', async () => {
+    const { client, clock } = setup([json({})]);
+    // The ids asked for stand in for missing ones, so only an empty pair fails.
+    await expect(settle(client.getCreator('', ''), clock)).rejects.toThrow(
+      'Unexpected profile response',
+    );
+  });
+
+  it('counts a post once when new posts push it onto the next page', async () => {
+    const { client, clock } = setup([json(page(0, 50)), json(page(49, 2))]);
+    const posts = await settle(client.getAllCreatorPosts('patreon', '1'), clock);
+    expect(posts).toHaveLength(51);
+    expect(new Set(posts.map((p) => p.id)).size).toBe(51);
+  });
+
+  it('reads recent posts wrapped in an object', async () => {
+    const { client, clock } = setup([json({ posts: [full, null] })]);
+    expect(await settle(client.getRecentPosts(0, 'mod', undefined, 'kemono'), clock)).toHaveLength(
+      1,
+    );
+  });
+});
+
+describe('PawchiveClient: pacing and failures', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("uses the browser's fetch and a limiter of its own, a quarter second apart", async () => {
+    const clock = new FakeClock();
+    const at: number[] = [];
+    vi.stubGlobal('fetch', async () => {
+      at.push(clock.now());
+      return json([]);
+    });
+    const client = new PawchiveClient({ clock });
+    await client.getCreatorPage('patreon', '1');
+    const second = client.getCreatorPage('patreon', '1');
+    await clock.advance(249);
+    expect(at).toHaveLength(1);
+    await clock.advance(1);
+    await second;
+    expect(at[1]! - at[0]!).toBe(250);
+    expect(client.limiter).toBeInstanceOf(SiteLimiter);
+  });
+
+  it('lets the next call go on when one is aborted while waiting its turn', async () => {
+    const clock = new FakeClock();
+    const fetchImpl = vi.fn(async () => json([]));
+    const client = new PawchiveClient({ fetch: fetchImpl, clock, minIntervalMs: 1000 });
+    await client.getCreatorPage('patreon', '1');
+    const controller = new AbortController();
+    const dropped = client.getCreatorPage('patreon', '1', 0, null, controller.signal);
+    const rejected = expect(dropped).rejects.toThrow(/abort/i);
+    await clock.advance(10);
+    controller.abort();
+    await rejected;
+    await settle(client.getCreatorPage('patreon', '1'), clock);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not try again once the caller has given up', async () => {
+    const clock = new FakeClock();
+    const controller = new AbortController();
+    const fetchImpl = vi.fn(async () => {
+      controller.abort();
+      throw new TypeError('Failed to fetch');
+    });
+    const client = new PawchiveClient({ fetch: fetchImpl, clock, minIntervalMs: 0 });
+    await expect(client.getPost('a', 'b', 'c', controller.signal)).rejects.toMatchObject({
+      name: 'AbortError',
+    });
+    expect(fetchImpl).toHaveBeenCalledOnce();
+  });
+
+  it('names a network failure that comes without an Error', async () => {
+    const clock = new FakeClock();
+    const client = new PawchiveClient({
+      fetch: () => Promise.reject('offline'),
+      clock,
+      minIntervalMs: 0,
+      maxRetries: 0,
+    });
+    await expect(client.getPost('a', 'b', 'c')).rejects.toMatchObject({
+      message: 'Network error',
+      status: 0,
+    });
   });
 });

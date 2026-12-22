@@ -5,19 +5,20 @@
   import { call } from '../../lib/messages';
   import { fmt, t } from '../state/app.svelte';
   import { toast } from '../state/toasts.svelte';
-  import type { IconName } from '../icons.generated';
-  import Icon from './Icon.svelte';
   import IconButton from './IconButton.svelte';
   import Progress from './Progress.svelte';
 
   interface Props {
     job: JobSummary;
+    /** One of a few in a small space: the popup, the panel. */
     compact?: boolean;
+    /** What can be done with it, at the end of its last line. */
+    tools?: Snippet;
     details?: Snippet;
     onopen?: () => void;
   }
 
-  let { job, compact = false, details, onopen }: Props = $props();
+  let { job, compact = false, tools, details, onopen }: Props = $props();
 
   const s = $derived(job.stats);
   const finished = $derived(
@@ -27,6 +28,7 @@
   // Finished items plus how far the running ones are, so the bar moves
   // during big files instead of jumping when each one completes.
   const progress = $derived(s.total ? Math.min(1, (settled + (s.partial ?? 0)) / s.total) : 0);
+  // Some files saved, some not: a warning rather than a plain failure.
   const partial = $derived(job.status === 'done' && s.failed > 0);
   const tone = $derived(
     job.status === 'failed'
@@ -38,19 +40,6 @@
           : job.status === 'cancelled'
             ? 'muted'
             : 'accent',
-  );
-  const statusIcon = $derived<IconName>(
-    (
-      {
-        resolving: 'search',
-        queued: 'clock',
-        running: 'download',
-        paused: 'pause',
-        done: partial ? 'warning' : 'success',
-        failed: 'error',
-        cancelled: 'close',
-      } as const
-    )[job.status],
   );
   const statusLabel = $derived(partial ? t('status.partial') : t(`status.${job.status}`));
   const eta = $derived(
@@ -73,11 +62,8 @@
   }
 </script>
 
-<article class="job {tone}" class:compact class:finished>
+<article class={`job ${tone}`} class:compact>
   <div class="head">
-    <span class="status-dot" data-tip={statusLabel}>
-      <Icon name={statusIcon} spin={job.status === 'resolving'} />
-    </span>
     <div class="titles">
       {#if onopen}
         <button type="button" class="title truncate link" onclick={onopen}>
@@ -87,11 +73,14 @@
         <span class="title truncate">{job.title || t('common.untitled')}</span>
       {/if}
       <span class="sub truncate">
-        {statusLabel}
-        {#if job.subtitle}<span class="dot">/</span>{job.subtitle}{/if}
-        {#if job.mode === 'zip'}<span class="dot">/</span>ZIP{/if}
+        <span class="status">{statusLabel}</span>
+        {#if job.subtitle}<span class="dot">/</span> {job.subtitle}{/if}
+        {#if job.mode === 'zip'}<span class="dot">/</span> ZIP{/if}
       </span>
     </div>
+    {#if !finished && s.total > 0}
+      <span class="percent mono-num">{`${Math.round(progress * 100)}%`}</span>
+    {/if}
     <div class="actions">
       {#if job.status === 'running' || job.status === 'queued' || job.status === 'resolving'}
         <IconButton size="sm" icon="pause" label={t('common.pause')} onclick={() => act('pause')} />
@@ -112,7 +101,8 @@
           onclick={() => act('cancel')}
         />
       {/if}
-      {#if finished && (s.failed > 0 || s.cancelled > 0 || job.status === 'failed')}
+      <!-- (Cancelled before anything was found: a retry looks again.) -->
+      {#if finished && (s.failed > 0 || s.cancelled > 0 || job.status === 'failed' || (job.status === 'cancelled' && !s.total))}
         <IconButton size="sm" icon="retry" label={t('common.retry')} onclick={() => act('retry')} />
       {/if}
       {#if finished}
@@ -131,63 +121,50 @@
     <Progress
       value={progress}
       indeterminate={job.status === 'resolving' || (job.status === 'queued' && settled === 0)}
-      tone={tone === 'accent' ? 'accent' : tone}
-      height={compact ? 4 : 6}
+      {tone}
+      height={compact ? 6 : 8}
       label={job.title}
     />
   {/if}
 
-  <div class="meta mono-num">
-    {#if job.status === 'resolving' && job.scan}
-      <span>{t('jobs.scanning', { pages: job.scan.pages, posts: job.scan.posts })}</span>
-    {:else}
-      <span>{t('jobs.progress', { done: s.done, total: s.total })}</span>
-      {#if s.failed}<span class="bad">{t('jobs.failed', { count: s.failed })}</span>{/if}
-      {#if s.skipped}<span>{t('jobs.skipped', { count: s.skipped })}</span>{/if}
-      {#if s.bytes > 0}<span>{fmt.bytes(s.bytes)}</span>{/if}
-      {#if job.status === 'running' && job.speed > 0}<span class="speed">
-          {fmt.bytes(job.speed)}/s
-        </span>{/if}
-      {#if eta > 0 && !compact}<span>{t('jobs.eta', { time: fmt.duration(eta) })}</span>{/if}
-    {/if}
+  <div class="under">
+    <div class="meta mono-num">
+      {#if job.status === 'resolving' && job.scan}
+        <span>{t('jobs.scanning', { pages: job.scan.pages, posts: job.scan.posts })}</span>
+      {:else}
+        <span>{t('jobs.progress', { done: s.done, total: s.total })}</span>
+        {#if s.failed}<span class="bad">{t('jobs.failed', { count: s.failed })}</span>{/if}
+        {#if s.skipped}<span>{t('jobs.skipped', { count: s.skipped })}</span>{/if}
+        {#if s.bytes > 0}<span>{fmt.bytes(s.bytes)}</span>{/if}
+        {#if job.status === 'running' && job.speed > 0}<span class="speed">
+            {fmt.bytes(job.speed)}/s
+          </span>{/if}
+        {#if eta > 0 && !compact}<span>{t('jobs.eta', { time: fmt.duration(eta) })}</span>{/if}
+        {#if !compact && job.current.length && job.status === 'running'}
+          <span class="current truncate" title={job.current.join('\n')}>{job.current[0]}</span>
+          {#if job.current.length > 1}
+            <span title={job.current.join('\n')}>+{job.current.length - 1}</span>
+          {/if}
+        {/if}
+      {/if}
+    </div>
+    {@render tools?.()}
   </div>
-  {#if job.error && job.error !== 'nothing-found'}
-    <p class="error">{job.error}</p>
-  {:else if job.error === 'nothing-found'}
-    <p class="error">{t('error.nothingFound')}</p>
+  {#if job.error}
+    <p class="error">
+      {job.error === 'nothing-found' ? t('error.nothingFound') : job.error}
+    </p>
   {/if}
-  {#if !compact && job.current.length && job.status === 'running'}
-    <ul class="current">
-      {#each job.current as name, i (i)}<li class="truncate">
-          <Icon name="downloadOutline" />
-          {name}
-        </li>{/each}
-    </ul>
-  {/if}
-  {#if details}{@render details()}{/if}
+  {@render details?.()}
 </article>
 
 <style>
   .job {
-    --tone: var(--accent);
+    --tone: var(--second, var(--accent));
     display: grid;
-    gap: 10px;
-    padding: 14px;
-    border-radius: var(--radius-lg);
-    background: var(--bg-elev);
-    border: 1px solid var(--border);
-    transition:
-      border-color var(--dur) var(--ease),
-      background-color var(--dur) var(--ease);
+    gap: 12px;
+    padding: 20px 0 14px;
     animation: pdl-rise var(--dur-slow) var(--ease-out);
-  }
-  .job:hover {
-    border-color: var(--border-strong);
-  }
-  .compact {
-    padding: 10px 12px;
-    gap: 7px;
-    border-radius: var(--radius-md);
   }
   .success {
     --tone: var(--success);
@@ -207,21 +184,6 @@
     gap: 10px;
     min-width: 0;
   }
-  .status-dot {
-    display: grid;
-    place-items: center;
-    width: 30px;
-    height: 30px;
-    flex: none;
-    border-radius: 9px;
-    color: var(--tone);
-    background: color-mix(in srgb, var(--tone) 14%, transparent);
-  }
-  .compact .status-dot {
-    width: 26px;
-    height: 26px;
-    border-radius: 8px;
-  }
   .titles {
     display: grid;
     min-width: 0;
@@ -229,7 +191,8 @@
   }
   .title {
     font-weight: 700;
-    font-size: var(--fs-md);
+    font-size: 20px;
+    letter-spacing: -0.02em;
     color: var(--text);
     text-align: left;
   }
@@ -239,15 +202,24 @@
     padding: 0;
   }
   .link:hover {
-    color: var(--accent-strong);
+    color: var(--second);
+  }
+  /* How far it is, readable from across the room. */
+  .percent {
+    font-size: 34px;
+    font-weight: 800;
+    letter-spacing: -0.04em;
+    line-height: 1;
   }
   .sub {
-    font-size: var(--fs-xs);
     color: var(--text-dim);
   }
+  .status {
+    color: var(--tone);
+    font-weight: 600;
+  }
   .dot {
-    margin: 0 6px;
-    color: var(--text-faint);
+    color: var(--text-dim);
   }
   .actions {
     display: flex;
@@ -255,29 +227,66 @@
     flex: none;
   }
   .meta {
+    flex: 1 1 300px;
+    min-width: 0;
     display: flex;
     flex-wrap: wrap;
-    gap: 4px 14px;
-    font-size: var(--fs-xs);
+    gap: 4px 20px;
+    font-size: var(--fs-sm);
     color: var(--text-dim);
   }
   .bad {
     color: var(--danger);
   }
   .speed {
-    color: var(--accent-strong);
+    color: var(--text);
+    font-weight: 700;
   }
   .error {
-    font-size: var(--fs-xs);
     color: var(--danger);
     word-break: break-word;
   }
   .current {
-    list-style: none;
-    padding: 0;
-    display: grid;
-    gap: 2px;
-    font-size: var(--fs-xs);
-    color: var(--text-faint);
+    max-width: 320px;
+  }
+  .under {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 4px 24px;
+    min-height: 38px;
+  }
+  .compact {
+    gap: 6px;
+    padding: 12px 0;
+  }
+  .compact .title {
+    font-size: 16px;
+  }
+  .compact .sub {
+    font-size: var(--fs-sm);
+  }
+  .compact .percent {
+    font-size: 22px;
+  }
+  .compact .actions {
+    margin-right: -8px;
+  }
+  .compact .under {
+    min-height: 0;
+  }
+  .compact .meta {
+    gap: 2px 14px;
+  }
+  /* Phones: the status and creator wrap instead of losing their end. */
+  @media (max-width: 760px) {
+    .job:not(.compact) .title {
+      white-space: normal;
+      line-height: 1.25;
+    }
+    .job:not(.compact) .sub {
+      white-space: normal;
+    }
   }
 </style>

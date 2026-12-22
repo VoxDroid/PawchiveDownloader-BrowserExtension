@@ -102,6 +102,17 @@ async function mockKemono(context: BrowserContext): Promise<void> {
   });
 }
 
+/**
+ * A fresh install opens its welcome page in front, some time after the start.
+ * The tabs tested would stay behind it, where the browser draws them once a
+ * second.
+ */
+async function closeWelcome(context: BrowserContext): Promise<void> {
+  const welcome = () => context.pages().find((p) => p.url().endsWith('/options.html#about'));
+  await expect.poll(() => Boolean(welcome()), { timeout: 15_000 }).toBe(true);
+  await welcome()!.close();
+}
+
 export interface Fixtures {
   context: BrowserContext;
   worker: Worker;
@@ -115,6 +126,7 @@ export const test = base.extend<Fixtures>({
       mkdtempSync(join(tmpdir(), 'pdl-e2e-')),
       {
         headless: true,
+        viewport: { width: 1280, height: 900 },
         executablePath: process.env.PDL_BROWSER || undefined,
         channel: process.env.PDL_BROWSER ? undefined : 'chromium',
         args: [`--disable-extensions-except=${EXTENSION}`, `--load-extension=${EXTENSION}`],
@@ -122,6 +134,7 @@ export const test = base.extend<Fixtures>({
     );
     await mockSite(context);
     await mockKemono(context);
+    await closeWelcome(context);
     await use(context);
     await context.close();
   },

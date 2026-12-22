@@ -1,5 +1,6 @@
 <script lang="ts">
-  import type { IconName } from '../icons.generated';
+  import type { IconName } from '../icons';
+  import { t } from '../state/app.svelte';
   import Icon from './Icon.svelte';
 
   interface Props {
@@ -55,7 +56,7 @@
     <button
       type="button"
       class="clear"
-      aria-label="Clear"
+      aria-label={t('common.clear')}
       onclick={() => {
         value = '';
         oninput?.('');
@@ -128,22 +129,5 @@
   }
   .has-icon input {
     padding-left: 34px;
-  }
-  .mono input {
-    font-variant-ligatures: none;
-    letter-spacing: 0;
-  }
-  .clear {
-    border: 0;
-    background: transparent;
-    color: var(--text-faint);
-    display: inline-flex;
-    padding: 4px;
-    margin-right: 4px;
-    border-radius: var(--radius-sm);
-  }
-  .clear:hover {
-    color: var(--text);
-    background: var(--bg-hover);
   }
 </style>

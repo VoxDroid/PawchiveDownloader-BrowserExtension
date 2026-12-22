@@ -1,10 +1,13 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  abortError,
+  isAbortError,
   isRateLimited,
   isTransientStatus,
   parseRetryAfter,
   SiteLimiter,
   siteKey,
+  systemClock,
 } from '../../src/lib/net/limiter';
 import { FakeClock, flush } from '../helpers/fake-clock';
 
@@ -146,5 +149,133 @@ describe('SiteLimiter', () => {
     const already = new AbortController();
     already.abort();
     await expect(limiter.acquire(FILE, already.signal)).rejects.toThrow();
+  });
+});
+
+describe('SiteLimiter: pacing without a slot', () => {
+  it('waits for the interval and a cooldown, but not for a free slot', async () => {
+    const clock = new FakeClock();
+    const limiter = new SiteLimiter({ clock, maxActive: 1, minIntervalMs: 1000 });
+    await limiter.acquire(FILE);
+    const paced: number[] = [];
+    void limiter.pace(FILE).then(() => paced.push(clock.now()));
+    await clock.advance(1000);
+    expect(paced).toEqual([1000]);
+    expect(limiter.activeCount).toBe(1);
+    limiter.note(FILE, 429, '5');
+    void limiter.pace(FILE).then(() => paced.push(clock.now()));
+    await clock.advance(10_000);
+    // The cooldown, then the spread that keeps waiting callers from rushing in.
+    expect(paced[1]).toBe(1000 + 5000 + 500);
+  });
+
+  it('carries on after an aborted caller', async () => {
+    const clock = new FakeClock();
+    const limiter = new SiteLimiter({ clock, minIntervalMs: 0 });
+    const controller = new AbortController();
+    controller.abort();
+    await expect(limiter.pace(FILE, controller.signal)).rejects.toThrow();
+    await expect(limiter.pace(FILE)).resolves.toBeUndefined();
+  });
+
+  it('changes one setting at a time', async () => {
+    const clock = new FakeClock();
+    const limiter = new SiteLimiter({ clock, maxActive: 1, minIntervalMs: 0 });
+    let started = 0;
+    for (let i = 0; i < 3; i++) void limiter.acquire(FILE).then(() => (started += 1));
+    await clock.advance(10);
+    expect(started).toBe(1);
+    limiter.configure({ minIntervalMs: 500 });
+    await clock.advance(5000);
+    // Still one slot.
+    expect(started).toBe(1);
+    limiter.configure({ maxActive: 3 });
+    await clock.advance(0);
+    expect(started).toBe(2);
+    await clock.advance(500);
+    expect(started).toBe(3);
+  });
+});
+
+describe('systemClock', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date', 'performance'] });
+    vi.setSystemTime(Date.UTC(2026, 10, 17));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('reads the time and draws numbers below one', () => {
+    const start = systemClock.now();
+    expect(systemClock.wallNow()).toBe(Date.UTC(2026, 10, 17));
+    vi.advanceTimersByTime(250);
+    expect(systemClock.now() - start).toBe(250);
+    const drawn = systemClock.random();
+    expect(drawn).toBeGreaterThanOrEqual(0);
+    expect(drawn).toBeLessThan(1);
+  });
+
+  it('sleeps for the time asked, and not at all for a negative one', async () => {
+    let woke = 0;
+    void systemClock.sleep(100).then(() => (woke += 1));
+    await vi.advanceTimersByTimeAsync(99);
+    expect(woke).toBe(0);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(woke).toBe(1);
+    void systemClock.sleep(-5).then(() => (woke += 1));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(woke).toBe(2);
+  });
+
+  it('stops sleeping when aborted, leaving no timer behind', async () => {
+    const controller = new AbortController();
+    const sleeping = expect(systemClock.sleep(60_000, controller.signal)).rejects.toMatchObject({
+      name: 'AbortError',
+    });
+    controller.abort();
+    await sleeping;
+    expect(vi.getTimerCount()).toBe(0);
+    await expect(systemClock.sleep(60_000, controller.signal)).rejects.toMatchObject({
+      name: 'AbortError',
+    });
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe('abort errors', () => {
+  it('passes on the reason, as an Error', () => {
+    const reason = new TypeError('stop');
+    const given = new AbortController();
+    given.abort(reason);
+    expect(abortError(given.signal)).toBe(reason);
+    const worded = new AbortController();
+    worded.abort('paused');
+    expect(abortError(worded.signal)).toMatchObject({ name: 'AbortError', message: 'paused' });
+    expect(isAbortError(abortError())).toBe(true);
+    expect(isAbortError(reason)).toBe(false);
+    expect(isAbortError('AbortError')).toBe(false);
+  });
+});
+
+describe('SiteLimiter: a caller that gives up waiting for a slot', () => {
+  it('leaves the queue, so the next one gets the slot', async () => {
+    const clock = new FakeClock();
+    const limiter = new SiteLimiter({ clock, maxActive: 1, minIntervalMs: 0 });
+    const release = await limiter.acquire(FILE);
+    const controller = new AbortController();
+    const waiting = limiter.acquire(FILE, controller.signal);
+    const rejected = expect(waiting).rejects.toMatchObject({ name: 'AbortError' });
+    await flush();
+    controller.abort();
+    await rejected;
+    let next = false;
+    void limiter.acquire(FILE).then(() => (next = true));
+    await flush();
+    expect(next).toBe(false);
+    release();
+    await clock.advance(0);
+    expect(next).toBe(true);
+    expect(limiter.activeCount).toBe(1);
   });
 });

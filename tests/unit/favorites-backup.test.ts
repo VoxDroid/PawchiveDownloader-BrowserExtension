@@ -270,3 +270,39 @@ describe('damaged backups', () => {
     expect(backup?.settings).toEqual(DEFAULT_SETTINGS);
   });
 });
+
+describe('backup corners', () => {
+  it('takes nothing that is not an object for a backup', () => {
+    for (const text of ['null', '7', '"text"']) expect(parseBackup(text)).toBeNull();
+  });
+
+  it('keeps the date of a new post and the last error of a watched creator', () => {
+    const [watch] = coerceWatchlist([
+      {
+        service: 'fanbox',
+        creatorId: '9',
+        error: 'e'.repeat(600),
+        newPosts: [{ id: '1', published: `2026-01-01T00:00:00${' '.repeat(40)}` }],
+      },
+    ]);
+    expect(watch!.error).toBe('e'.repeat(500));
+    expect(watch!.newPosts[0]!.published).toHaveLength(40);
+  });
+
+  it('lists a favorite once, named by its creator when it has no title', () => {
+    const creator = { kind: 'creator', service: 'fanbox', creatorId: '9' };
+    const favorites = coerceFavorites([creator, { ...creator, title: 'again' }]);
+    expect(favorites).toHaveLength(1);
+    expect(favorites[0]).toMatchObject({ key: 'c:fanbox:9', title: '9' });
+  });
+
+  it('names a creator of the history by id when the name is lost', () => {
+    const [entry] = coerceHistory([{ id: 'a', creator: { service: 'fanbox', id: '9' } }]);
+    expect(entry!.creator).toEqual({ service: 'fanbox', id: '9', name: '9' });
+  });
+
+  it('takes only posts and creators from pasted links', () => {
+    const found = parseFavorites('https://pawchive.pw/posts?q=x\npawchive.pw/fanbox/user/9', 1);
+    expect(found.map((f) => f.key)).toEqual(['c:fanbox:9']);
+  });
+});

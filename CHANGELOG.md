@@ -6,6 +6,45 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Five more themes, the same as in the desktop app: Ocean, Cherry, Pitch
+  black, Paper and Mint.
+
+### Changed
+
+- **A new design**, the same as the desktop app's: square edges, strong
+  colors, larger buttons and text that is easier to read, without boxes
+  inside boxes. The dashboard, the popup, the panel, the paw button and the
+  marks on post cards were all made again, with nothing taken away.
+- **New icons**, drawn for the project in two tones, larger and easier to
+  tell apart. The logo takes the colors of the theme and the look.
+- All themes and the six hand-drawn looks were done again for the new design.
+  Your theme, accent and look stay as they are.
+- The panel fills the height of the window, with its download button always
+  in view at the bottom.
+- Settings lists its parts beside the page and marks the one you are reading.
+- Dropdowns and tooltips are drawn by the extension, in the colors in use.
+- In a low window and on phones, the panel's choices and its activity fold
+  into one line each, so the files have the room.
+
+### Fixed
+
+- Escape closes the panel on Pawchive pages, or leaves the selection, also
+  after a click inside the panel.
+- **Pause and Cancel always stop a job**, also while it is still looking up
+  its posts, at the moment the browser starts a file, and between the parts
+  of a split archive. Before, such a download could go on.
+- Cancelling a job and trying it again right away could leave out the file that
+  was just being fetched, and resuming a job with nothing left to do never ended
+  it.
+- A job cancelled before any post was found can be tried again too.
+- **Skip files I already have** no longer counts a file as saved because its
+  archive was, when it was too large for the archive or failed under a name used
+  twice.
+- The shortcuts in Settings show a change made in the browser's own page
+  without loading the dashboard again.
+
 ## [1.2.0] - 2026-12-06
 
 Six hand-drawn looks, the same as in desktop app 2.3.0, and a long list of

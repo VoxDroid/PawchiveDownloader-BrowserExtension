@@ -141,10 +141,13 @@ export function fileHostLinks(contentHtml: string): string[] {
   const written = Array.from(text.matchAll(URL_RE), (m) => {
     const raw = m[0];
     const lacksKey = !raw.includes('#') && (clean(raw) ? isMega(clean(raw) as URL) : false);
-    const after = MEGA_KEY_AFTER_RE.exec(text.slice((m.index ?? 0) + raw.length));
+    const after = MEGA_KEY_AFTER_RE.exec(text.slice(m.index + raw.length));
     return lacksKey && after ? `${raw}#${after[1]}` : raw;
   });
-  const candidates = [...Array.from(contentHtml.matchAll(HREF_RE), (m) => m[1] ?? ''), ...written];
+  const candidates = [
+    ...Array.from(contentHtml.matchAll(HREF_RE), (m) => m[1] as string),
+    ...written,
+  ];
   const urls: URL[] = [];
   for (const raw of candidates) {
     const url = clean(raw);
@@ -165,7 +168,7 @@ export function findPasswords(contentHtml: string): string[] {
   const text = htmlToText(contentHtml);
   const out: string[] = [];
   for (const match of text.matchAll(PASSWORD_RE)) {
-    const value = (match[1] ?? '').replace(/[.,;)）]+$/, '');
+    const value = (match[1] as string).replace(/[.,;)）]+$/, '');
     // A link is not a password ("Download: https://...").
     if (value.length < 2 || value.startsWith('http') || value.includes('://')) continue;
     if (!out.includes(value)) out.push(value);

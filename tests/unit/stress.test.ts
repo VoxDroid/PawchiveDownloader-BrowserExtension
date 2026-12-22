@@ -67,6 +67,7 @@ describe('the engine under load', () => {
     const rnd = random(42);
     const posts = makePosts(1500, 5);
     const h = createHarness({
+      keepSaved: false,
       settings: {
         concurrency: 5,
         maxRetries: 2,

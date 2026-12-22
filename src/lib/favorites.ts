@@ -43,7 +43,7 @@ export function parseFavorites(text: string, now = Date.now()): Favorite[] {
   for (const line of text.split(/\r?\n/)) {
     const [linkPart, ...rest] = line.split('\t');
     const title = rest.join(' ').trim();
-    for (const { ref } of extractPageLinks(linkPart ?? '')) {
+    for (const { ref } of extractPageLinks(linkPart as string)) {
       if (ref.kind !== 'post' && ref.kind !== 'creator') continue;
       const postId = ref.kind === 'post' ? ref.postId : null;
       const key = favoriteKey(ref.kind, ref.service, ref.creatorId, postId);

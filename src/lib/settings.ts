@@ -11,7 +11,19 @@ import {
 export const LOCALES = ['en', 'ja', 'ko', 'zh_CN', 'es', 'pt_BR', 'ru', 'de', 'fr'] as const;
 export type Locale = (typeof LOCALES)[number];
 
-export const THEMES = ['midnight', 'graphite', 'plum', 'forest', 'ember', 'light'] as const;
+export const THEMES = [
+  'midnight',
+  'graphite',
+  'plum',
+  'forest',
+  'ember',
+  'ocean',
+  'cherry',
+  'pitch',
+  'light',
+  'paper',
+  'mint',
+] as const;
 export type Theme = (typeof THEMES)[number];
 
 /** Hand-drawn styles (Settings > Appearance > Look); Standard is the default. */
@@ -262,6 +274,6 @@ export function resolveLocale(preference: Settings['language'], uiLanguage: stri
   const lang = uiLanguage.replace('-', '_').toLowerCase();
   if (lang.startsWith('zh')) return 'zh_CN';
   if (lang.startsWith('pt')) return 'pt_BR';
-  const base = lang.split('_')[0] ?? 'en';
+  const base = lang.split('_')[0] as string;
   return (LOCALES as readonly string[]).includes(base) ? (base as Locale) : 'en';
 }

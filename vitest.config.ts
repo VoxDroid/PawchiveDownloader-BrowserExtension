@@ -17,7 +17,7 @@ export default defineConfig({
       // Thin wrappers over browser APIs, exercised by the end-to-end tests.
       exclude: ['src/lib/**/*.d.ts', 'src/lib/messages.ts', 'src/lib/zip/hosts.ts'],
       reporter: ['text', 'text-summary', 'lcov', 'html'],
-      thresholds: { lines: 85, functions: 85, branches: 75, statements: 85 },
+      thresholds: { lines: 100, functions: 100, branches: 100, statements: 100 },
     },
   },
 });

@@ -213,7 +213,7 @@ export function planPost(
     texts.push({ name: 'post.json', text: metadataJson(post, creator), mime: 'application/json' });
   const links =
     options.saveLinks && !alreadySaved
-      ? linksText(post.title || post.id, post.url, post.links ?? [], post.passwords ?? [])
+      ? linksText(post.title || post.id, post.url, post.links, post.passwords)
       : null;
   if (links) texts.push({ name: 'links.txt', text: links, mime: 'text/plain' });
 
@@ -293,7 +293,7 @@ export function planPost(
       ...baseItem(post),
       id: `${post.id}:zip`,
       kind: 'zip',
-      label: archivePath.split('/').pop() ?? 'archive.zip',
+      label: archivePath.split('/').pop() as string,
       path: archivePath,
       entries,
     } satisfies ZipItem);

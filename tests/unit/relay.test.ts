@@ -44,3 +44,25 @@ describe('relay links', () => {
     expect(findRelay(parseRelayLinks('<p>nothing</p>'), { path: '/x', name: 'x' })).toBeNull();
   });
 });
+
+describe('relay links written other ways', () => {
+  const link = 'https://t1.pawchive.pw/f/a/x.zip';
+
+  it('reads single-quoted and bare attributes, and a link without expiry', () => {
+    const index = parseRelayLinks(`<a href='${link}?s=1' download=x.zip>x</a>`);
+    const found = findRelay(index, { path: '/x', name: 'x.zip' }, Number.MAX_SAFE_INTEGER);
+    expect(found).toEqual({ url: `${link}?s=1`, expiresAt: null, name: 'x.zip' });
+  });
+
+  it('passes over links to elsewhere and pictures that name no stored file', () => {
+    const index = parseRelayLinks(
+      `<a name="top">no address</a>
+       <a href="https://example.com/f/a/y.zip">elsewhere</a>
+       <a href="${link}?e=oops"><img alt="no source"></a>
+       <a href="${link}?e=0"><img data-src="/thumbnail/data/cover.jpg"></a>`,
+    );
+    expect(index.byPath.size).toBe(0);
+    expect([...index.byName.keys()]).toEqual(['x.zip']);
+    expect(index.byName.get('x.zip')!.expiresAt).toBeNull();
+  });
+});

@@ -75,6 +75,8 @@ class PartWriter {
       this.resolveDone = resolve;
       this.rejectDone = reject;
     });
+    // Whoever waits for it hears of a failure; so does throwIfFailed().
+    this.done.catch(() => undefined);
     this.zip = new Zip((err, chunk, final) => {
       if (err) {
         this.error = err;

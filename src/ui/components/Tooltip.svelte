@@ -1,66 +1,74 @@
 <script lang="ts">
   /**
-   * One tooltip for a whole page (popup, options, or the panel on the site).
-   * Any element with `data-tip="..."` gets it (and `data-tip-side="bottom" |
-   * "left"` as a preferred side). It floats above every container, so nothing
-   * clips it, wraps long text and stays inside the window, like the desktop
-   * app's. On the site it lives in the extension's shadow root, so it listens
-   * there: events inside a shadow root do not reach the page's document.
+   * One tooltip for a whole page (popup, dashboard, or the panel on the
+   * site). Any element with `data-tip="..."` gets it (and `data-tip-side` for
+   * a side other than above). It floats above every container, points at its
+   * element and stays inside the window. The first one waits a moment; after
+   * that the next ones come at once, and glide over from the one before. On
+   * the site it lives in the extension's shadow root, so it listens there:
+   * events inside a shadow root do not reach the page's document.
    */
   import { onMount, tick } from 'svelte';
+  import { placeTip, type TipSide } from '../../lib/tips';
 
-  const DELAY_MS = 350;
-  const GAP = 8;
-  const MARGIN = 8;
+  const DELAY_MS = 400;
+  /** For so long after a tip the next one needs no wait. */
+  const WARM_MS = 500;
 
   let text = $state('');
   let visible = $state(false);
   let x = $state(0);
   let y = $state(0);
-  let below = $state(false);
+  let side = $state<TipSide>('top');
+  let arrow = $state(0);
+  let glide = $state(false);
   let tip = $state<HTMLDivElement>();
   let target: HTMLElement | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let last = -Infinity;
 
   function anchorOf(node: EventTarget | null): HTMLElement | null {
-    return node instanceof Element ? (node.closest('[data-tip]') as HTMLElement | null) : null;
+    return node instanceof Element
+      ? node.closest<HTMLElement>('[data-tip]:not([data-tip=""])')
+      : null;
   }
 
-  /** Places the tip above the element (or below), clamped to the window. */
-  function place() {
-    if (!target || !tip) return;
-    const r = target.getBoundingClientRect();
-    const t = tip.getBoundingClientRect();
-    const side = target.dataset.tipSide;
-    const roomAbove = r.top - GAP - MARGIN;
-    below =
-      side === 'bottom' ? r.bottom + GAP + t.height <= innerHeight - MARGIN : t.height > roomAbove;
-    const left = side === 'left' ? r.right - t.width : r.left + r.width / 2 - t.width / 2;
-    x = Math.round(Math.min(Math.max(MARGIN, left), innerWidth - t.width - MARGIN));
-    y = Math.round(below ? r.bottom + GAP : r.top - GAP - t.height);
+  function place(target: HTMLElement, tip: HTMLElement) {
+    // The size before any scaling: the tip is still small when it is placed.
+    ({ x, y, side, arrow } = placeTip(
+      target.getBoundingClientRect(),
+      { width: tip.offsetWidth, height: tip.offsetHeight },
+      { width: innerWidth, height: innerHeight, top: 0 },
+      target.dataset.tipSide as TipSide | undefined,
+    ));
   }
 
   function show(el: HTMLElement) {
-    const label = el.dataset.tip?.trim();
-    if (!label) return;
+    const label = el.dataset.tip!;
     target = el;
     clearTimeout(timer);
-    timer = setTimeout(() => {
-      text = label;
-      visible = false;
-      // Measure with the new text in place, then show it.
-      void tick().then(() => {
-        if (target !== el) return;
-        place();
-        visible = true;
-      });
-    }, DELAY_MS);
+    const warm = visible || performance.now() - last < WARM_MS;
+    timer = setTimeout(
+      () => {
+        text = label;
+        glide = visible;
+        // Measure with the new text in place, then show it.
+        void tick().then(() => {
+          if (target !== el || !tip) return;
+          place(el, tip);
+          visible = true;
+        });
+      },
+      warm ? 0 : DELAY_MS,
+    );
   }
 
   function hide() {
     clearTimeout(timer);
     target = null;
-    if (visible) visible = false;
+    if (!visible) return;
+    visible = false;
+    last = performance.now();
   }
 
   onMount(() => {
@@ -68,11 +76,11 @@
     const over = (e: Event) => {
       const el = anchorOf(e.target);
       if (el && el !== target) show(el);
-      else if (!el && target) hide();
+      else if (!el) hide();
     };
     const out = (e: Event) => {
-      const next = anchorOf((e as PointerEvent).relatedTarget);
-      if (next !== target) hide();
+      // To another one with a tip, that one takes over.
+      if (!anchorOf((e as PointerEvent).relatedTarget)) hide();
     };
     const focus = (e: Event) => {
       const el = anchorOf(e.target);
@@ -108,46 +116,102 @@
 
 <div
   bind:this={tip}
-  class="tooltip"
+  class="tooltip {side}"
   class:visible
-  class:below
+  class:glide
   role="tooltip"
   aria-hidden={!visible}
   style:left="{x}px"
   style:top="{y}px"
+  style:--at="{arrow}px"
 >
   {text}
 </div>
 
 <style>
   .tooltip {
+    --from: translateY(5px);
     position: fixed;
     z-index: 2147483647;
+    width: max-content;
     max-width: min(320px, calc(100vw - 16px));
-    padding: 5px 8px;
-    border-radius: var(--radius-sm);
-    background: var(--bg-elev-3);
-    border: 1px solid var(--border-strong);
-    color: var(--text);
-    font-family: var(--font);
+    padding: 6px 10px;
+    border-radius: 8px 6px 9px 6px;
+    background: var(--text);
+    color: var(--bg);
     font-size: var(--fs-xs);
-    font-weight: 500;
-    line-height: 1.35;
-    white-space: normal;
+    font-weight: 600;
+    line-height: 1.4;
     overflow-wrap: anywhere;
     box-shadow: var(--shadow-md);
     pointer-events: none;
     opacity: 0;
-    transform: translateY(4px);
+    transform: var(--from) scale(0.9);
+    transform-origin: var(--at) 100%;
     transition:
       opacity var(--dur-fast) var(--ease),
       transform var(--dur-fast) var(--ease);
   }
-  .tooltip.below {
-    transform: translateY(-4px);
+  .bottom {
+    --from: translateY(-5px);
+    transform-origin: var(--at) 0;
   }
-  .tooltip.visible {
+  .left {
+    --from: translateX(5px);
+    transform-origin: 100% var(--at);
+  }
+  .right {
+    --from: translateX(-5px);
+    transform-origin: 0 var(--at);
+  }
+  .visible {
     opacity: 1;
     transform: none;
+    transition:
+      opacity var(--dur-fast) var(--ease),
+      transform var(--dur-slow) var(--spring);
+  }
+  /* From one element to the next without going away in between. */
+  .visible.glide {
+    transition:
+      left var(--dur-slow) var(--spring),
+      top var(--dur-slow) var(--spring);
+  }
+  .tooltip::after {
+    content: '';
+    position: absolute;
+    width: 9px;
+    height: 9px;
+    background: inherit;
+    border-radius: 2px;
+    rotate: 45deg;
+  }
+  .top::after,
+  .bottom::after {
+    left: calc(var(--at) - 4.5px);
+  }
+  .top::after {
+    bottom: -3.5px;
+  }
+  .bottom::after {
+    top: -3.5px;
+  }
+  .left::after,
+  .right::after {
+    top: calc(var(--at) - 4.5px);
+  }
+  .left::after {
+    right: -3.5px;
+  }
+  .right::after {
+    left: -3.5px;
+  }
+  @media (forced-colors: active) {
+    .tooltip {
+      border: 1px solid;
+    }
+    .tooltip::after {
+      display: none;
+    }
   }
 </style>

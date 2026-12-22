@@ -6,7 +6,7 @@ import type { Post } from '../pawchive/types';
 import type { FileRecord, HistoryEntry, PostRecord } from '../storage/db';
 import { postKey } from '../storage/db';
 import type { Settings } from '../settings';
-import type { ZipResult, ZipSpec } from '../zip/builder';
+import { uniqueNames, type ZipResult, type ZipSpec } from '../zip/builder';
 import {
   announcementsItem,
   announcementsText,
@@ -20,6 +20,7 @@ import type {
   CreatorInfo,
   TextItem,
   FileItem,
+  ZipEntry,
   Item,
   Job,
   JobRequest,
@@ -111,8 +112,10 @@ interface Active {
   itemId: string;
   abort: AbortController;
   release?: Release;
-  /** Set while the engine itself cancels the browser download. */
-  stopping?: 'pause' | 'cancel';
+  /** The browser download it waits for, once there is one. */
+  downloadId?: number;
+  /** The engine itself stopped it: its job was paused, cancelled or removed. */
+  stopping?: boolean;
 }
 
 interface Waiter {
@@ -128,7 +131,7 @@ function stable(value: unknown): string {
   if (value && typeof value === 'object') {
     const entries = Object.entries(value as Record<string, unknown>)
       .filter(([, v]) => v !== undefined)
-      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+      .sort(([a], [b]) => (a < b ? -1 : 1));
     return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${stable(v)}`).join(',')}}`;
   }
   return JSON.stringify(value ?? null);
@@ -386,12 +389,15 @@ export class DownloadEngine {
   private async planPosts(
     job: Job,
     posts: Array<{ post: Post; fileIndexes?: number[] }>,
+    signal?: AbortSignal,
   ): Promise<void> {
     const known = job.options.skipDownloaded
       ? await this.deps.history
           .knownHashes(hashesOf(posts.map((p) => p.post)))
           .catch(() => new Set<string>())
       : new Set<string>();
+    // Paused or cancelled meanwhile: nothing of this look-up may count.
+    signal?.throwIfAborted();
     const now = new Date(this.now());
     const planned = new Set(job.refs.map((r) => `${r.service}:${r.creatorId}:${r.postId}`));
     const ids = new Set(job.items.map((i) => i.id));
@@ -492,7 +498,7 @@ export class DownloadEngine {
             job.scan = {
               pages: progress.pages,
               posts: progress.posts,
-              matched: job.scan?.matched ?? 0,
+              matched: 0,
             };
             this.deps.onChange();
           },
@@ -518,6 +524,7 @@ export class DownloadEngine {
       await this.planPosts(
         job,
         posts.map((post) => ({ post })),
+        controller.signal,
       );
       delete job.request;
       if (posts.length === 0) {
@@ -533,7 +540,8 @@ export class DownloadEngine {
       log.error(`Could not look up "${job.title}"`, error);
       this.deps.onJobFinished(job);
     } finally {
-      this.resolving.delete(job.id);
+      // Resumed since: the entry is the new look-up's.
+      if (this.resolving.get(job.id) === controller) this.resolving.delete(job.id);
     }
     this.checkFinished(job);
     this.changed();
@@ -593,7 +601,12 @@ export class DownloadEngine {
 
   /** Re-attaches to a browser download that survived a restart. */
   private adopt(job: Job, item: Item, downloadId: number): void {
-    const active: Active = { jobId: job.id, itemId: item.id, abort: new AbortController() };
+    const active: Active = {
+      jobId: job.id,
+      itemId: item.id,
+      abort: new AbortController(),
+      downloadId,
+    };
     this.active.set(item.id + job.id, active);
     void (async () => {
       active.release = await this.deps.limiter.acquire(siteUrlOf(item), active.abort.signal);
@@ -604,8 +617,32 @@ export class DownloadEngine {
       .catch((error: unknown) => this.settle(job, item, active, error));
   }
 
+  /**
+   * Hands a file to the browser, unless the job was stopped before or while
+   * the browser was starting it: then the download is taken back.
+   */
+  private async startDownload(
+    active: Active,
+    options: Parameters<DownloadsPort['start']>[0],
+  ): Promise<number> {
+    const { signal } = active.abort;
+    if (signal.aborted) throw abortError(signal);
+    const id = await this.deps.downloads.start(options);
+    if (signal.aborted) {
+      await this.deps.downloads.cancel(id).catch(() => undefined);
+      const state = await this.deps.downloads.get(id).catch(() => null);
+      // A small file may be on the disk already: then it counts as saved.
+      if (state?.state !== 'complete') {
+        void this.deps.downloads.erase(id).catch(() => undefined);
+        throw abortError(signal);
+      }
+    }
+    active.downloadId = id;
+    return id;
+  }
+
   private async runSingle(job: Job, item: Exclude<Item, ZipItem>, active: Active): Promise<void> {
-    const { downloads, limiter } = this.deps;
+    const { limiter } = this.deps;
     if (item.kind === 'text') {
       if (item.fetch) {
         const text = await this.fetchText(item, active.abort.signal);
@@ -618,7 +655,7 @@ export class DownloadEngine {
       }
       const object = await this.deps.textUrl(item.text, item.mime);
       try {
-        const id = await downloads.start({
+        const id = await this.startDownload(active, {
           url: object.url,
           filename: item.path,
           conflictAction: job.options.conflictAction,
@@ -642,7 +679,7 @@ export class DownloadEngine {
     }
     if (!url) throw new Error('No download link');
     active.release = await limiter.acquire(url, active.abort.signal);
-    const id = await downloads.start({
+    const id = await this.startDownload(active, {
       url,
       filename: item.path,
       conflictAction: job.options.conflictAction,
@@ -743,9 +780,13 @@ export class DownloadEngine {
   }
 
   private async runZip(job: Job, item: ZipItem, active: Active): Promise<void> {
-    const { limiter, downloads, log } = this.deps;
+    const { limiter, log } = this.deps;
     const signal = active.abort.signal;
     active.release = await limiter.acquire(siteUrlOf(item), signal);
+
+    // The names the archive will use, so its report can be matched to them.
+    const names = uniqueNames(item.entries.map((e) => e.name));
+    item.entries.forEach((entry, i) => (entry.name = names[i] as string));
 
     const entries: ZipSpec['entries'] = [];
     for (const entry of item.entries) {
@@ -776,13 +817,14 @@ export class DownloadEngine {
     );
 
     try {
+      if (signal.aborted) throw abortError(signal);
       const total = result.parts.length;
       item.parts = total;
       for (let i = 0; i < total; i++) {
         const part = result.parts[i] as ObjectUrl & { size: number };
         const filename =
           total > 1 ? item.path.replace(/\.zip$/i, ` (part ${i + 1} of ${total}).zip`) : item.path;
-        const id = await downloads.start({
+        const id = await this.startDownload(active, {
           url: part.url,
           filename,
           conflictAction: job.options.conflictAction,
@@ -793,14 +835,16 @@ export class DownloadEngine {
       for (const part of result.parts) part.revoke();
     }
     item.totalBytes = item.bytes = result.parts.reduce((sum, p) => sum + p.size, 0);
+    item.missing = [...result.failed, ...result.deferred].map((f) => f.name);
     item.failedEntries = result.failed.map((f) => `${f.name}: ${f.error}`);
     if (result.failed.length)
       log.warn(`${result.failed.length} files missing from ${item.label}`, item.failedEntries);
 
     // Files too large for the archive are saved next to it.
     const folder = item.path.includes('/') ? item.path.slice(0, item.path.lastIndexOf('/')) : '';
-    const archiveStem = (item.path.split('/').pop() ?? '').replace(/\.zip$/i, '');
+    const archiveStem = (item.path.split('/').pop() as string).replace(/\.zip$/i, '');
     for (const deferred of result.deferred) {
+      const entry = item.entries.find((e) => e.name === deferred.name) as ZipEntry;
       const extra: FileItem = {
         id: `${item.id}:${deferred.name}`,
         kind: 'file',
@@ -812,8 +856,8 @@ export class DownloadEngine {
         bytes: 0,
         totalBytes: deferred.size,
         source: { url: deferred.url, relay: false, path: '', name: deferred.name },
-        hash: null,
-        category: 'other',
+        hash: entry.hash,
+        category: entry.category,
       };
       job.items.push(extra);
     }
@@ -890,11 +934,10 @@ export class DownloadEngine {
     if (error === null) {
       if (item.status === 'active') item.status = 'done';
       if (item.status === 'done') this.recordDone(job, item);
-    } else if (active.stopping === 'pause') {
-      item.status = 'pending';
-    } else if (active.stopping === 'cancel' || job.status === 'cancelled') {
+    } else if (job.status === 'cancelled') {
       item.status = 'cancelled';
-    } else if (isAbortError(error)) {
+    } else if (active.stopping || isAbortError(error)) {
+      // Paused; or cancelled and tried again before this came to an end.
       item.status = 'pending';
     } else {
       const code = (error as { code?: string }).code ?? '';
@@ -949,9 +992,9 @@ export class DownloadEngine {
     if (item.kind === 'file' && item.hash)
       files.push({ hash: item.hash, post: postKey(item.post), path: item.path, at, downloadId });
     if (item.kind === 'zip') {
-      const failed = new Set((item.failedEntries ?? []).map((f) => f.split(': ')[0]));
+      const missing = new Set(item.missing);
       for (const entry of item.entries) {
-        if (entry.hash && !failed.has(entry.name))
+        if (entry.hash && !missing.has(entry.name))
           files.push({
             hash: entry.hash,
             post: postKey(item.post),
@@ -961,9 +1004,8 @@ export class DownloadEngine {
           });
       }
     }
-    const title = job.items.length ? job.title : '';
     void this.deps.history
-      .record(files, [{ key: postKey(item.post), title, at }])
+      .record(files, [{ key: postKey(item.post), title: job.title, at }])
       .catch((error) => this.deps.log.warn('Could not record download', error));
   }
 
@@ -993,7 +1035,7 @@ export class DownloadEngine {
         status: job.status as HistoryEntry['status'],
         createdAt: job.createdAt,
         startedAt: job.startedAt ?? null,
-        finishedAt: job.finishedAt ?? this.now(),
+        finishedAt: job.finishedAt as number,
         postCount: job.postCount,
         files: { done: stats.done, failed: stats.failed, skipped: stats.skipped },
         bytes: stats.bytes,
@@ -1044,20 +1086,22 @@ export class DownloadEngine {
       case 'pause':
         if (FINISHED.has(job.status)) return;
         job.status = 'paused';
-        this.stopActive(job, 'pause');
+        this.stopActive(job);
         this.resolving.get(job.id)?.abort();
         break;
       case 'resume':
         if (job.status !== 'paused') return;
         job.status = job.request ? 'resolving' : 'queued';
         if (job.request) void this.resolve(job);
+        // The last file may have been settled while the job was paused.
+        else this.checkFinished(job);
         break;
       case 'cancel':
         if (FINISHED.has(job.status)) return;
         this.resolving.get(job.id)?.abort();
         job.status = 'cancelled';
         for (const item of job.items) if (item.status === 'pending') item.status = 'cancelled';
-        this.stopActive(job, 'cancel');
+        this.stopActive(job);
         job.finishedAt = this.now();
         this.finalize(job);
         break;
@@ -1085,7 +1129,7 @@ export class DownloadEngine {
         if (!FINISHED.has(job.status)) {
           this.resolving.get(job.id)?.abort();
           job.status = 'cancelled';
-          this.stopActive(job, 'cancel');
+          this.stopActive(job);
         }
         this.jobs = this.jobs.filter((j) => j.id !== jobId);
         break;
@@ -1105,14 +1149,13 @@ export class DownloadEngine {
     this.persist(true);
   }
 
-  private stopActive(job: Job, how: 'pause' | 'cancel'): void {
+  private stopActive(job: Job): void {
     for (const active of this.active.values()) {
       if (active.jobId !== job.id) continue;
-      active.stopping = how;
+      active.stopping = true;
       active.abort.abort(abortError());
-      const item = job.items.find((i) => i.id === active.itemId);
-      if (item?.downloadId !== undefined) {
-        const id = item.downloadId;
+      const id = active.downloadId;
+      if (id !== undefined) {
         void this.deps.downloads.cancel(id).catch(() => undefined);
         this.waiters.get(id)?.resolve({
           id,

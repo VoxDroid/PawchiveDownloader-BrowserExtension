@@ -32,10 +32,10 @@
 
 <style>
   .view {
-    padding: 14px;
+    padding: 0 var(--pad) 20px;
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: 18px;
     overflow-y: auto;
   }
 </style>

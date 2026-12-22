@@ -89,14 +89,14 @@ Pawchive Downloader adds a download panel to every post and creator page on Pawc
 
 **Interface**
 
-| Feature          | What it does                                                                                                                                                                                                                                                                                                                     |
-| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Design           | JetBrains Mono Nerd Font throughout, icons drawn from the font's own outlines and centered on their shape, six themes (Midnight, Graphite, Plum, Forest, Ember, Light) plus Match system, and any accent color.                                                                                                                  |
-| Hand-drawn looks | Night ink, Sketchbook, Riso print, Blueprint, Neon and Sticker pack, the same as in the desktop app. Each redraws every icon in its own style and brings its own colors, paper, panels and buttons, on the dashboard, the popup and the panel on the sites; Standard keeps your theme and accent. [See them](#hand-drawn-looks). |
-| Motion           | Eased transitions, springy controls and virtualized lists that stay smooth with thousands of posts. Respects reduced motion.                                                                                                                                                                                                     |
-| Languages        | English, Japanese, Korean, Simplified Chinese, Spanish, Brazilian Portuguese, Russian, German and French, switchable live.                                                                                                                                                                                                       |
-| Dashboard        | Downloads, history, watchlist, favorites, logs, settings and an about page in a full tab. Settings sync across your browsers.                                                                                                                                                                                                    |
-| Privacy blur     | Thumbnails, avatars and banners stay blurred until you point at them; creator pictures that cannot load show initials.                                                                                                                                                                                                           |
+| Feature          | What it does                                                                                                                                                                                                                                                                                                                            |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Design           | Square edges, large buttons and JetBrains Mono throughout, icons drawn for the project, eleven themes (Midnight, Graphite, Plum, Forest, Ember, Ocean, Cherry, Pitch black, Light, Paper, Mint) plus Match system, and any accent color.                                                                                                |
+| Hand-drawn looks | Night ink, Sketchbook, Riso print, Blueprint, Neon and Sticker pack, the same as in the desktop app. Each redraws every icon in its own style and brings its own colors, paper and buttons, logo included, on the dashboard, the popup and the panel on the sites; Standard keeps your theme and accent. [See them](#hand-drawn-looks). |
+| Motion           | Eased transitions, springy controls and virtualized lists that stay smooth with thousands of posts. Respects reduced motion.                                                                                                                                                                                                            |
+| Languages        | English, Japanese, Korean, Simplified Chinese, Spanish, Brazilian Portuguese, Russian, German and French, switchable live.                                                                                                                                                                                                              |
+| Dashboard        | Downloads, history, watchlist, favorites, logs, settings and an about page in a full tab. Settings sync across your browsers.                                                                                                                                                                                                           |
+| Privacy blur     | Thumbnails, avatars and banners stay blurred until you point at them; creator pictures that cannot load show initials.                                                                                                                                                                                                                  |
 
 ## Screenshots
 
@@ -265,7 +265,7 @@ src/
     download/            Path templates and file name sanitizing
     storage/             IndexedDB history and synced settings
     i18n/                Runtime translations and formatting
-  ui/                    Design tokens, hand-drawn looks, components, shared state, generated icon map
+  ui/                    Design tokens, hand-drawn looks, components, shared state, icons
 tests/
   unit/                  Vitest unit and component tests
   e2e/                   Playwright tests that load the built extension

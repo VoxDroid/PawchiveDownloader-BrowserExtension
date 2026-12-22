@@ -2,7 +2,6 @@
   import { slide } from 'svelte/transition';
   import { app, t } from '../../../ui/state/app.svelte';
   import Button from '../../../ui/components/Button.svelte';
-  import Icon from '../../../ui/components/Icon.svelte';
   import Switch from '../../../ui/components/Switch.svelte';
   import type { CardController } from '../cards';
   import { page, selectAllCards, selectedCount } from '../page.svelte';
@@ -46,13 +45,14 @@
 
 <section class="selection" class:prominent class:on={page.selecting}>
   <div class="head">
-    <span class="icon-wrap"><Icon name="cursor" /></span>
     <div class="text">
       <span class="title">{t('selection.title')}</span>
       <span class="hint">
-        {page.cards.length
-          ? t('selection.hint', { count: page.cards.length })
-          : t('selection.noCards')}
+        {page.selecting
+          ? t('selection.count', { count })
+          : page.cards.length
+            ? t('selection.hint', { count: page.cards.length })
+            : t('selection.noCards')}
       </span>
     </div>
     <Switch
@@ -64,20 +64,10 @@
   </div>
   {#if page.selecting}
     <div class="body" transition:slide={{ duration: 200 }}>
-      <div class="row">
-        <span class="mono-num count">{t('selection.count', { count })}</span>
-        <Button size="sm" variant="ghost" onclick={() => selectAllCards(true)}>
-          {t('selection.all')}
-        </Button>
-        <Button
-          size="sm"
-          variant="ghost"
-          disabled={count === 0}
-          onclick={() => selectAllCards(false)}
-        >
-          {t('common.clear')}
-        </Button>
-      </div>
+      <Button variant="ghost" onclick={() => selectAllCards(true)}>{t('selection.all')}</Button>
+      <Button variant="ghost" disabled={count === 0} onclick={() => selectAllCards(false)}>
+        {t('common.clear')}
+      </Button>
       <Button
         variant={prominent ? 'primary' : 'subtle'}
         icon="downloadMultiple"
@@ -95,57 +85,43 @@
 <style>
   .selection {
     flex: none;
-    border-radius: var(--radius-lg);
-    border: 1px solid var(--border);
-    background: var(--bg-elev);
-    transition:
-      border-color var(--dur) var(--ease),
-      background-color var(--dur) var(--ease);
+    margin: 0 calc(-1 * var(--pad));
+    padding: 0 var(--pad);
+    transition: background-color var(--dur) var(--ease);
   }
   .on {
-    border-color: color-mix(in srgb, var(--accent) 45%, transparent);
-    background: var(--accent-softer);
+    background: var(--pick);
   }
   .head {
     display: flex;
     align-items: center;
-    gap: 12px;
-    padding: 12px;
-  }
-  .icon-wrap {
-    display: grid;
-    place-items: center;
-    width: 32px;
-    height: 32px;
-    border-radius: 9px;
-    background: var(--bg-elev-3);
-    color: var(--accent-strong);
-    flex: none;
+    gap: 16px;
+    padding: 12px 0;
   }
   .text {
     flex: 1;
     min-width: 0;
     display: grid;
+    gap: 2px;
   }
   .title {
+    font-size: 16px;
     font-weight: 700;
   }
   .hint {
-    font-size: var(--fs-xs);
+    font-size: var(--fs-sm);
     color: var(--text-dim);
   }
   .body {
-    display: grid;
-    gap: 10px;
-    padding: 0 12px 12px;
-  }
-  .row {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 4px;
+    gap: 6px 12px;
+    padding: 0 0 14px;
   }
-  .count {
-    flex: 1;
-    font-weight: 600;
+  /* The download takes the rest of the line, or one of its own. */
+  .body > :global(.btn:last-child) {
+    flex: 1 1 200px;
+    width: auto;
   }
 </style>

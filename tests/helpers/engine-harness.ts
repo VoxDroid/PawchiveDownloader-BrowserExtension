@@ -104,6 +104,10 @@ export interface HarnessOptions {
   creatorName?: string;
   comments?: Comment[];
   announcements?: Announcement[];
+  /** False: what is saved is not kept, which takes long with thousands of files. */
+  keepSaved?: boolean;
+  /** Replaces single dependencies, for example a store that cannot be read. */
+  deps?: Partial<EngineDeps>;
 }
 
 export function createHarness(options: HarnessOptions = {}) {
@@ -161,13 +165,14 @@ export function createHarness(options: HarnessOptions = {}) {
   };
 
   const onFinished = vi.fn();
+  const limiter = new SiteLimiter({
+    maxActive: 5,
+    minIntervalMs: 0,
+    policy: { resumeSpreadMs: 0, minCooldownMs: 10, backoffBaseMs: 10, backoffCapMs: 40 },
+  });
   const deps: EngineDeps = {
     client: client as unknown as PawchiveClient,
-    limiter: new SiteLimiter({
-      maxActive: 5,
-      minIntervalMs: 0,
-      policy: { resumeSpreadMs: 0, minCooldownMs: 10, backoffBaseMs: 10, backoffCapMs: 40 },
-    }),
+    limiter,
     downloads: downloads.port,
     zip: zip as unknown as EngineDeps['zip'],
     textUrl: async (text: string) => ({
@@ -178,7 +183,7 @@ export function createHarness(options: HarnessOptions = {}) {
     store: {
       load: async () => structuredClone(saved),
       save: async (jobs) => {
-        saved = structuredClone(jobs);
+        if (options.keepSaved !== false) saved = structuredClone(jobs);
       },
     },
     history: {
@@ -203,6 +208,7 @@ export function createHarness(options: HarnessOptions = {}) {
     onChange: () => undefined,
     onJobFinished: onFinished,
     newId: () => `job-${ids++}`,
+    ...options.deps,
   };
   const engine = new DownloadEngine(deps);
   downloads.engine = engine;
@@ -215,6 +221,7 @@ export function createHarness(options: HarnessOptions = {}) {
     recorded,
     records,
     revoked,
+    limiter,
     settings,
     onFinished,
     saved: () => saved,

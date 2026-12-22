@@ -118,6 +118,12 @@
   border: 0;
 }
 
+/* Labels that did not fit even at their smallest size (see fitText). */
+[data-narrow] [data-fit] {
+  font-family: system-ui, sans-serif;
+  letter-spacing: -0.01em;
+}
+
 /* Tooltips (data-tip) are drawn by ui/components/Tooltip.svelte, floating
    above every container so nothing clips them. */
 

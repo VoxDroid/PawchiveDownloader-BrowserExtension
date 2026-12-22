@@ -2,7 +2,6 @@
   import { t } from '../../../ui/state/app.svelte';
   import { toast } from '../../../ui/state/toasts.svelte';
   import Button from '../../../ui/components/Button.svelte';
-  import Icon from '../../../ui/components/Icon.svelte';
   import IconButton from '../../../ui/components/IconButton.svelte';
 
   let { links, passwords }: { links: readonly string[]; passwords: readonly string[] } = $props();
@@ -26,7 +25,7 @@
 </script>
 
 <div class="links-view">
-  <p class="hint"><Icon name="info" /><span>{t('post.linksHint')}</span></p>
+  <p class="hint">{t('post.linksHint')}</p>
   <div class="tools">
     <Button size="sm" variant="ghost" icon="copy" onclick={() => copy(everything)}>
       {t('post.copyAll')}
@@ -35,14 +34,12 @@
   <ul class="list">
     {#each links as link (link)}
       <li class="row">
-        <Icon name="link" />
         <span class="text">
           <span class="host">{hostOf(link)}</span>
           <span class="url truncate" title={link}>{link}</span>
         </span>
-        <IconButton size="sm" icon="copy" label={t('common.copy')} onclick={() => copy(link)} />
+        <IconButton icon="copy" label={t('common.copy')} onclick={() => copy(link)} />
         <IconButton
-          size="sm"
           icon="external"
           label={hostOf(link)}
           tipSide="left"
@@ -52,13 +49,11 @@
     {/each}
     {#each passwords as password (password)}
       <li class="row">
-        <Icon name="shield" />
         <span class="text">
           <span class="host">{t('post.password')}</span>
           <code class="url truncate">{password}</code>
         </span>
         <IconButton
-          size="sm"
           icon="copy"
           label={t('common.copy')}
           tipSide="left"
@@ -72,15 +67,11 @@
 <style>
   .links-view {
     display: grid;
-    gap: 10px;
+    gap: 8px;
   }
   .hint {
-    display: flex;
-    gap: 8px;
-    margin: 0;
     color: var(--text-dim);
     font-size: var(--fs-sm);
-    line-height: 1.45;
   }
   .tools {
     display: flex;
@@ -88,23 +79,17 @@
   }
   .list {
     display: grid;
-    gap: 6px;
-    margin: 0;
+    margin: 0 calc(-1 * var(--pad));
     padding: 0;
     list-style: none;
   }
   .row {
     display: flex;
     align-items: center;
-    gap: 10px;
-    padding: 8px 10px;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md, 10px);
-    background: var(--bg-elev);
+    padding: 8px 10px 8px var(--pad);
   }
-  .row > :global(.icon) {
-    color: var(--accent);
-    flex: none;
+  .row:hover {
+    background: var(--bg-elev);
   }
   .text {
     display: grid;
@@ -112,10 +97,11 @@
     flex: 1;
   }
   .host {
-    font-size: var(--fs-sm);
-    color: var(--text-dim);
+    font-size: 16px;
+    font-weight: 700;
   }
   .url {
+    color: var(--text-dim);
     font-size: var(--fs-sm);
   }
 </style>

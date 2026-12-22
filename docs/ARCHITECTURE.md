@@ -93,12 +93,15 @@ uses the same cooldowns.
 - Design tokens live in `src/ui/styles/theme.css`; themes switch with
   `data-theme`, the accent with `--accent`, and `data-motion="reduced"` turns
   animations off.
-- Icons are drawn as SVG from the JetBrains Mono Nerd Font's own outlines,
-  each centered on its shape (`scripts/icon-paths.py` writes
-  `src/ui/icon-paths.generated.ts`); as font text they sat unevenly in
-  badges. The font itself is subset to Latin, Greek, Cyrillic and exactly the
-  icons named in `src/ui/icon-names.json` by `scripts/subset-font.py`, which
-  also generates `src/ui/icons.generated.ts`.
+- `src/ui/styles/sharp.css` is the design every look starts from: square
+  edges, solid blocks instead of outlined boxes, large text and buttons. The
+  frame (menu, title bars) uses `--frame`, title blocks `--hello`, and the
+  main action `--act`.
+- Icons are the project's own drawings on a 32 by 32 grid (`src/ui/icons.ts`):
+  a tone `t`, strokes `s` and fills `f`. `src/ui/logo.ts` recolors the logo
+  for the theme and look in use with a color matrix. The bundled font is
+  JetBrains Mono, subset to Latin, Greek and Cyrillic by
+  `scripts/subset-font.py`.
 - The hand-drawn looks (`src/ui/looks/`, shared with the desktop app) set
   `data-look` next to `data-theme`: `sketch.ts` turns the same icon outlines
   into each look's marks, seeded by the icon's name so an icon is drawn the

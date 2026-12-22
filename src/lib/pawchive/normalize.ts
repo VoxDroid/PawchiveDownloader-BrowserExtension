@@ -119,7 +119,7 @@ function rawFile(value: unknown): RawFile | null {
 }
 
 export function extensionOf(name: string): string {
-  const base = name.split(/[\\/]/).pop() ?? '';
+  const base = name.split(/[\\/]/).pop() as string;
   const dot = base.lastIndexOf('.');
   if (dot <= 0 || dot === base.length - 1) return '';
   return base.slice(dot + 1).toLowerCase();
@@ -159,7 +159,7 @@ const IMG_SRC_RE = /<img\b[^>]*?\bsrc\s*=\s*(["'])(.*?)\1/gi;
 export function inlineImages(contentHtml: string, site: Site = 'pawchive'): RawFile[] {
   const found: RawFile[] = [];
   for (const match of contentHtml.matchAll(IMG_SRC_RE)) {
-    const src = decodeEntities(match[2] ?? '').trim();
+    const src = decodeEntities(match[2] as string).trim();
     if (!src) continue;
     if (src.startsWith('/data/') || src.startsWith('/')) {
       if (!hashFromPath(src)) continue;
@@ -176,7 +176,7 @@ export function inlineImages(contentHtml: string, site: Site = 'pawchive'): RawF
     const path = url.pathname.replace(/^\/data/, '');
     if (!hashFromPath(path)) continue;
     const name = url.searchParams.get('f') ?? path.split('/').pop();
-    found.push({ path, name: name ?? undefined, server: url.origin });
+    found.push({ path, name, server: url.origin });
   }
   return found;
 }

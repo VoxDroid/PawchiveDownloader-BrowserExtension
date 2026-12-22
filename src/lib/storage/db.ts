@@ -55,13 +55,11 @@ export function openDb(): Promise<IDBDatabase> {
     const request = indexedDB.open(DB_NAME, DB_VERSION);
     request.onupgradeneeded = () => {
       const db = request.result;
-      if (!db.objectStoreNames.contains('files'))
-        db.createObjectStore('files', { keyPath: 'hash' });
-      if (!db.objectStoreNames.contains('posts')) db.createObjectStore('posts', { keyPath: 'key' });
-      if (!db.objectStoreNames.contains('history')) {
-        const store = db.createObjectStore('history', { keyPath: 'id' });
-        store.createIndex('finishedAt', 'finishedAt');
-      }
+      // Version 1 starts from nothing. A later one must go by oldVersion.
+      db.createObjectStore('files', { keyPath: 'hash' });
+      db.createObjectStore('posts', { keyPath: 'key' });
+      const store = db.createObjectStore('history', { keyPath: 'id' });
+      store.createIndex('finishedAt', 'finishedAt');
     };
     request.onsuccess = () => {
       const db = request.result;
@@ -232,7 +230,7 @@ export function historyToCsv(entries: readonly HistoryEntry[]): string {
     'folder',
   ];
   const escape = (value: unknown) => {
-    const text = String(value ?? '');
+    const text = String(value);
     return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
   };
   const rows = entries.map((e) =>

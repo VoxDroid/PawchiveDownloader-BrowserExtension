@@ -10,6 +10,7 @@ import { panel } from './panel';
 import App from './App.svelte';
 import '../../ui/styles/theme.css';
 import '../../ui/styles/base.css';
+import '../../ui/styles/sharp.css';
 import '../../ui/styles/looks.css';
 
 export default defineContentScript({
