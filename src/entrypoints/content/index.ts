@@ -3,6 +3,7 @@ import { browser } from 'wxt/browser';
 import { defineContentScript } from 'wxt/utils/define-content-script';
 import { createShadowRootUi } from 'wxt/utils/content-script-ui/shadow-root';
 import type { TabMessage } from '../../lib/messages';
+import { HOST } from '../../lib/shield';
 import { installFonts } from '../../ui/styles/fonts';
 import { startApp } from '../../ui/state/app.svelte';
 import { page, setUrl } from './page.svelte';
@@ -39,7 +40,7 @@ export default defineContentScript({
     await startApp();
 
     const ui = await createShadowRootUi(ctx, {
-      name: 'pawchive-downloader',
+      name: HOST,
       position: 'inline',
       anchor: 'body',
       append: 'last',

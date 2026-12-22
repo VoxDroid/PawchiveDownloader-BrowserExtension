@@ -41,6 +41,42 @@ test.describe('in-page panel', () => {
     );
   });
 
+  test('an ad that takes the first press on the page does not get those on the panel', async ({
+    context,
+  }) => {
+    // As the ads on the sites do: the first press goes to them and nobody else.
+    const ad = `<script>
+      window.heard = [];
+      for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click'])
+        window.addEventListener(type, (event) => {
+          window.heard.push(type);
+          event.preventDefault();
+          event.stopImmediatePropagation();
+        }, true);
+    </script>`;
+    await context.route(POST_URL, (route) =>
+      route.fulfill({
+        contentType: 'text/html',
+        body: `<!doctype html><html><head><title>Post</title>${ad}</head><body></body></html>`,
+      }),
+    );
+    const page = await context.newPage();
+    const heard = () => page.evaluate(() => (window as unknown as { heard: string[] }).heard);
+    await page.goto(POST_URL);
+    const ui = page.locator('pawchive-downloader');
+    await ui.locator('button.fab').click();
+    const panel = ui.getByRole('complementary', { name: 'Pawchive Downloader' });
+    await expect(panel.locator('.tile')).toHaveCount(5);
+    const text = panel.getByRole('checkbox', { name: /Save post text/ });
+    await expect(text).toBeChecked();
+    await text.click();
+    await expect(text).not.toBeChecked();
+    expect(await heard()).toEqual([]);
+    // The page keeps its own presses.
+    await page.mouse.click(20, 20);
+    expect(await heard()).toContain('click');
+  });
+
   test('tooltips in the panel are not cut off by it', async ({ context }) => {
     const page = await context.newPage();
     await page.setViewportSize({ width: 1100, height: 760 });

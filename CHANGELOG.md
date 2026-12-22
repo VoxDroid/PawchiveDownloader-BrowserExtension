@@ -30,6 +30,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- The first press on the paw button, or in the panel, could be taken by an ad
+  of the site: a tab opened and the panel did not. Presses on the extension
+  no longer reach the page.
 - Escape closes the panel on Pawchive pages, or leaves the selection, also
   after a click inside the panel.
 - **Pause and Cancel always stop a job**, also while it is still looking up
