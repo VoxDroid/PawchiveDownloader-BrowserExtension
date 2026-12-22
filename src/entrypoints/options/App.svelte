@@ -105,9 +105,9 @@
       {/if}
       <SupportCard variant="compact" />
       <span class="conn" class:off={!app.connected}>
-        <span class="lamp"></span><span
-          >{app.connected ? t('nav.connected') : t('nav.reconnecting')}</span
-        >
+        <span class="lamp"></span><span>
+          {app.connected ? t('nav.connected') : t('nav.reconnecting')}
+        </span>
         <span class="version mono-num">v{version}</span>
       </span>
     </div>
