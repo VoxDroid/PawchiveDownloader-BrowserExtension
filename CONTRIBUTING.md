@@ -28,8 +28,8 @@ loaded and reloads it as you edit. Use `pnpm dev:firefox` for Firefox.
 
 1. Create a branch from `main`.
 2. Keep the change focused; one topic per pull request.
-3. Add or update tests. Library code under `src/lib` should stay above the
-   coverage thresholds in `vitest.config.ts`.
+3. Add or update tests. Library code under `src/lib` has to be
+   covered completely: `pnpm test:coverage` fails below 100%.
 4. If you add text to the interface, add the key to
    `src/lib/i18n/locales/en.json` and to every other locale (see
    [docs/TRANSLATING.md](docs/TRANSLATING.md)). English is fine as a
