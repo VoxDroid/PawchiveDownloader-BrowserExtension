@@ -6,6 +6,7 @@
   import { app, overallProgress, t, themeDocument } from '../../ui/state/app.svelte';
   import Cat from '../../ui/components/Cat.svelte';
   import Logo from '../../ui/components/Logo.svelte';
+  import ScrollRow from '../../ui/components/ScrollRow.svelte';
   import Toaster from '../../ui/components/Toaster.svelte';
   import Tooltip from '../../ui/components/Tooltip.svelte';
   import SupportCard from '../../ui/components/SupportCard.svelte';
@@ -36,12 +37,11 @@
   }
 
   let route = $state<Route>(fromHash());
-  let tabs = $state<HTMLUListElement>();
   const progress = $derived(overallProgress(app.jobs));
   const version = browser.runtime.getManifest().version;
 
   onMount(() => {
-    const onHash = () => (route = fromHash());
+    const onHash = () => show(fromHash());
     // (The page lives as long as its tab: nothing to take off again.)
     window.addEventListener('hashchange', onHash);
   });
@@ -50,19 +50,15 @@
     document.title = `${t(`nav.${route}`)} - ${t('app.name')}`;
   });
 
-  // On a narrow screen the pages are a strip of tabs: keep the open one in
-  // view, centred where the strip allows.
-  $effect(() => {
-    const list = tabs;
-    const link = list?.querySelector<HTMLElement>(`a[href="#${route}"]`);
-    if (!list || !link || list.scrollWidth <= list.clientWidth) return;
-    const left = link.offsetLeft - (list.clientWidth - link.offsetWidth) / 2;
-    list.scrollTo({ left: Math.max(0, left), behavior: 'smooth' });
-  });
-
   function go(id: Route) {
     if (location.hash !== `#${id}`) history.pushState(null, '', `#${id}`);
+    show(id);
+  }
+
+  /** Every page opens at its top, however far down the last one was. */
+  function show(id: Route) {
     route = id;
+    window.scrollTo(0, 0);
   }
 </script>
 
@@ -72,34 +68,36 @@
       <Logo size={44} />
       <strong>{t('app.name')}</strong>
     </div>
-    <ul bind:this={tabs}>
-      {#each ROUTES as id (id)}
-        <li>
-          <a
-            href={`#${id}`}
-            class:active={route === id}
-            aria-current={route === id ? 'page' : undefined}
-            onclick={(e) => {
-              e.preventDefault();
-              go(id);
-            }}
-          >
-            {#if route === id}<span class="stroke"></span>{/if}
-            <span class="label">{t(`nav.${id}`)}</span>
-            {#if id === 'downloads' && progress.active > 0}
-              <span class="badge mono-num">{progress.active}</span>
-            {:else if id === 'watchlist' && app.watchNew > 0}
-              <span class="badge ok mono-num">{app.watchNew}</span>
-            {/if}
-          </a>
-        </li>
-      {/each}
-    </ul>
+    <ScrollRow current={route}>
+      <ul>
+        {#each ROUTES as id (id)}
+          <li>
+            <a
+              href={`#${id}`}
+              class:active={route === id}
+              aria-current={route === id ? 'page' : undefined}
+              onclick={(e) => {
+                e.preventDefault();
+                go(id);
+              }}
+            >
+              {#if route === id}<span class="stroke"></span>{/if}
+              <span class="label">{t(`nav.${id}`)}</span>
+              {#if id === 'downloads' && progress.active > 0}
+                <span class="badge mono-num">{progress.active}</span>
+              {:else if id === 'watchlist' && app.watchNew > 0}
+                <span class="badge ok mono-num">{app.watchNew}</span>
+              {/if}
+            </a>
+          </li>
+        {/each}
+      </ul>
+    </ScrollRow>
     <div class="nav-foot">
       <span class="cat"><Cat size={92} /></span>
       {#if progress.active > 0}
         <div class="now" style={`--p:${progress.ratio}`}>
-          <span>{t('nav.activeJobs', { count: progress.active })}</span>
+          <span>{t('nav.activeJobs', { count: progress.running })}</span>
           <div class="bar"><div></div></div>
         </div>
       {/if}
@@ -153,6 +151,9 @@
     gap: 26px;
     padding: 24px 0 18px;
     background: var(--bg-elev);
+    --row: block;
+    --row-width: auto;
+    --row-bg: var(--bg-elev);
     overflow: hidden auto;
   }
   .brand {
@@ -280,15 +281,11 @@
       min-width: 0;
       gap: 12px;
       padding: 14px 0 0;
+      --row: flex;
+      --row-width: max-content;
     }
     ul {
       display: flex;
-      overflow-x: auto;
-      overscroll-behavior-x: contain;
-      scrollbar-width: none;
-    }
-    ul::-webkit-scrollbar {
-      display: none;
     }
     li {
       flex: none;

@@ -35,6 +35,17 @@ All notable changes to this project are documented here. The format follows
   no longer reach the page.
 - Escape closes the panel on Pawchive pages, or leaves the selection, also
   after a click inside the panel.
+- What you picked in the panel, its filters and the loaded posts are still
+  there when the panel is closed and opened again. Escape empties a search
+  field first and closes the panel after that.
+- Bars that are wider than the window, such as the parts of Settings, move
+  with the mouse wheel and have arrows at their ends, and every page of the
+  dashboard opens at its top.
+- In a low window the wheel reaches the posts of a creator.
+- The popup lists what is being downloaded before what waits, and offers to
+  load a page again that was open before the extension was updated.
+- Removing a creator from the watchlist asks first.
+- High contrast shows the focus and the state of a switch.
 - **Pause and Cancel always stop a job**, also while it is still looking up
   its posts, at the moment the browser starts a file, and between the parts
   of a split archive. Before, such a download could go on.

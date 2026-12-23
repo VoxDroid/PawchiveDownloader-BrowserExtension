@@ -70,7 +70,7 @@
   .viewport {
     position: relative;
     overflow-y: auto;
-    overscroll-behavior: contain;
+    overscroll-behavior: var(--list-overscroll, contain);
     height: 100%;
     min-height: 0;
   }

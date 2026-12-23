@@ -487,6 +487,15 @@ test.describe('when the site changes under the panel', () => {
     await expect(panel.getByText('0 of 5 selected')).toBeVisible();
   });
 
+  test('keeps what was picked when the panel is closed and opened', async ({ context }) => {
+    const { page, panel } = await openPanel(context, POST_URL);
+    await panel.getByRole('button', { name: 'Select none' }).click();
+    await page.keyboard.press('Escape');
+    await expect(panel).toBeHidden();
+    await page.locator('pawchive-downloader').locator('.fab').click();
+    await expect(panel.getByText('0 of 5 selected')).toBeVisible();
+  });
+
   test('picks up cards the site adds and forgets those it removes', async ({ context }) => {
     const { page, panel } = await openPanel(context, CREATOR_URL);
     await expect(panel.getByText('3 posts on this page')).toBeVisible();
@@ -1219,6 +1228,58 @@ test.describe('a creator', () => {
     release();
     await panel.getByRole('button', { name: 'Load posts' }).click();
     await expect(panel.locator('.summary')).toContainText('Posts selected: 2 of 2');
+  });
+
+  test('Escape empties the search first, and closing keeps posts, filters and picks', async ({
+    context,
+  }) => {
+    await mixedCreator(context);
+    const { page, ui, panel } = await loadPosts(context);
+    await panel.locator('.post-row').first().click();
+    const summary = await panel.locator('.summary').innerText();
+    const search = panel.getByRole('searchbox', { name: 'Filter by title or ID' });
+    await search.fill('zzz');
+    await expect(panel.locator('.post-row')).toHaveCount(0);
+    await search.press('Escape');
+    await expect(search).toHaveValue('');
+    await expect(panel.locator('.summary')).toHaveText(summary);
+    await panel.getByRole('button', { name: 'Filters' }).click();
+    await panel.getByText('Only posts with files').click();
+    const only = panel.getByRole('checkbox', { name: 'Only posts with files' });
+    await expect(only).not.toBeChecked();
+    const picked = await panel.locator('.summary').innerText();
+
+    await search.press('Escape');
+    await expect(panel).toBeHidden();
+    await ui.locator('.fab').click();
+    await expect(panel.locator('.summary')).toHaveText(picked);
+    if (!(await only.isVisible())) await panel.getByRole('button', { name: 'Filters' }).click();
+    await expect(only).not.toBeChecked();
+    // They are this creator's: a post in between does not lose them either.
+    await page.evaluate((url) => history.pushState({}, '', url), POST_URL);
+    await expect(panel.getByRole('heading', { level: 1 })).toHaveText('Download this post');
+    await page.evaluate((url) => history.pushState({}, '', url), CREATOR_URL);
+    await expect(panel.locator('.summary')).toHaveText(picked);
+  });
+
+  test('in a low window the wheel reaches the posts and goes back up', async ({ context }) => {
+    await mixedCreator(context);
+    const { page, panel } = await openPanel(context, CREATOR_URL);
+    await page.setViewportSize({ width: 683, height: 384 });
+    const load = panel.getByRole('button', { name: 'Load posts' });
+    const view = panel.locator('.view');
+    await view.hover();
+    await page.mouse.wheel(0, 2000);
+    await expect(load).toBeInViewport({ ratio: 0.95 });
+    await load.click();
+    await panel.locator('.search-row').hover();
+    await page.mouse.wheel(0, 2000);
+    await expect(panel.locator('.post-row').first()).toBeInViewport({ ratio: 0.95 });
+    await panel.locator('.list').hover();
+    await expect(async () => {
+      await page.mouse.wheel(0, -1000);
+      expect(await view.evaluate((e) => e.scrollTop)).toBe(0);
+    }).toPass();
   });
 
   test('leaving while its posts still load gives them up', async ({ context }) => {

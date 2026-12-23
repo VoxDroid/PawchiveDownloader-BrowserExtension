@@ -36,6 +36,22 @@
   }: Props = $props();
 
   let input = $state<HTMLInputElement>();
+
+  // As if the text had been erased by hand.
+  function clear() {
+    input!.value = '';
+    input!.dispatchEvent(new Event('input', { bubbles: true }));
+    input!.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+
+  function onKey(event: KeyboardEvent) {
+    // Escape empties a search first; only then it means what is around it.
+    if (clearable && value && event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      clear();
+    } else onkeydown?.(event);
+  }
 </script>
 
 <label class="field" class:invalid class:mono class:has-icon={!!icon}>
@@ -53,20 +69,10 @@
     bind:value
     oninput={() => oninput?.(value)}
     onchange={() => onchange?.(value)}
-    {onkeydown}
+    onkeydown={onKey}
   />
   {#if clearable && value}
-    <button
-      type="button"
-      class="clear"
-      aria-label={t('common.clear')}
-      onclick={() => {
-        // As if the text had been erased by hand.
-        input!.value = '';
-        input!.dispatchEvent(new Event('input', { bubbles: true }));
-        input!.dispatchEvent(new Event('change', { bubbles: true }));
-      }}
-    >
+    <button type="button" class="clear" aria-label={t('common.clear')} onclick={clear}>
       <Icon name="close" />
     </button>
   {/if}

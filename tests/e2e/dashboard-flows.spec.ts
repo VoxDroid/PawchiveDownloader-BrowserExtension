@@ -779,6 +779,24 @@ test.describe('dashboard: watchlist', () => {
     await expect(card.locator('.expander')).toHaveCount(0);
   });
 
+  test('a creator is dropped once that is confirmed', async ({ context, extensionId }) => {
+    await mockCreator(context, BASE_POST.user, 'Histy');
+    const page = await openDashboard(context, extensionId, 'watchlist');
+    await send(page, 'watch:import', { lines: [CREATOR_URL] });
+    await waitForBaseline(page, `patreon:${BASE_POST.user}`);
+    await page.reload();
+    const card = page.locator('article.card').filter({ hasText: 'Histy' });
+    const asked = page.getByRole('dialog', { name: 'Stop watching Histy?' });
+    await card.getByRole('button', { name: 'Remove' }).click();
+    await asked.getByRole('button', { name: 'Cancel' }).click();
+    await expect(asked).toHaveCount(0);
+    await expect(card).toHaveCount(1);
+    await card.getByRole('button', { name: 'Remove' }).click();
+    await asked.getByRole('button', { name: 'Remove' }).click();
+    await expect(toast(page, 'Histy')).toBeVisible();
+    await expect(card).toHaveCount(0);
+  });
+
   test('check now finds new posts: badges, list, mark seen, download new', async ({
     context,
     worker,
@@ -961,12 +979,14 @@ test.describe('dashboard: watchlist', () => {
       .filter({ hasText: 'Other Artist' })
       .getByRole('button', { name: 'Remove' })
       .click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Remove' }).click();
     await expect(page.locator('article.card')).toHaveCount(1);
     await page
       .locator('article.card')
       .filter({ hasText: 'Histy' })
       .getByRole('button', { name: 'Remove' })
       .click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Remove' }).click();
     await expect(page.getByRole('heading', { name: 'Not watching anyone yet' })).toBeVisible();
     await page.reload();
     await expect(page.getByRole('heading', { name: 'Not watching anyone yet' })).toBeVisible();
@@ -1677,6 +1697,24 @@ test.describe('dashboard: settings', () => {
     await expect(page.locator('article.card')).toHaveCount(1);
   });
 
+  test('every page opens at its top', async ({ context, extensionId }) => {
+    const page = await openDashboard(context, extensionId, 'settings');
+    await page.setViewportSize({ width: 1100, height: 500 });
+    const y = () => page.evaluate(() => window.scrollY);
+    const down = async () => {
+      await page.evaluate(() => window.scrollTo(0, 1200));
+      await expect.poll(y).toBeGreaterThan(100);
+    };
+    await down();
+    await page.getByRole('link', { name: 'About' }).click();
+    await expect.poll(y).toBe(0);
+    await page.getByRole('link', { name: 'Settings' }).click();
+    await down();
+    // The popup opens a page of a dashboard that is already there like this.
+    await page.evaluate(() => (location.hash = 'about'));
+    await expect.poll(y).toBe(0);
+  });
+
   test('jump links scroll to their section', async ({ context, extensionId }) => {
     const page = await openDashboard(context, extensionId, 'settings');
     await page.setViewportSize({ width: 1100, height: 700 });
@@ -1945,5 +1983,61 @@ test.describe('dashboard in a narrow window', () => {
     await nav.locator('a[href="#settings"]').click();
     await page.getByRole('button', { name: 'Light' }).click();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  });
+
+  test('the section names of Settings scroll with the wheel and arrows', async ({
+    context,
+    extensionId,
+  }) => {
+    const page = await openDashboard(context, extensionId, 'settings');
+    await page.setViewportSize({ width: 500, height: 640 });
+    const bar = page.locator('.jump .row');
+    const at = () => bar.evaluate((e) => Math.round(e.scrollLeft));
+    const back = page.locator('.jump .before');
+    const on = page.locator('.jump .after');
+    await expect(on).toBeVisible();
+    await expect(back).toBeHidden();
+
+    // The wheel, turned twice in a row: both turns count.
+    await bar.hover();
+    await page.mouse.wheel(0, 100);
+    await page.mouse.wheel(0, 100);
+    await expect.poll(at).toBe(200);
+    await expect(back).toBeVisible();
+    // Sideways, the browser moves it; with Ctrl held it is no turn for the bar.
+    await page.mouse.wheel(40, 0);
+    await expect.poll(at).toBe(240);
+    await page.keyboard.down('Control');
+    await page.mouse.wheel(0, 100);
+    await page.keyboard.up('Control');
+    expect(await at()).toBe(240);
+
+    // The arrows go on to the end and back.
+    await expect(async () => {
+      if (await on.isVisible()) await on.click();
+      await expect(on).toBeHidden({ timeout: 500 });
+    }).toPass();
+    await expect(page.locator('.jump').getByRole('link', { name: 'Data' })).toBeInViewport({
+      ratio: 0.95,
+    });
+    await expect(async () => {
+      if (await back.isVisible()) await back.click();
+      await expect(back).toBeHidden({ timeout: 500 });
+    }).toPass();
+
+    // Reading on brings the name of the part into view.
+    await page.locator('#s-shortcuts').evaluate((e) => e.scrollIntoView());
+    const current = page.locator('.jump [aria-current]');
+    await expect(current).toHaveText('Keyboard shortcuts');
+    await expect(current).toBeInViewport({ ratio: 0.95 });
+
+    // With room beside the page there is a list, and the wheel moves the page.
+    await page.setViewportSize({ width: 1280, height: 700 });
+    await expect(page.locator('.jump .end')).toHaveCount(0);
+    const top = () => page.evaluate(() => window.scrollY);
+    const before = await top();
+    await bar.hover();
+    await page.mouse.wheel(0, -100);
+    await expect.poll(top).toBeLessThan(before);
   });
 });
