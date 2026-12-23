@@ -1146,6 +1146,21 @@ test.describe('floating button and keyboard', () => {
     await expect(fab).toBeVisible();
   });
 
+  test('the keyboard goes along between the button and the panel', async ({ context }) => {
+    const page = await context.newPage();
+    await page.goto(POST_URL);
+    const { ui, panel } = panelOf(page);
+    const fab = ui.locator('button.fab');
+    await fab.focus();
+    await page.keyboard.press('Enter');
+    await expect(panel).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(panel.getByRole('button', { name: 'Downloads', exact: true })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(panel).toHaveCount(0);
+    await expect(fab).toBeFocused();
+  });
+
   test('Escape closes the panel after a click inside it', async ({ context }) => {
     const { page, panel } = await openCreator(context);
     await panel.getByRole('heading', { name: 'Histy' }).click();

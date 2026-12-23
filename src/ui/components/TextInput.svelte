@@ -34,11 +34,14 @@
     onchange,
     onkeydown,
   }: Props = $props();
+
+  let input = $state<HTMLInputElement>();
 </script>
 
 <label class="field" class:invalid class:mono class:has-icon={!!icon}>
   {#if icon}<Icon name={icon} class="lead" />{/if}
   <input
+    bind:this={input}
     {type}
     {placeholder}
     {min}
@@ -58,9 +61,10 @@
       class="clear"
       aria-label={t('common.clear')}
       onclick={() => {
-        value = '';
-        oninput?.('');
-        onchange?.('');
+        // As if the text had been erased by hand.
+        input!.value = '';
+        input!.dispatchEvent(new Event('input', { bubbles: true }));
+        input!.dispatchEvent(new Event('change', { bubbles: true }));
       }}
     >
       <Icon name="close" />

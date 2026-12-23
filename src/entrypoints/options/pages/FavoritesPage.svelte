@@ -23,8 +23,9 @@
   let kind = $state<'all' | 'post' | 'creator'>('all');
   let paste = $state('');
 
+  const all = $derived(list ?? []);
   const shown = $derived(
-    (list ?? []).filter((f) => {
+    all.filter((f) => {
       if (kind !== 'all' && f.kind !== kind) return false;
       const q = search.trim().toLowerCase();
       return !q || f.title.toLowerCase().includes(q) || f.note.toLowerCase().includes(q);
@@ -55,8 +56,8 @@
   }
 
   function exportList() {
-    saveTextFile(`pawchive-favorites-${stamp()}.txt`, favoritesText(list ?? []));
-    toast(t('favorites.exported', { count: list?.length ?? 0 }), 'success');
+    saveTextFile(`pawchive-favorites-${stamp()}.txt`, favoritesText(all));
+    toast(t('favorites.exported', { count: all.length }), 'success');
   }
 
   async function remove(f: Favorite) {

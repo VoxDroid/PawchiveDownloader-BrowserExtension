@@ -29,5 +29,5 @@ export function installFonts(doc: Document, urlOf: (path: string) => string): vo
   const style = doc.createElement('style');
   style.id = 'pdl-fonts';
   style.textContent = fontFaceCss(urlOf);
-  (doc.head ?? doc.documentElement).append(style);
+  doc.head.append(style);
 }

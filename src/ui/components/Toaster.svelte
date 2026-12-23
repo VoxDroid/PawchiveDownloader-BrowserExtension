@@ -32,7 +32,7 @@
 >
   {#each toasts as item (item.id)}
     <div
-      class="toast {item.kind}"
+      class={`toast ${item.kind}`}
       role={item.kind === 'error' ? 'alert' : 'status'}
       animate:flip={{ duration: 220, easing: cubicOut }}
       transition:fly={{ y: position === 'bottom' ? 16 : -16, duration: 220, easing: cubicOut }}

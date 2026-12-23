@@ -32,6 +32,8 @@ export const app = $state({
   locale: 'en' as Locale,
   ready: false,
   jobs: [] as JobSummary[],
+  /** Goes up when a finished download was recorded: read the history again. */
+  saved: 0,
   watchNew: 0,
   connected: false,
   systemDark: true,
@@ -59,7 +61,7 @@ let latestSave = 0;
 let savesRunning = 0;
 let started: Promise<void> | null = null;
 
-export function startApp(options: { live?: boolean } = {}): Promise<void> {
+export function startApp(): Promise<void> {
   started ??= (async () => {
     applySettings(await loadSettings());
     // While this page's own saves run, their writes echo back here one by
@@ -74,7 +76,7 @@ export function startApp(options: { live?: boolean } = {}): Promise<void> {
     app.forcedColors = forced.matches;
     forced.addEventListener('change', (e) => (app.forcedColors = e.matches));
     app.ready = true;
-    if (options.live !== false) connectLive();
+    connectLive();
   })();
   return started;
 }
@@ -187,9 +189,8 @@ export function themed(node: HTMLElement): void {
 export function themeDocument(): void {
   $effect(() => {
     const attrs = themeAttributes();
-    for (const el of [document.documentElement, document.getElementById('app')]) {
-      if (el) applyTheme(el, attrs);
-    }
+    applyTheme(document.documentElement, attrs);
+    applyTheme(document.getElementById('app')!, attrs);
     document.documentElement.lang = BCP47[app.locale];
   });
 }
@@ -211,6 +212,7 @@ function connectLive(): void {
     retry = 0;
     const event = message as LiveEvent;
     if (event.type === 'jobs') app.jobs = event.jobs;
+    else if (event.type === 'saved') app.saved += 1;
     else if (event.type === 'watch') app.watchNew = event.newCount;
     else if (event.type === 'log') for (const listener of logListeners) listener(event.entry);
   });
@@ -229,6 +231,8 @@ function scheduleReconnect(): void {
     () => {
       if (!browser.runtime?.id) return;
       connectLive();
+      // One may have been recorded while nobody listened.
+      app.saved += 1;
     },
     250 * 2 ** retry,
   );

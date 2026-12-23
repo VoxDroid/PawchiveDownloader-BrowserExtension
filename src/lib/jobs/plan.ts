@@ -217,6 +217,9 @@ export function planPost(
       : null;
   if (links) texts.push({ name: 'links.txt', text: links, mime: 'text/plain' });
 
+  // A file that is already its preview has nothing to fall back to.
+  const thumbnailOf = (p: PlannedFile) =>
+    p.url === p.file.thumbnailUrl ? null : (p.file.thumbnailUrl ?? null);
   const fileItem = (p: PlannedFile): FileItem => ({
     ...baseItem(post),
     id: `${post.id}:${p.file.index}`,
@@ -226,8 +229,7 @@ export function planPost(
     source: { url: p.url, relay: p.relay, path: p.file.path, name: p.file.name },
     hash: p.file.hash,
     category: p.file.category,
-    // A file that is already its preview has nothing to fall back to.
-    thumbnail: p.url === p.file.thumbnailUrl ? null : (p.file.thumbnailUrl ?? null),
+    thumbnail: thumbnailOf(p),
     ...(p.skip ? { status: 'skipped' as const, skipReason: p.skip } : {}),
   });
 
@@ -280,6 +282,7 @@ export function planPost(
       source: { url: p.url, relay: p.relay, path: p.file.path, name: p.file.name },
       hash: p.file.hash,
       category: p.file.category,
+      thumbnail: thumbnailOf(p),
     });
   }
   for (const t of texts) entries.push({ name: t.name, text: t.text, hash: null, category: 'text' });

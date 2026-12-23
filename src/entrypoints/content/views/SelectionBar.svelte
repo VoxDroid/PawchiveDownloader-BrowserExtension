@@ -28,7 +28,7 @@
         kind: 'refs',
         title:
           refs.length === 1
-            ? (Object.values(page.selected)[0]?.title ?? '')
+            ? Object.values(page.selected)[0]!.title
             : t('selection.jobTitle', { count: refs.length }),
         refs,
         options: { mode: app.settings.downloadMode },

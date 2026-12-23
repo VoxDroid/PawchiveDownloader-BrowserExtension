@@ -59,6 +59,8 @@ export interface ZipEntry {
   text?: string;
   hash: string | null;
   category: FileCategory;
+  /** Thumbnail to save beside the archive when the full file cannot be had. */
+  thumbnail?: string | null;
 }
 
 interface ItemBase {
@@ -93,6 +95,8 @@ export interface FileItem extends ItemBase {
   thumbnail?: string | null;
   /** The item already switched to its thumbnail. */
   fallback?: boolean;
+  /** The full file, while the item is after its thumbnail. */
+  full?: Pick<FileItem, 'source' | 'hash' | 'path' | 'label'>;
 }
 
 export interface TextItem extends ItemBase {
@@ -108,8 +112,6 @@ export interface TextItem extends ItemBase {
 export interface ZipItem extends ItemBase {
   kind: 'zip';
   entries: ZipEntry[];
-  /** Entries that could not be fetched, reported once the archive is saved. */
-  failedEntries?: string[];
   /** Names of the entries that are not in the archive: failed or too large for it. */
   missing?: string[];
   /** How many archive parts were written (large archives are split). */

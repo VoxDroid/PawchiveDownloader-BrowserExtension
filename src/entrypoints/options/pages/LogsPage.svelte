@@ -37,10 +37,13 @@
   );
 
   onMount(async () => {
-    entries = await call('logs:list');
+    // Listening comes first: a line written while the old ones are fetched may
+    // be missing there. One that came both ways is one.
     unsubscribe = onLog((entry) => {
       entries = [...entries.slice(-1999), entry];
     });
+    const all = [...(await call('logs:list')), ...entries];
+    entries = [...new Map(all.map((entry) => [entry.id, entry])).values()];
   });
   onDestroy(() => unsubscribe?.());
 
@@ -126,7 +129,7 @@
 <div class="console">
   <VirtualList bind:this={list} items={shown} rowHeight={36} key={(e) => String(e.id)}>
     {#snippet row(entry)}
-      <div class="line {entry.level}" title={entry.detail ?? entry.message}>
+      <div class={`line ${entry.level}`} title={entry.detail ?? entry.message}>
         <span class="time mono-num">{time(entry.at)}</span>
         <span class="lvl">{entry.level}</span>
         <span class="scope truncate">{entry.scope}</span>

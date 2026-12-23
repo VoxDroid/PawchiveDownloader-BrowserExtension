@@ -11,7 +11,6 @@
 
   let shell = $state<HTMLElement>();
   let cards: CardController | null = $state(null);
-  let finishedJobs = $derived(app.jobs.filter((j) => j.status === 'done').length);
 
   /** Escape leaves the select mode, then closes the panel. */
   function onKey(event: KeyboardEvent) {
@@ -36,6 +35,14 @@
     };
   });
 
+  // The button makes room for the panel and the other way round: whoever uses
+  // the keyboard goes on in the one that came.
+  $effect.pre(() => {
+    const [from, to] = page.panelOpen ? ['.fab', '.panel'] : ['.panel', '.fab'];
+    if (!shell?.querySelector(`${from}:focus-visible, ${from} :focus-visible`)) return;
+    void tick().then(() => shell?.querySelector<HTMLElement>(to)?.focus({ preventScroll: true }));
+  });
+
   // The marks on the site's own cards are outside: hand them the colors.
   $effect(() => {
     void themeAttributes();
@@ -53,7 +60,7 @@
   // Re-mark downloaded posts when the cards, the setting or finished jobs change.
   $effect(() => {
     void page.cardsRev;
-    void finishedJobs;
+    void app.saved;
     void cards?.markDownloaded(
       app.settings.markDownloaded && app.settings.cardSelectors,
       t('cards.downloaded'),

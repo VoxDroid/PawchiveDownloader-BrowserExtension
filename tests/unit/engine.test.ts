@@ -415,13 +415,323 @@ describe('DownloadEngine: ZIP archives', () => {
     const job = h.engine.get(id)!;
     expect(job.status).toBe('done');
     const zipItem = job.items.find((i) => i.kind === 'zip');
-    expect(zipItem).toMatchObject({
-      parts: 2,
-      failedEntries: ['02_Screenshot (1793).png: HTTP 404'],
-    });
+    expect(zipItem).toMatchObject({ parts: 2, status: 'done' });
     expect(h.revoked).toEqual(expect.arrayContaining(['blob:a', 'blob:b']));
     // Files missing from the archive are not remembered as downloaded.
     expect(h.recorded).not.toContain(post.files[1]!.hash);
+  });
+});
+
+describe('DownloadEngine: archives with missing files', () => {
+  const plain = { downloadMode: 'zip', thumbnailFallback: false } as const;
+  const part = () => ({ url: 'blob:a', size: 10, revoke: () => 0 });
+  const noText = { saveContent: 'none', saveLinks: false } as const;
+  const run = async (h: ReturnType<typeof createHarness>, from: Post, fileIndexes: number[]) => {
+    await h.engine.init();
+    const id = await h.engine.create({
+      kind: 'posts',
+      creator,
+      posts: [{ post: from, fileIndexes }],
+    });
+    await settle();
+    h.downloads.finishAll();
+    await settle();
+    return h.engine.get(id)!;
+  };
+
+  it('names the files that could not be had, and fetches them beside it on a retry', async () => {
+    const h = createHarness({ settings: plain });
+    h.zip.run.mockResolvedValueOnce({
+      parts: [part()],
+      failed: [{ name: '02_Screenshot (1793).png', error: 'HTTP 404' }],
+      deferred: [],
+    });
+    const job = await run(h, post, [1, 2]);
+    expect(h.history[0]).toMatchObject({
+      files: { done: 1, failed: 1, skipped: 0 },
+      errors: ['02_Screenshot (1793).png: HTTP 404'],
+    });
+    const lost = job.items.at(-1) as FileItem;
+    expect(lost).toMatchObject({ status: 'failed', error: 'HTTP 404', failedAt: Date.now() });
+    expect(h.recorded).toEqual([post.files[0]!.hash]);
+
+    await h.engine.act(job.id, 'retry');
+    await settle();
+    const again = h.downloads.running;
+    expect(again.map((d) => [d.url, d.filename])).toEqual([[post.files[1]!.url, lost.path]]);
+    expect(lost.path.endsWith('/02_Screenshot (1793).png')).toBe(true);
+    h.downloads.finishAll();
+    await settle();
+    expect(h.zip.run).toHaveBeenCalledOnce();
+    expect(h.recorded).toEqual([post.files[0]!.hash, post.files[1]!.hash]);
+  });
+
+  it('fails when nothing came at all, and builds the archive on a retry', async () => {
+    const h = createHarness({ settings: { ...plain, ...noText } });
+    h.zip.run.mockResolvedValueOnce({
+      parts: [],
+      failed: [{ name: '02_Screenshot (1793).png', error: 'HTTP 404' }],
+      deferred: [],
+    });
+    const job = await run(h, post, [2]);
+    expect(job.status).toBe('failed');
+    expect(job.items).toHaveLength(1);
+    expect(job.items[0]).toMatchObject({ kind: 'zip', status: 'failed', error: 'HTTP 404' });
+    expect(h.recorded).toEqual([]);
+    expect(h.downloads.all).toHaveLength(0);
+
+    await h.engine.act(job.id, 'retry');
+    await settle();
+    h.downloads.finishAll();
+    await settle();
+    expect(h.zip.run).toHaveBeenCalledTimes(2);
+    expect(job.status).toBe('done');
+    expect(h.recorded).toEqual([post.files[1]!.hash]);
+  });
+
+  it('saves the thumbnail of a missing file beside the archive', async () => {
+    const h = createHarness({ settings: { ...plain, ...noText, thumbnailFallback: true } });
+    h.zip.run.mockResolvedValueOnce({
+      parts: [],
+      failed: [{ name: '02_Screenshot (1793).png', error: 'HTTP 404' }],
+      deferred: [],
+    });
+    const job = await run(h, post, [2]);
+    expect(job.items.map((i) => i.status)).toEqual(['skipped', 'done']);
+    expect(h.downloads.all.map((d) => d.url)).toEqual([post.files[1]!.thumbnailUrl]);
+    expect(h.downloads.all[0]!.filename).toContain('_preview.');
+    // Only a thumbnail: the file itself does not count as downloaded.
+    expect(h.recorded).toEqual([]);
+  });
+
+  it('does not settle for thumbnails while the server is down', async () => {
+    const h = createHarness({ settings: { ...plain, ...noText, thumbnailFallback: true } });
+    h.zip.run.mockResolvedValueOnce({
+      parts: [],
+      failed: [
+        { name: '01_Screenshot (1790).png', error: 'HTTP 404' },
+        { name: '02_Screenshot (1793).png', error: 'Failed to fetch' },
+      ],
+      deferred: [],
+    });
+    const job = await run(h, post, [1, 2]);
+    expect(job.items).toMatchObject([{ kind: 'zip', status: 'failed', error: 'Failed to fetch' }]);
+    expect(h.downloads.all).toHaveLength(0);
+  });
+
+  it('keeps apart the thumbnails of files that differ only in their type', async () => {
+    const twins: Post = {
+      ...post,
+      files: ['jpg', 'jpeg'].map((ext, i) => ({
+        ...post.files[0]!,
+        index: i + 1,
+        name: `a.${ext}`,
+        ext,
+        thumbnailUrl: `https://img.pawchive.pw/thumbnail/${i}.jpg`,
+      })),
+    };
+    const h = createHarness({
+      settings: {
+        ...plain,
+        ...noText,
+        thumbnailFallback: true,
+        conflictAction: 'overwrite',
+        fileTemplate: '{filename}',
+      },
+    });
+    h.zip.run.mockResolvedValueOnce({
+      parts: [],
+      failed: ['a.jpg', 'a.jpeg'].map((name) => ({ name, error: 'HTTP 404' })),
+      deferred: [],
+    });
+    await run(h, twins, [1, 2]);
+    expect(h.downloads.all.map((d) => d.filename.split('/').pop())).toEqual([
+      'a_preview.jpg',
+      'a_preview (2).jpg',
+    ]);
+  });
+
+  it('gives no thumbnail the name of a file saved beside the archive', async () => {
+    const files = ['a.jpg', 'a_preview.jpg'].map((name, i) => ({
+      ...post.files[0]!,
+      index: i + 1,
+      name,
+      ext: 'jpg',
+      thumbnailUrl: `https://img.pawchive.pw/thumbnail/${i}.jpg`,
+    }));
+    const h = createHarness({
+      settings: {
+        ...plain,
+        ...noText,
+        thumbnailFallback: true,
+        conflictAction: 'overwrite',
+        fileTemplate: '{filename}',
+      },
+    });
+    h.zip.run.mockResolvedValueOnce({
+      parts: [],
+      failed: [{ name: 'a.jpg', error: 'HTTP 404' }],
+      deferred: [{ name: 'a_preview.jpg', url: 'https://n1.pawchive.pw/big.jpg', size: 9 }],
+    });
+    await run(h, { ...post, files }, [1, 2]);
+    expect(h.downloads.all.map((d) => d.filename.split('/').pop())).toEqual([
+      'a_preview.jpg',
+      'a_preview (2).jpg',
+    ]);
+  });
+
+  it('leaves out files that are only previews, as without an archive', async () => {
+    const h = createHarness({ settings: { ...plain, ...noText, previewOnly: 'relay' } });
+    h.zip.run.mockImplementationOnce((async (spec: { entries: Array<{ name: string }> }) => ({
+      parts: [],
+      failed: spec.entries.map((e) => ({ name: e.name, error: 'No download link' })),
+      deferred: [],
+    })) as never);
+    const job = await run(h, preview, [1]);
+    expect(job.items.map((i) => [i.status, i.skipReason])).toEqual([
+      ['skipped', 'empty'],
+      ['skipped', 'no-relay'],
+    ]);
+  });
+});
+
+describe('DownloadEngine: what the server sends', () => {
+  it('does not keep a web page sent in place of a file', async () => {
+    const h = createHarness({
+      settings: { saveContent: 'none', maxRetries: 0, thumbnailFallback: false },
+    });
+    await h.engine.init();
+    const id = await h.engine.create({
+      kind: 'posts',
+      creator,
+      posts: [{ post, fileIndexes: [1, 2] }],
+    });
+    await settle();
+    const [page, file] = h.downloads.running;
+    page!.mime = 'text/html; charset=utf-8';
+    file!.mime = 'image/png';
+    // (A file that is gone already is no reason to stop.)
+    vi.spyOn(h.downloads.port, 'removeFile').mockImplementationOnce(async (id) => {
+      h.downloads.removedFiles.push(id);
+      throw new Error('gone');
+    });
+    h.downloads.finishAll();
+    await settle();
+    expect(h.downloads.removedFiles).toEqual([page!.id]);
+    expect(h.engine.get(id)!.items).toMatchObject([
+      { status: 'failed', error: 'The server sent a web page instead of the file', bytes: 0 },
+      { status: 'done' },
+    ]);
+    expect(h.recorded).toEqual([post.files[1]!.hash]);
+  });
+});
+
+describe('DownloadEngine: when the thumbnail fails, too', () => {
+  it('keeps the name of the full file free for the retry', async () => {
+    const files = ['a_preview.jpg', 'a.jpg'].map((name, i) => ({
+      ...post.files[0]!,
+      index: i + 1,
+      name,
+      ext: 'jpg',
+      thumbnailUrl: `https://img.pawchive.pw/thumbnail/${i}.jpg`,
+    }));
+    const h = createHarness({
+      settings: {
+        saveContent: 'none',
+        maxRetries: 0,
+        conflictAction: 'overwrite',
+        fileTemplate: '{filename}',
+      },
+    });
+    await h.engine.init();
+    await h.engine.create({ kind: 'posts', creator, posts: [{ post: { ...post, files } }] });
+    await settle();
+    for (const { id } of h.downloads.running) h.downloads.fail(id, 'SERVER_BAD_CONTENT');
+    await settle();
+    expect(h.downloads.running.map((d) => d.filename.split('/').pop())).toEqual([
+      'a_preview_preview.jpg',
+      'a_preview (2).jpg',
+    ]);
+  });
+
+  it('starts from the full file after a cancel, too', async () => {
+    const h = createHarness({ settings: { saveContent: 'none', maxRetries: 0 } });
+    await h.engine.init();
+    const id = await h.engine.create({
+      kind: 'posts',
+      creator,
+      posts: [{ post, fileIndexes: [1] }],
+    });
+    const file = post.files[0]!;
+    await settle();
+    h.downloads.fail(h.downloads.running[0]!.id, 'NETWORK_FAILED');
+    await settle();
+    expect(h.downloads.running.map((d) => d.url)).toEqual([file.thumbnailUrl]);
+    await h.engine.act(id, 'cancel');
+    await settle();
+    await h.engine.act(id, 'retry');
+    await settle();
+    await vi.advanceTimersByTimeAsync(1000);
+    await settle();
+    expect(h.downloads.running.map((d) => d.url)).toEqual([file.url]);
+  });
+
+  it('starts from the full file on a retry', async () => {
+    const h = createHarness({ settings: { saveContent: 'none', maxRetries: 0 } });
+    await h.engine.init();
+    const id = await h.engine.create({
+      kind: 'posts',
+      creator,
+      posts: [{ post, fileIndexes: [1] }],
+    });
+    const file = post.files[0]!;
+    for (const url of [file.url, file.thumbnailUrl]) {
+      await settle();
+      expect(h.downloads.running.map((d) => d.url)).toEqual([url]);
+      h.downloads.fail(h.downloads.running[0]!.id, 'NETWORK_FAILED');
+    }
+    await settle();
+    const item = h.engine.get(id)!.items[0] as FileItem;
+    expect(item).toMatchObject({ status: 'failed', hash: file.hash });
+    expect(item.path).not.toContain('_preview');
+
+    await h.engine.act(id, 'retry');
+    await settle();
+    await vi.advanceTimersByTimeAsync(1000);
+    await settle();
+    expect(h.downloads.running.map((d) => d.url)).toEqual([file.url]);
+    h.downloads.finishAll();
+    await settle();
+    expect(h.recorded).toEqual([file.hash]);
+  });
+});
+
+describe('DownloadEngine: files of the same name', () => {
+  const twins: Post = {
+    ...post,
+    files: [1, 2, 3, 4].map((index) => ({
+      ...post.files[0]!,
+      index,
+      hash: `h${index}`,
+      name: ['Same.png', 'same.png', 'README', 'readme'][index - 1]!,
+      ext: index < 3 ? 'png' : '',
+    })),
+  };
+  const names = async (conflictAction: 'overwrite' | 'uniquify') => {
+    const h = createHarness({
+      settings: { saveContent: 'none', conflictAction, fileTemplate: '{filename}' },
+    });
+    await h.engine.init();
+    const id = await h.engine.create({ kind: 'posts', creator, posts: [{ post: twins }] });
+    return h.engine.get(id)!.items.map((i) => i.path.split('/').pop());
+  };
+
+  it('numbers them where files replace each other', async () => {
+    expect(await names('overwrite')).toEqual(['Same.png', 'same (2).png', 'README', 'readme (2)']);
+  });
+
+  it('leaves that to the browser where it keeps both', async () => {
+    expect(await names('uniquify')).toEqual(['Same.png', 'same.png', 'README', 'readme']);
   });
 });
 
@@ -538,6 +848,7 @@ describe('DownloadEngine: restarts', () => {
     const h = createHarness({ saved: [job] });
     h.downloads.all.push({ id: 99, url: '', filename: '', state: 'complete', bytes: 50 });
     await h.engine.init();
+    await settle();
     expect(h.engine.get('saved')).toMatchObject({ status: 'done' });
     expect(h.engine.get('saved')!.items[0]).toMatchObject({ status: 'done', bytes: 50 });
   });

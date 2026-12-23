@@ -46,8 +46,9 @@
 </script>
 
 <aside
-  class="panel {side}"
+  class={`panel ${side}`}
   aria-label={t('app.name')}
+  tabindex="-1"
   transition:fly={{ x: side === 'right' ? 480 : -480, duration: 320, easing: cubicOut, opacity: 1 }}
 >
   <header class="frame">
@@ -117,6 +118,7 @@
 <style>
   /* A sheet as tall as the window, at its edge. */
   .panel {
+    outline: none;
     --pad: 20px;
     position: fixed;
     top: 0;

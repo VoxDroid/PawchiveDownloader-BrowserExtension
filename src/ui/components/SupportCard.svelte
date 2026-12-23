@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { fade } from 'svelte/transition';
   import { LINKS } from '../../lib/links';
   import { t } from '../state/app.svelte';
   import Cat from './Cat.svelte';
@@ -19,7 +18,7 @@
     {t('support.kofi')}
   </a>
 {:else}
-  <section class="card" aria-label={t('support.title')} out:fade={{ duration: 180 }}>
+  <section class="card" aria-label={t('support.title')}>
     <div class="art" aria-hidden="true">
       <Cat size={150} />
     </div>

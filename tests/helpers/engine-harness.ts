@@ -16,6 +16,7 @@ export interface FakeDownload {
   state: DownloadSnapshot['state'];
   error?: string;
   bytes: number;
+  mime?: string;
 }
 
 /** Stands in for browser.downloads; tests decide when transfers end. */
@@ -23,6 +24,7 @@ export class FakeDownloads {
   readonly all: FakeDownload[] = [];
   erased: number[] = [];
   cancelled: number[] = [];
+  removedFiles: number[] = [];
   failStart: string | null = null;
   engine!: DownloadEngine;
   private nextId = 1;
@@ -51,10 +53,20 @@ export class FakeDownloads {
     erase: async (id: number) => {
       this.erased.push(id);
     },
+    removeFile: async (id: number) => {
+      this.removedFiles.push(id);
+    },
     get: async (id: number): Promise<DownloadSnapshot | null> => {
       const d = this.find(id);
       return d
-        ? { id, state: d.state, bytesReceived: d.bytes, totalBytes: d.bytes, error: d.error }
+        ? {
+            id,
+            state: d.state,
+            bytesReceived: d.bytes,
+            totalBytes: d.bytes,
+            error: d.error,
+            mime: d.mime,
+          }
         : null;
     },
   };

@@ -1,6 +1,7 @@
 import { Zip, ZipDeflate, ZipPassThrough } from 'fflate';
 import { abortError, isAbortError, isTransientStatus } from '../net/limiter';
 import type { FileCategory } from '../pawchive/types';
+import { isWebPageFor, NOT_A_FILE } from '../net/answer';
 
 /**
  * Streams files into ZIP archives without holding them in memory twice:
@@ -169,6 +170,9 @@ class SkipEntry extends Error {
   }
 }
 
+/** An answer nobody reads: the connection is free again. */
+const letGo = (response: Response) => response.body?.cancel().catch(() => undefined);
+
 export async function buildZip(
   spec: ZipSpec,
   cb: ZipCallbacks,
@@ -219,7 +223,7 @@ export async function buildZip(
         }
         const cooldown = cb.note(entry.url, response.status, response.headers.get('Retry-After'));
         if (!response.ok || !response.body) {
-          await response.body?.cancel().catch(() => undefined);
+          await letGo(response);
           lastError = `HTTP ${response.status}`;
           if (cooldown !== null && rateLimited < 8) {
             rateLimited += 1;
@@ -230,9 +234,15 @@ export async function buildZip(
           continue;
         }
 
+        if (isWebPageFor(name, response.headers.get('Content-Type'))) {
+          await letGo(response);
+          lastError = NOT_A_FILE;
+          continue;
+        }
+
         const length = Number(response.headers.get('Content-Length') ?? Number.NaN);
         if (Number.isFinite(length) && length > spec.separateOverBytes) {
-          await response.body.cancel().catch(() => undefined);
+          await letGo(response);
           result.deferred.push({ name, url: entry.url, size: length });
           added = true;
           break;

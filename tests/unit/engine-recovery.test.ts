@@ -176,11 +176,31 @@ describe('saved state after a restart', () => {
       totalBytes: 0,
     });
     await h.engine.init();
+    await settle();
     expect(h.engine.get('saved')!.items).toMatchObject([
       { status: 'done', bytes: 3 },
       { status: 'done', bytes: 77, totalBytes: 77 },
     ]);
     expect(h.downloads.all).toHaveLength(0);
+  });
+
+  it('looks at what finished while the worker slept, and records it', async () => {
+    const h = createHarness({
+      saved: [
+        savedJob('saved', [
+          fileItem({ status: 'active', downloadId: 98, hash: 'page', thumbnail: null }),
+          fileItem({ id: 'p:2', status: 'active', downloadId: 99, hash: 'file' }),
+        ]),
+      ],
+      settings: { maxRetries: 0 },
+    });
+    const finished = { url: '', filename: '', state: 'complete', bytes: 50 } as const;
+    h.downloads.all.push({ ...finished, id: 98, mime: 'text/html' }, { ...finished, id: 99 });
+    await h.engine.init();
+    await settle();
+    expect(h.engine.get('saved')!.items.map((i) => i.status)).toEqual(['failed', 'done']);
+    expect(h.downloads.removedFiles).toEqual([98]);
+    expect(h.recorded).toEqual(['file']);
   });
 
   it('starts a file over when the browser cannot say what became of it', async () => {
@@ -844,6 +864,12 @@ describe('archives', () => {
       ],
     };
     const h = createHarness({ saved: [savedJob('saved', [item])] });
+    const failed = item.entries.map(({ name }) => ({ name, error: 'No download link' }));
+    h.zip.run.mockResolvedValueOnce({
+      parts: [{ url: 'blob:a', size: 10, revoke: () => 0 }],
+      failed,
+      deferred: [],
+    });
     await h.engine.init();
     await settle();
     const spec = (h.zip.run.mock.calls[0] as unknown[])[0] as { entries: unknown[] };
@@ -851,6 +877,9 @@ describe('archives', () => {
       { name: 'lost.png', url: undefined, category: 'image' },
       { name: 'expired.png', url: undefined, category: 'image' },
     ]);
+    h.downloads.finishAll();
+    await settle();
+    expect(h.engine.list()[0]!.stats).toMatchObject({ done: 1, failed: 1, skipped: 1 });
   });
 });
 

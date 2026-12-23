@@ -8,9 +8,8 @@ import './styles/looks.css';
 
 /** Starts shared state, then mounts a page's root component into #app. */
 export async function mountPage(App: Component): Promise<void> {
-  const target = document.getElementById('app');
-  if (!target) throw new Error('#app is missing');
+  const target = document.getElementById('app')!;
   await startApp();
-  await document.fonts?.load('13px "PDL JetBrains Mono"').catch(() => undefined);
+  await document.fonts.load('13px "PDL JetBrains Mono"').catch(() => undefined);
   mount(App, { target });
 }

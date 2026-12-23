@@ -42,8 +42,8 @@
 
   onMount(() => {
     const onHash = () => (route = fromHash());
+    // (The page lives as long as its tab: nothing to take off again.)
     window.addEventListener('hashchange', onHash);
-    return () => window.removeEventListener('hashchange', onHash);
   });
 
   $effect(() => {
@@ -76,7 +76,7 @@
       {#each ROUTES as id (id)}
         <li>
           <a
-            href="#{id}"
+            href={`#${id}`}
             class:active={route === id}
             aria-current={route === id ? 'page' : undefined}
             onclick={(e) => {
@@ -98,7 +98,7 @@
     <div class="nav-foot">
       <span class="cat"><Cat size={92} /></span>
       {#if progress.active > 0}
-        <div class="now" style="--p:{progress.ratio}">
+        <div class="now" style={`--p:${progress.ratio}`}>
           <span>{t('nav.activeJobs', { count: progress.active })}</span>
           <div class="bar"><div></div></div>
         </div>
@@ -108,7 +108,7 @@
         <span class="lamp"></span><span>
           {app.connected ? t('nav.connected') : t('nav.reconnecting')}
         </span>
-        <span class="version mono-num">v{version}</span>
+        <span class="version mono-num">{`v${version}`}</span>
       </span>
     </div>
   </nav>

@@ -9,7 +9,7 @@
   import SelectionBar from './SelectionBar.svelte';
 
   let { cards }: { cards: CardController | null } = $props();
-  const site = siteFromHost(location.hostname) ?? 'pawchive';
+  const site = siteFromHost(location.hostname)!;
 </script>
 
 <div class="view">

@@ -5,9 +5,12 @@ import type { PageRef } from '../../lib/pawchive/types';
 import type { PostRef as JobPostRef } from '../../lib/jobs/types';
 import { parsePageUrl } from '../../lib/pawchive/urls';
 
+/** A jump within the page changes the address, but not what it shows. */
+const shown = (url: string) => url.split('#', 1)[0]!;
+
 /** What the content script knows about the page it runs on. */
 export const page = $state({
-  url: location.href,
+  url: shown(location.href),
   ref: parsePageUrl(location.href) as PageRef,
   panelOpen: false,
   selecting: false,
@@ -22,8 +25,8 @@ export const page = $state({
 export const selectedCount = () => Object.keys(page.selected).length;
 
 export function setUrl(url: string): void {
-  if (url === page.url) return;
-  page.url = url;
+  if (shown(url) === page.url) return;
+  page.url = shown(url);
   page.ref = parsePageUrl(url);
   page.selected = {};
 }

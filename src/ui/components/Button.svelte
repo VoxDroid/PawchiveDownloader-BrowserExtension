@@ -8,7 +8,6 @@
     variant?: 'primary' | 'secondary' | 'ghost' | 'danger' | 'subtle';
     size?: 'sm' | 'md' | 'lg';
     icon?: IconName;
-    iconRight?: IconName;
     loading?: boolean;
     disabled?: boolean;
     block?: boolean;
@@ -22,7 +21,6 @@
     variant = 'secondary',
     size = 'md',
     icon,
-    iconRight,
     loading = false,
     disabled = false,
     block = false,
@@ -35,7 +33,7 @@
 
 <button
   {type}
-  class="btn {variant} {size}"
+  class={`btn ${variant} ${size}`}
   class:block
   class:loading
   disabled={disabled || loading}
@@ -49,7 +47,6 @@
     <Icon name={icon} />
   {/if}
   {#if children}<span class="label">{@render children()}</span>{/if}
-  {#if iconRight}<Icon name={iconRight} />{/if}
 </button>
 
 <style>
@@ -112,6 +109,16 @@
     white-space: normal;
     line-height: 1.15;
     text-align: center;
+  }
+  /* Nor does one in a narrow window have more room than that window. */
+  @media (max-width: 480px) {
+    .btn {
+      max-width: 100%;
+    }
+    .label {
+      white-space: normal;
+      line-height: 1.15;
+    }
   }
   .primary {
     background: var(--accent);

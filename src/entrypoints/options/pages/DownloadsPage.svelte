@@ -190,11 +190,11 @@
                   </div>
                   <div
                     class="items"
-                    style="height:{Math.min(360, Math.max(1, items.length) * 40)}px"
+                    style={`height:${Math.min(360, Math.max(1, items.length) * 40)}px`}
                   >
                     <VirtualList {items} rowHeight={40} key={(i) => i.id}>
                       {#snippet row(item)}
-                        <div class="item {item.status}">
+                        <div class={`item ${item.status}`}>
                           <Icon name={ITEM_ICON[item.status]} />
                           <div class="item-main">
                             <span class="truncate" title={item.path}>{item.label}</span>

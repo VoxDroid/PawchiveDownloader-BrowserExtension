@@ -6,13 +6,8 @@
 
   let { links, passwords }: { links: readonly string[]; passwords: readonly string[] } = $props();
 
-  function hostOf(link: string): string {
-    try {
-      return new URL(link).hostname.replace(/^www\./, '');
-    } catch {
-      return link;
-    }
-  }
+  // Every link here was read as an address before it was listed.
+  const hostOf = (link: string) => new URL(link).hostname.replace(/^www\./, '');
 
   async function copy(text: string) {
     await navigator.clipboard.writeText(text);

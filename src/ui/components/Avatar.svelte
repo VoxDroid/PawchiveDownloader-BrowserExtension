@@ -39,7 +39,7 @@
 
 <span
   class="avatar"
-  style:--size="{size}px"
+  style:--size={`${size}px`}
   style:--radius={radius}
   style:--h={hue}
   aria-hidden="true"

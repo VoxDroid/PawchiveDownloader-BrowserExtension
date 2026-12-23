@@ -6,6 +6,7 @@ import type { Post } from '../pawchive/types';
 import type { FileRecord, HistoryEntry, PostRecord } from '../storage/db';
 import { postKey } from '../storage/db';
 import type { Settings } from '../settings';
+import { isWebPageFor, NOT_A_FILE } from '../net/answer';
 import { uniqueNames, type ZipResult, type ZipSpec } from '../zip/builder';
 import {
   announcementsItem,
@@ -20,6 +21,7 @@ import type {
   CreatorInfo,
   TextItem,
   FileItem,
+  FileSource,
   ZipEntry,
   Item,
   Job,
@@ -44,6 +46,8 @@ export interface DownloadSnapshot {
   bytesReceived: number;
   totalBytes: number;
   error?: string;
+  /** What the server said the file is. */
+  mime?: string;
 }
 
 export interface DownloadsPort {
@@ -54,6 +58,8 @@ export interface DownloadsPort {
   }): Promise<number>;
   cancel(id: number): Promise<void>;
   erase(id: number): Promise<void>;
+  /** Deletes the finished download's file from the disk. */
+  removeFile(id: number): Promise<void>;
   get(id: number): Promise<DownloadSnapshot | null>;
 }
 
@@ -105,7 +111,12 @@ const FATAL_ERRORS = new Set([
   'FILE_BLOCKED',
   'FILE_SECURITY_CHECK_FAILED',
   'SERVER_BAD_CONTENT',
+  // The builder tried every file as often as it may.
+  'ZIP_EMPTY',
 ]);
+
+/** Why a file could not be fetched: the server does not have it (any more). */
+const GONE = /^HTTP 4(04|10)$/;
 
 interface Active {
   jobId: string;
@@ -208,13 +219,9 @@ export class DownloadEngine {
         if (item.status !== 'active') continue;
         if (item.kind === 'file' && item.downloadId !== undefined) {
           const snapshot = await this.deps.downloads.get(item.downloadId).catch(() => null);
-          if (snapshot?.state === 'complete') {
-            item.status = 'done';
-            item.bytes = item.totalBytes = snapshot.totalBytes || snapshot.bytesReceived;
-            continue;
-          }
-          if (snapshot?.state === 'in_progress') {
-            this.adopt(job, item, item.downloadId);
+          // Finished meanwhile, it still has to be looked at and recorded.
+          if (snapshot && snapshot.state !== 'interrupted') {
+            this.adopt(job, item, snapshot);
             continue;
           }
         }
@@ -401,6 +408,7 @@ export class DownloadEngine {
     const now = new Date(this.now());
     const planned = new Set(job.refs.map((r) => `${r.service}:${r.creatorId}:${r.postId}`));
     const ids = new Set(job.items.map((i) => i.id));
+    const taken = pathsOf(job);
     for (const { post, fileIndexes } of posts) {
       // A post asked for twice is saved once.
       const ref = `${post.service}:${post.creatorId}:${post.id}`;
@@ -411,6 +419,7 @@ export class DownloadEngine {
       for (const item of items) {
         if (ids.has(item.id)) item.id = `${post.service}:${post.creatorId}:${item.id}`;
         ids.add(item.id);
+        item.path = freePath(job, item.path, taken);
       }
       // The same file often appears in several posts: fetch it once per job.
       if (job.options.skipDownloaded) {
@@ -600,7 +609,7 @@ export class DownloadEngine {
   }
 
   /** Re-attaches to a browser download that survived a restart. */
-  private adopt(job: Job, item: Item, downloadId: number): void {
+  private adopt(job: Job, item: Item, { id: downloadId, state: was }: DownloadSnapshot): void {
     const active: Active = {
       jobId: job.id,
       itemId: item.id,
@@ -609,9 +618,10 @@ export class DownloadEngine {
     };
     this.active.set(item.id + job.id, active);
     void (async () => {
-      active.release = await this.deps.limiter.acquire(siteUrlOf(item), active.abort.signal);
+      if (was === 'in_progress')
+        active.release = await this.deps.limiter.acquire(siteUrlOf(item), active.abort.signal);
       const state = await this.waitFor(downloadId, item);
-      this.finishDownload(item, state);
+      await this.finishDownload(item, state);
     })()
       .then(() => this.settle(job, item, active, null))
       .catch((error: unknown) => this.settle(job, item, active, error));
@@ -661,7 +671,7 @@ export class DownloadEngine {
           conflictAction: job.options.conflictAction,
         });
         item.downloadId = id;
-        this.finishDownload(item, await this.waitFor(id, item));
+        await this.finishDownload(item, await this.waitFor(id, item));
       } finally {
         object.revoke();
       }
@@ -686,7 +696,7 @@ export class DownloadEngine {
     });
     item.downloadId = id;
     this.persist(true);
-    this.finishDownload(item, await this.waitFor(id, item));
+    await this.finishDownload(item, await this.waitFor(id, item));
   }
 
   /** The text of a comments or announcements item, or null when there is none. */
@@ -749,10 +759,11 @@ export class DownloadEngine {
    * Switches a file to its thumbnail when the full file cannot be had (its
    * media server is down or the file is gone), as the desktop app does.
    */
-  private fallBackToThumbnail(job: Job, item: Item, reason: string): boolean {
+  private fallBackToThumbnail(job: Job, item: Item, reason: string, taken = pathsOf(job)): boolean {
     if (item.kind !== 'file' || item.fallback || !item.thumbnail) return false;
     if (!job.options.thumbnailFallback) return false;
     item.fallback = true;
+    item.full = { source: item.source, hash: item.hash, path: item.path, label: item.label };
     item.source = { url: item.thumbnail, relay: false, path: item.source.path, name: item.label };
     item.hash = null;
     item.attempts = 0;
@@ -763,14 +774,19 @@ export class DownloadEngine {
     const slash = item.path.lastIndexOf('/');
     const ext = item.thumbnail.match(/\.([a-z0-9]{2,5})(?:$|\?)/i)?.[1]?.toLowerCase() ?? 'jpg';
     const stem = dot > slash ? item.path.slice(0, dot) : item.path;
-    item.path = `${stem}_preview.${ext}`;
+    item.path = freePath(job, `${stem}_preview.${ext}`, taken);
     item.label = item.path.slice(item.path.lastIndexOf('/') + 1);
     this.deps.log.warn(`Saving the thumbnail of ${item.label} instead`, reason);
     return true;
   }
 
-  private finishDownload(item: Item, state: DownloadSnapshot): void {
+  private async finishDownload(item: Item, state: DownloadSnapshot): Promise<void> {
     if (state.state === 'complete') {
+      if (item.kind === 'file' && isWebPageFor(item.path, state.mime)) {
+        await this.deps.downloads.removeFile(state.id).catch(() => undefined);
+        item.bytes = 0;
+        throw Object.assign(new Error(NOT_A_FILE), { code: 'SERVER_FAILED' });
+      }
       item.bytes = item.totalBytes = Math.max(state.totalBytes, state.bytesReceived, item.bytes);
       return;
     }
@@ -789,13 +805,17 @@ export class DownloadEngine {
     item.entries.forEach((entry, i) => (entry.name = names[i] as string));
 
     const entries: ZipSpec['entries'] = [];
+    const noRelay = new Set<string>();
     for (const entry of item.entries) {
       if (entry.text !== undefined) {
         entries.push({ name: entry.name, text: entry.text, category: entry.category });
         continue;
       }
       let url = entry.source?.url ?? null;
-      if (entry.source?.relay) url = await this.relayUrl(item.post, entry.source, signal);
+      if (entry.source?.relay) {
+        url = await this.relayUrl(item.post, entry.source, signal);
+        if (!url) noRelay.add(entry.name);
+      }
       entries.push({ name: entry.name, url: url ?? undefined, category: entry.category });
     }
 
@@ -829,38 +849,78 @@ export class DownloadEngine {
           filename,
           conflictAction: job.options.conflictAction,
         });
-        this.finishDownload(item, await this.waitFor(id, item));
+        await this.finishDownload(item, await this.waitFor(id, item));
       }
     } finally {
       for (const part of result.parts) part.revoke();
     }
     item.totalBytes = item.bytes = result.parts.reduce((sum, p) => sum + p.size, 0);
     item.missing = [...result.failed, ...result.deferred].map((f) => f.name);
-    item.failedEntries = result.failed.map((f) => `${f.name}: ${f.error}`);
     if (result.failed.length)
-      log.warn(`${result.failed.length} files missing from ${item.label}`, item.failedEntries);
+      log.warn(
+        `${result.failed.length} files missing from ${item.label}`,
+        result.failed.map((f) => `${f.name}: ${f.error}`),
+      );
 
-    // Files too large for the archive are saved next to it.
+    // Files too large for the archive are saved next to it, and those that
+    // could not be fetched are listed there: to be seen, and tried again.
     const folder = item.path.includes('/') ? item.path.slice(0, item.path.lastIndexOf('/')) : '';
     const archiveStem = (item.path.split('/').pop() as string).replace(/\.zip$/i, '');
-    for (const deferred of result.deferred) {
-      const entry = item.entries.find((e) => e.name === deferred.name) as ZipEntry;
-      const extra: FileItem = {
-        id: `${item.id}:${deferred.name}`,
+    const beside = (name: string, source: FileSource, totalBytes: number): FileItem => {
+      const entry = item.entries.find((e) => e.name === name) as ZipEntry;
+      return {
+        id: `${item.id}:${name}`,
         kind: 'file',
         post: item.post,
-        label: deferred.name,
-        path: `${folder ? `${folder}/` : ''}${archiveStem}/${deferred.name}`,
+        label: name,
+        path: `${folder ? `${folder}/` : ''}${archiveStem}/${name}`,
         status: 'pending',
         attempts: 0,
         bytes: 0,
-        totalBytes: deferred.size,
-        source: { url: deferred.url, relay: false, path: '', name: deferred.name },
+        totalBytes,
+        source,
         hash: entry.hash,
         category: entry.category,
+        thumbnail: entry.thumbnail,
       };
-      job.items.push(extra);
+    };
+    const extras = result.deferred.map(({ name, url, size }) =>
+      beside(name, { url, relay: false, path: '', name }, size),
+    );
+    // Nothing at all came, and not because the files are gone (the server or the
+    // connection is down): trying again builds the archive, not single files.
+    const down = result.failed.find((f) => !noRelay.has(f.name) && !GONE.test(f.error));
+    if (down && result.parts.length === 0 && extras.length === 0)
+      throw Object.assign(new Error(down.error), { code: 'ZIP_EMPTY' });
+    for (const { name } of result.failed) {
+      const source = item.entries.find((e) => e.name === name)?.source;
+      extras.push(beside(name, source ?? { url: null, relay: false, path: '', name }, 0));
     }
+    // A thumbnail must not take the name of any other file beside the archive.
+    const taken = pathsOf({ items: [...job.items, ...extras] });
+    for (const [i, { name, error }] of result.failed.entries()) {
+      const extra = extras[result.deferred.length + i] as FileItem;
+      if (noRelay.has(name)) {
+        extra.status = 'skipped';
+        extra.skipReason = 'no-relay';
+      } else if (!this.fallBackToThumbnail(job, extra, error, taken)) {
+        extra.status = 'failed';
+        extra.error = error;
+        extra.failedAt = this.now();
+      }
+    }
+    if (result.parts.length === 0) {
+      if (
+        extras.some((e) => e.status === 'failed') &&
+        !extras.some((e) => e.status === 'pending')
+      ) {
+        const reason = (result.failed[0] as { error: string }).error;
+        throw Object.assign(new Error(reason), { code: 'ZIP_EMPTY' });
+      }
+      item.status = 'skipped';
+      item.skipReason = 'empty';
+    }
+    job.items.push(...extras);
   }
 
   private waitFor(downloadId: number, item: Item): Promise<DownloadSnapshot> {
@@ -955,6 +1015,7 @@ export class DownloadEngine {
         // thumbnail is better than nothing. Disk errors are not the server's.
         const serverSide = !code.startsWith('FILE_') && !/invalid filename/i.test(message);
         if (!(serverSide && this.fallBackToThumbnail(job, item, message))) {
+          backToFullFile(item);
           item.status = 'failed';
           item.error = message;
           item.failedAt = this.now();
@@ -1115,6 +1176,7 @@ export class DownloadEngine {
         }
         for (const item of job.items) {
           if (item.status === 'failed' || item.status === 'cancelled') {
+            backToFullFile(item);
             item.status = 'pending';
             item.attempts = 0;
             item.error = undefined;
@@ -1167,6 +1229,38 @@ export class DownloadEngine {
       }
     }
   }
+}
+
+/** Gives up a thumbnail that was not saved: trying again starts from the full file. */
+function backToFullFile(item: Item): void {
+  if (item.kind !== 'file' || !item.full) return;
+  Object.assign(item, item.full);
+  item.full = undefined;
+  item.fallback = false;
+}
+
+/** The paths the items use, or go back to when a thumbnail is given up. */
+const pathsOf = ({ items }: Pick<Job, 'items'>) =>
+  new Set(
+    items
+      .flatMap((i) => (i.kind === 'file' && i.full ? [i.path, i.full.path] : [i.path]))
+      .map((path) => path.toLowerCase()),
+  );
+
+/**
+ * The path, numbered when another file of the job has it. Only where files
+ * replace what is there: else the browser keeps both by itself.
+ */
+function freePath(job: Job, path: string, taken = pathsOf(job)): string {
+  if (job.options.conflictAction !== 'overwrite') return path;
+  const start = path.lastIndexOf('/') + 1;
+  const dot = path.lastIndexOf('.');
+  const end = dot > start ? dot : path.length;
+  let free = path;
+  for (let n = 2; taken.has(free.toLowerCase()); n++)
+    free = `${path.slice(0, end)} (${n})${path.slice(end)}`;
+  taken.add(free.toLowerCase());
+  return free;
 }
 
 /** The deepest folder shared by every path, for "open folder" hints. */

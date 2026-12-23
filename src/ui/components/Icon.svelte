@@ -20,7 +20,7 @@
 </script>
 
 <span
-  class="icon {className}"
+  class={`icon ${className}`}
   class:spin
   aria-hidden="true"
   style:font-size={size ? `${size}px` : undefined}

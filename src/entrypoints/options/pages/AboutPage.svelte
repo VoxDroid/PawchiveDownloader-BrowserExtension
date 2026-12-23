@@ -28,7 +28,7 @@
     <h1>{t('app.name')}</h1>
     <p class="tagline">{t('about.tagline')}</p>
     <p class="meta mono-num">
-      v{version}, {import.meta.env.BROWSER === 'firefox' ? 'Firefox' : 'Chromium'}, MIT
+      {`v${version}, ${import.meta.env.BROWSER === 'firefox' ? 'Firefox' : 'Chromium'}, MIT`}
     </p>
   </div>
 </div>

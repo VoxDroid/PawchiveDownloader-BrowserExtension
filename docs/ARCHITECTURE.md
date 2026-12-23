@@ -60,7 +60,10 @@ Chrome, Edge and Firefox packages.
 4. `downloads.onChanged` settles items (and `downloads.onErased`, when a
    download is removed from the browser's list). Network and server errors
    retry with jittered backoff and slow the whole site down; fatal errors fail
-   at once.
+   at once. A web page sent in place of a file is deleted and counts as failed.
+   Files that did not make it into a ZIP archive become items of their own, so
+   they show up as failed and can be tried again; an archive with nothing in it
+   fails as a whole.
 5. When nothing is pending, the job is finished, recorded in IndexedDB
    history, and a notification is shown.
 
@@ -131,4 +134,6 @@ extension name and descriptions for the stores. See
   ZIP tests unzip what the builder writes.
 - `tests/e2e`: Playwright loads the built Chrome extension against a mocked
   Pawchive served with `context.route`, and records downloads instead of
-  writing files.
+  writing files. `pnpm test:e2e:coverage` also measures which code runs.
+  `scripts/coverage-files.mjs` says which files the unit tests cover and which
+  the end-to-end tests do; both must reach 100%.

@@ -35,6 +35,6 @@ export function toast(
   toasts.push({ id, kind, message, action: options.action });
   if (toasts.length > 4) toasts.splice(0, toasts.length - 4);
   const duration = options.duration ?? (kind === 'error' ? 7000 : 4000);
-  if (duration > 0) setTimeout(() => dismissToast(id), duration);
+  setTimeout(() => dismissToast(id), duration);
   return id;
 }

@@ -27,7 +27,7 @@
 
 <button
   type="button"
-  class="icon-btn {size} {variant}"
+  class={`icon-btn ${size} ${variant}`}
   class:active
   {disabled}
   aria-label={label}

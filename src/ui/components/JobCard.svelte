@@ -64,7 +64,7 @@
 
 <article class={`job ${tone}`} class:compact>
   <div class="head">
-    <div class="titles">
+    <div class="titles" title={[job.title, job.subtitle].filter(Boolean).join('\n')}>
       {#if onopen}
         <button type="button" class="title truncate link" onclick={onopen}>
           {job.title || t('common.untitled')}
@@ -74,7 +74,7 @@
       {/if}
       <span class="sub truncate">
         <span class="status">{statusLabel}</span>
-        {#if job.subtitle}<span class="dot">/</span> {job.subtitle}{/if}
+        {#if job.subtitle}<span class="dot">/</span>{` ${job.subtitle}`}{/if}
         {#if job.mode === 'zip'}<span class="dot">/</span> ZIP{/if}
       </span>
     </div>
@@ -137,7 +137,7 @@
         {#if s.skipped}<span>{t('jobs.skipped', { count: s.skipped })}</span>{/if}
         {#if s.bytes > 0}<span>{fmt.bytes(s.bytes)}</span>{/if}
         {#if job.status === 'running' && job.speed > 0}<span class="speed">
-            {fmt.bytes(job.speed)}/s
+            {`${fmt.bytes(job.speed)}/s`}
           </span>{/if}
         {#if eta > 0 && !compact}<span>{t('jobs.eta', { time: fmt.duration(eta) })}</span>{/if}
         {#if !compact && job.current.length && job.status === 'running'}
@@ -269,9 +269,6 @@
   }
   .compact .percent {
     font-size: 22px;
-  }
-  .compact .actions {
-    margin-right: -8px;
   }
   .compact .under {
     min-height: 0;

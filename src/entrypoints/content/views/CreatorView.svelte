@@ -51,11 +51,11 @@
   let lastClicked: number | null = null;
 
   const filtered = $derived.by(() => {
-    if (!posts) return [];
+    // (Only read once the posts are there.)
     const q = query.trim().toLowerCase();
     // Posts without a title are listed as "Untitled": find them by that too.
     const untitled = t('common.untitled').toLowerCase();
-    return posts.filter((p) => {
+    return posts!.filter((p) => {
       const title = p.title ? p.title.toLowerCase() : untitled;
       if (q && !title.includes(q) && !p.id.includes(q)) return false;
       const day = (p.published ?? '').slice(0, 10);
@@ -108,9 +108,8 @@
   }
 
   // Mark posts as saved as soon as a download finishes.
-  const finishedJobs = $derived(app.jobs.filter((j) => j.status === 'done').length);
   $effect(() => {
-    if (finishedJobs > 0) void refreshKnown();
+    if (app.saved > 0) void refreshKnown();
   });
 
   async function scan() {

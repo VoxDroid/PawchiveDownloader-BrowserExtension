@@ -179,7 +179,7 @@ export default defineBackground({
       limiter,
       settings: () => settings,
       log: logbook.logger('engine'),
-      zip: offscreen ?? localZipPort(limiter),
+      zip: IS_FIREFOX ? localZipPort(limiter) : offscreen!,
       textUrl: textObjectUrl,
       downloads: {
         async start({ url, filename, conflictAction }) {
@@ -196,6 +196,9 @@ export default defineBackground({
         async erase(id) {
           await browser.downloads.erase({ id });
         },
+        async removeFile(id) {
+          await browser.downloads.removeFile(id);
+        },
         async get(id) {
           const [item] = await browser.downloads.search({ id });
           if (!item) return null;
@@ -205,6 +208,7 @@ export default defineBackground({
             bytesReceived: item.bytesReceived ?? 0,
             totalBytes: item.totalBytes ?? 0,
             error: item.error ?? undefined,
+            mime: item.mime,
           };
         },
       },
@@ -212,7 +216,10 @@ export default defineBackground({
       history: {
         knownHashes: (hashes) => db.knownHashes(hashes, stillOnDisk),
         record: (files, posts) => db.recordDownloads(files, posts),
-        add: (entry) => db.addHistory(entry),
+        add: async (entry) => {
+          await db.addHistory(entry);
+          broadcast({ type: 'saved' });
+        },
       },
       onChange: scheduleJobsBroadcast,
       onJobFinished: (job) => notifyJob(job),
@@ -664,7 +671,7 @@ export default defineBackground({
           if (existing.has(watchKey(ref.service, ref.creatorId))) continue;
           let name = ref.creatorId;
           try {
-            name = (await client.getCreator(ref.service, ref.creatorId)).name || name;
+            name = (await client.getCreator(ref.service, ref.creatorId)).name;
           } catch (error) {
             // A creator the site does not know is no creator to watch. One
             // that could not be looked up (offline) is kept under its id.
@@ -780,7 +787,7 @@ export default defineBackground({
       'bridge:pair': async ({ code }) =>
         viaBridge(async () => {
           const status = await bridge.pair(code, extensionName());
-          log.info(`Paired with Pawchive Downloader ${status.version ?? ''}`.trim());
+          log.info(`Paired with Pawchive Downloader ${status.version}`.trim());
           return status;
         }),
       'bridge:unpair': async () => {
@@ -843,9 +850,7 @@ export default defineBackground({
       const request = msg as BackgroundRequest;
       // Only the handlers above: not `constructor` or `toString` of the object.
       if (typeof request?.type !== 'string' || !Object.hasOwn(handlers, request.type)) return false;
-      const handler = handlers[request.type as keyof BackgroundApi] as
-        Handler<keyof BackgroundApi> | undefined;
-      if (!handler) return false;
+      const handler = handlers[request.type as keyof BackgroundApi] as Handler<keyof BackgroundApi>;
       void ready
         .then(() => handler(request as never))
         .then(

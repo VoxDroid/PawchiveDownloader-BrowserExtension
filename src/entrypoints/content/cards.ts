@@ -44,7 +44,7 @@ function cardRef(card: HTMLElement): (PostRef & { title: string }) | null {
   if (!id || !service || !user) return null;
   const title = card.querySelector('.post-card__header')?.textContent?.trim() ?? '';
   // Kemono and Coomer cards name the bare service; keys carry the site.
-  const site = siteFromHost(location.hostname) ?? 'pawchive';
+  const site = siteFromHost(location.hostname)!;
   return { service: qualify(site, service), creatorId: user, postId: id, title };
 }
 

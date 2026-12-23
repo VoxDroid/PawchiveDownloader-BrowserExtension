@@ -14,7 +14,7 @@
 {#if !hidden}
   <button
     type="button"
-    class="fab frame {corner}"
+    class={`fab frame ${corner}`}
     class:busy={progress.active > 0}
     aria-label={t('fab.label')}
     data-tip={t('fab.tooltip')}

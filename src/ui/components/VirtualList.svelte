@@ -28,16 +28,16 @@
   const visible = $derived(items.slice(start, end).map((item, i) => ({ item, index: start + i })));
 
   $effect(() => {
-    if (!viewport) return;
-    const observer = new ResizeObserver(() => (height = viewport?.clientHeight ?? height));
-    observer.observe(viewport);
+    const view = viewport!;
+    const observer = new ResizeObserver(() => (height = view.clientHeight));
+    observer.observe(view);
     return () => observer.disconnect();
   });
 
   // Keep the scroll position valid when the list shrinks (e.g. filtering).
   $effect(() => {
     const max = Math.max(0, items.length * rowHeight - height);
-    if (viewport && scrollTop > max) viewport.scrollTop = max;
+    if (scrollTop > max) viewport!.scrollTop = max;
   });
 
   export function scrollToIndex(index: number) {
@@ -45,7 +45,11 @@
   }
 </script>
 
-<div class="viewport" bind:this={viewport} onscroll={() => (scrollTop = viewport?.scrollTop ?? 0)}>
+<div
+  class="viewport"
+  bind:this={viewport}
+  onscroll={(e) => (scrollTop = e.currentTarget.scrollTop)}
+>
   {#if items.length === 0 && empty}
     {@render empty()}
   {:else}
@@ -53,7 +57,7 @@
       {#each visible as entry (key(entry.item))}
         <div
           class="row"
-          style="transform:translateY({entry.index * rowHeight}px);height:{rowHeight}px"
+          style={`transform:translateY(${entry.index * rowHeight}px);height:${rowHeight}px`}
         >
           {@render row(entry.item, entry.index)}
         </div>

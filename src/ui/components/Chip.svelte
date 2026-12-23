@@ -1,29 +1,15 @@
 <script lang="ts">
-  import type { IconName } from '../icons';
-  import Icon from './Icon.svelte';
-
   interface Props {
     label: string;
     count?: number;
-    icon?: IconName;
     active?: boolean;
-    disabled?: boolean;
     onclick?: () => void;
   }
 
-  let { label, count, icon, active = false, disabled = false, onclick }: Props = $props();
+  let { label, count, active = false, onclick }: Props = $props();
 </script>
 
-<button
-  type="button"
-  class="chip"
-  class:active
-  title={label}
-  {disabled}
-  aria-pressed={active}
-  {onclick}
->
-  {#if icon}<Icon name={icon} />{/if}
+<button type="button" class="chip" class:active title={label} aria-pressed={active} {onclick}>
   <span class="label">{label}</span>
   {#if count !== undefined}<span class="count mono-num">{count}</span>{/if}
 </button>
@@ -55,16 +41,12 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .chip:hover:not(:disabled) {
+  .chip:hover {
     color: var(--text);
     border-color: var(--border-strong);
   }
-  .chip:active:not(:disabled) {
+  .chip:active {
     transform: scale(0.96);
-  }
-  .chip:disabled {
-    opacity: 0.4;
-    cursor: not-allowed;
   }
   .active {
     background: var(--accent-soft);

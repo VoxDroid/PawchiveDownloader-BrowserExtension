@@ -12,9 +12,9 @@
 </script>
 
 <div
-  class="progress {tone}"
+  class={`progress ${tone}`}
   class:indeterminate
-  style="--h:{height}px"
+  style={`--h:${height}px`}
   role="progressbar"
   aria-label={label}
   aria-valuemin="0"

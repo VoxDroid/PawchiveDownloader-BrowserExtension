@@ -20,10 +20,8 @@
 
   let { value = $bindable(), options, label, onchange }: Props = $props();
   const uid = $props.id();
-  /** Above everything of ours: on the site that is inside the shadow root. */
-  const above = () =>
-    (control!.getRootNode() as Document | ShadowRoot).getElementById('pdl-shell') ??
-    document.getElementById('app');
+  /** Above everything on the page. */
+  const above = () => document.getElementById('app')!;
   const MARGIN = 8;
   const ROW = 34;
 
@@ -157,14 +155,14 @@
       role="listbox"
       tabindex="-1"
       aria-label={label}
-      aria-activedescendant="{uid}-{active}"
+      aria-activedescendant={`${uid}-${active}`}
       bind:this={list}
       onkeydown={onlist}
       onfocusout={() => close(false)}
-      style:left="{box.left}px"
-      style:top="{box.top}px"
-      style:min-width="{box.width}px"
-      style:height="{box.height}px"
+      style:left={`${box.left}px`}
+      style:top={`${box.top}px`}
+      style:min-width={`${box.width}px`}
+      style:height={`${box.height}px`}
       in:scale={{ start: 0.94, duration: 260, easing: spring }}
       out:scale={{ start: 0.97, duration: 90 }}
     >
@@ -173,7 +171,7 @@
         <div
           class="option"
           class:active={i === active}
-          id="{uid}-{i}"
+          id={`${uid}-${i}`}
           role="option"
           tabindex="-1"
           aria-selected={option.value === value}

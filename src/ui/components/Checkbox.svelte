@@ -4,7 +4,6 @@
   interface Props {
     checked?: boolean;
     indeterminate?: boolean;
-    disabled?: boolean;
     label?: string;
     onchange?: (checked: boolean, event: MouseEvent | KeyboardEvent) => void;
     children?: Snippet;
@@ -13,14 +12,12 @@
   let {
     checked = $bindable(false),
     indeterminate = false,
-    disabled = false,
     label,
     onchange,
     children,
   }: Props = $props();
 
   function toggle(event: MouseEvent | KeyboardEvent) {
-    if (disabled) return;
     checked = !checked;
     onchange?.(checked, event);
   }
@@ -30,11 +27,9 @@
   class="checkbox"
   class:checked
   class:indeterminate={indeterminate && !checked}
-  class:disabled
   role="checkbox"
-  tabindex={disabled ? -1 : 0}
+  tabindex="0"
   aria-checked={indeterminate && !checked ? 'mixed' : checked}
-  aria-disabled={disabled}
   aria-label={label}
   onclick={(e) => {
     e.stopPropagation();
@@ -70,10 +65,6 @@
     color: var(--text);
     font-size: var(--fs-md);
   }
-  .disabled {
-    opacity: 0.45;
-    cursor: not-allowed;
-  }
   /* Drawn by hand, and ticked with one stroke. */
   .box {
     width: 20px;
@@ -81,7 +72,7 @@
     flex: none;
     transition: transform var(--dur) var(--spring);
   }
-  .checkbox:active:not(.disabled) .box {
+  .checkbox:active .box {
     transform: scale(0.82);
   }
   svg {
@@ -100,7 +91,7 @@
       fill var(--dur-fast) var(--ease),
       stroke var(--dur-fast) var(--ease);
   }
-  .checkbox:hover:not(.disabled) .square {
+  .checkbox:hover .square {
     stroke: var(--accent);
   }
   .checked .square {

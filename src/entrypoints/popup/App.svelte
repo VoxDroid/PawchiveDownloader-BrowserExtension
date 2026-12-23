@@ -182,7 +182,7 @@
                     call('jobs:create', {
                       request: { kind: 'creator', service: r.service, creatorId: r.creatorId },
                     }),
-                  t('toast.queuedCreator', { name: cleanTitle(tab?.title ?? '') }),
+                  t('toast.queuedCreator', { name: cleanTitle(tab!.title) }),
                 )}
             >
               {t('popup.downloadCreator')}
@@ -207,7 +207,7 @@
                         creatorId: r.creatorId,
                         name:
                           ref.kind === 'creator'
-                            ? cleanTitle(tab?.title ?? '')
+                            ? cleanTitle(tab!.title)
                                 .replace(/^Posts of\s+/i, '')
                                 .replace(/\s+from\s+\w+$/i, '')
                             : r.creatorId,
@@ -238,9 +238,9 @@
       <h2>{t('nav.downloads')}</h2>
       {#if totals.active > 0}
         <span class="mono-num muted">
-          {t('popup.active', { count: totals.active })}{#if totals.speed > 0}, {fmt.bytes(
-              totals.speed,
-            )}/s{/if}
+          {t('popup.active', {
+            count: totals.active,
+          })}{#if totals.speed > 0}{`, ${fmt.bytes(totals.speed)}/s`}{/if}
         </span>
       {/if}
     </div>

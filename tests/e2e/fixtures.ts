@@ -2,9 +2,16 @@ import { test as base, chromium, type BrowserContext, type Worker } from '@playw
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { Recorder, RECORDING_ARGS } from './recorder';
 
-const EXTENSION = resolve('.output/chrome-mv3');
+/** Set by `pnpm test:e2e:coverage`: record which code of the extension runs. */
+const RECORD = Boolean(process.env.COVERAGE);
+const EXTENSION = resolve(RECORD ? '.output/chrome-mv3-coverage' : '.output/chrome-mv3');
 const FIXTURES = resolve('tests/fixtures');
+// No name resolves and no proxy is used, so whatever a test does not fake fails
+// instead of reaching a real site. Tabs the extension opens can get past the
+// faked routes.
+const OFFLINE = ['--host-resolver-rules=MAP * ~NOTFOUND', '--no-proxy-server'];
 // The service worker's `chrome` global, as far as these tests use it.
 declare const chrome: { downloads: { download: (options: unknown) => Promise<number> } };
 
@@ -122,20 +129,32 @@ export interface Fixtures {
 export const test = base.extend<Fixtures>({
   // eslint-disable-next-line no-empty-pattern
   context: async ({}, use) => {
-    const context = await chromium.launchPersistentContext(
-      mkdtempSync(join(tmpdir(), 'pdl-e2e-')),
-      {
-        headless: true,
-        viewport: { width: 1280, height: 900 },
-        executablePath: process.env.PDL_BROWSER || undefined,
-        channel: process.env.PDL_BROWSER ? undefined : 'chromium',
-        args: [`--disable-extensions-except=${EXTENSION}`, `--load-extension=${EXTENSION}`],
-      },
-    );
+    const profile = mkdtempSync(join(tmpdir(), 'pdl-e2e-'));
+    const context = await chromium.launchPersistentContext(profile, {
+      headless: true,
+      viewport: { width: 1280, height: 900 },
+      executablePath: process.env.PDL_BROWSER || undefined,
+      channel: process.env.PDL_BROWSER ? undefined : 'chromium',
+      // A recorded run loads the extension itself, once it is listening.
+      args: [
+        ...OFFLINE,
+        ...(RECORD
+          ? RECORDING_ARGS
+          : [`--disable-extensions-except=${EXTENSION}`, `--load-extension=${EXTENSION}`]),
+      ],
+      ignoreDefaultArgs: RECORD ? ['--disable-extensions'] : [],
+    });
+    const recorder = RECORD ? await Recorder.start(context, profile, EXTENSION) : null;
     await mockSite(context);
     await mockKemono(context);
+    // A desktop app running on this machine stays out of the tests; fake-app.ts
+    // puts a fake one in its place.
+    await context.route(/^http:\/\/127\.0\.0\.1:4951[789]\//, (route) =>
+      route.abort('connectionrefused'),
+    );
     await closeWelcome(context);
     await use(context);
+    await recorder?.save();
     await context.close();
   },
   worker: async ({ context }, use) => {

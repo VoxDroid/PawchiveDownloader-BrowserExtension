@@ -15,7 +15,7 @@
   import Segmented from '../../../ui/components/Segmented.svelte';
   import Spinner from '../../../ui/components/Spinner.svelte';
   import { panel } from '../panel';
-  import { describeError, siteClient } from '../page.svelte';
+  import { describeError, page, siteClient } from '../page.svelte';
   import DownloadFooter, { type FooterChoice } from './DownloadFooter.svelte';
   import FileTile from './FileTile.svelte';
   import LinksView from './LinksView.svelte';
@@ -36,16 +36,18 @@
   let tab = $state<'files' | 'text' | 'links'>('files');
   let busy = $state(false);
   let lastIndex: number | null = null;
+  // The download shortcut, pressed before the post was there.
+  let wanted = panel.wanted === page.url;
+  panel.wanted = undefined;
   const controller = new AbortController();
 
   const counts = $derived.by(() => {
     const result = new Map<FileCategory, number>();
-    for (const file of post?.files ?? [])
-      result.set(file.category, (result.get(file.category) ?? 0) + 1);
+    for (const file of post!.files) result.set(file.category, (result.get(file.category) ?? 0) + 1);
     return result;
   });
   const visible = $derived(
-    (post?.files ?? []).filter(
+    post!.files.filter(
       (f) =>
         (filter.size === 0 || filter.has(f.category)) &&
         !(hideDownloaded && f.hash && known.has(f.hash)),
@@ -54,8 +56,9 @@
   const allVisibleSelected = $derived(
     visible.length > 0 && visible.every((f) => selected.has(f.index)),
   );
-  const text = $derived(post ? htmlToText(post.contentHtml) : '');
-  const previewOnly = $derived((post?.files ?? []).filter((f) => f.previewOnly).length);
+  // (These are only read once the post is there.)
+  const text = $derived(htmlToText(post!.contentHtml));
+  const previewOnly = $derived(post!.files.filter((f) => f.previewOnly).length);
 
   async function refreshKnown() {
     const hashes = (post?.files ?? []).map((f) => f.hash).filter((h): h is string => Boolean(h));
@@ -64,9 +67,8 @@
   }
 
   // Mark files as saved as soon as a download finishes.
-  const finishedJobs = $derived(app.jobs.filter((j) => j.status === 'done').length);
   $effect(() => {
-    if (finishedJobs > 0) void refreshKnown();
+    if (app.saved > 0) void refreshKnown();
   });
 
   async function load() {
@@ -89,6 +91,7 @@
           loaded.files.filter((f) => f.previewOnly && findRelay(index, f)).map((f) => f.index),
         );
       }
+      if (wanted) quickDownload();
     } catch (e) {
       if (controller.signal.aborted) return;
       error = describeError(e);
@@ -130,7 +133,7 @@
 
   function invert() {
     const next = new Set<number>();
-    for (const f of post?.files ?? []) if (!selected.has(f.index)) next.add(f.index);
+    for (const f of post!.files) if (!selected.has(f.index)) next.add(f.index);
     selected = next;
   }
 
@@ -165,19 +168,23 @@
     toast(t('common.copied'), 'success');
   }
 
+  /** Downloads the post as the settings say, whatever is picked. */
+  function quickDownload() {
+    wanted = !post;
+    if (!post) return;
+    void download(
+      {
+        mode: app.settings.downloadMode,
+        saveText: app.settings.saveContent !== 'none',
+        skipDownloaded: app.settings.skipDownloaded,
+      },
+      post.files.filter((f) => app.settings.categories[f.category]).map((f) => f.index),
+    );
+  }
+
   onMount(() => {
+    panel.quickDownload = quickDownload;
     void load();
-    panel.quickDownload = () => {
-      if (!post) return;
-      void download(
-        {
-          mode: app.settings.downloadMode,
-          saveText: app.settings.saveContent !== 'none',
-          skipDownloaded: app.settings.skipDownloaded,
-        },
-        post.files.filter((f) => app.settings.categories[f.category]).map((f) => f.index),
-      );
-    };
   });
 
   onDestroy(() => {
@@ -199,9 +206,7 @@
       <div class="meta">
         <h2 class="title" title={post.title}>{post.title || t('common.untitled')}</h2>
         <p class="sub">
-          {creator?.name ?? post.creatorId}, {bareService(post.service)}, {siteName(
-            siteOfService(post.service),
-          )}{#if post.published}, {fmt.date(post.published)}{/if}
+          {`${creator?.name ?? post.creatorId}, ${bareService(post.service)}, ${siteName(siteOfService(post.service))}`}{#if post.published}{`, ${fmt.date(post.published)}`}{/if}
         </p>
       </div>
       <FavoriteStar
@@ -292,7 +297,7 @@
               {file}
               selected={selected.has(file.index)}
               downloaded={Boolean(file.hash && known.has(file.hash))}
-              relay={file.previewOnly ? relayable.has(file.index) : null}
+              relay={relayable.has(file.index)}
               onselect={(e) => onselect(file.index, e)}
             />
           {/each}

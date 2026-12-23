@@ -72,7 +72,7 @@
   }
 
   onMount(() => {
-    const root = (tip?.getRootNode() ?? document) as Document | ShadowRoot;
+    const root = tip!.getRootNode() as Document | ShadowRoot;
     const over = (e: Event) => {
       const el = anchorOf(e.target);
       if (el && el !== target) show(el);
@@ -116,14 +116,14 @@
 
 <div
   bind:this={tip}
-  class="tooltip {side}"
+  class={`tooltip ${side}`}
   class:visible
   class:glide
   role="tooltip"
   aria-hidden={!visible}
-  style:left="{x}px"
-  style:top="{y}px"
-  style:--at="{arrow}px"
+  style:left={`${x}px`}
+  style:top={`${y}px`}
+  style:--at={`${arrow}px`}
 >
   {text}
 </div>

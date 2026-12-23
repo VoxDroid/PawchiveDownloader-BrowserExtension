@@ -203,6 +203,7 @@ export function fileUrl(file: RawFile, site: Site = 'pawchive'): string | null {
   }
   const path = file.path.startsWith('/') ? file.path : `/${file.path}`;
   const dataPath = path.startsWith('/data/') ? path : `/data${path}`;
-  const name = file.name ? `?f=${encodeURIComponent(file.name)}` : '';
+  // A name cut off inside a character cannot be encoded as it is.
+  const name = file.name ? `?f=${encodeURIComponent(file.name.toWellFormed())}` : '';
   return `${origin}${dataPath}${name}`;
 }

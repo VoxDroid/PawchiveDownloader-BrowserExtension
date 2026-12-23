@@ -62,6 +62,35 @@ const spec = (entries: ZipSpec['entries'], extra: Partial<ZipSpec> = {}): ZipSpe
 });
 
 describe('buildZip', () => {
+  it('takes no web page for a file, unless the file is one', async () => {
+    const html = { 'Content-Type': 'text/html; charset=utf-8' };
+    const cb = callbacks({
+      'u:wall': Array.from({ length: 3 }, () => () => response(bytes(40), 200, html)),
+      'u:once': [
+        () => response(bytes(40), 200, html),
+        () => response(bytes(50), 200, { 'Content-Type': 'image/png' }),
+      ],
+      'u:page': [() => response(bytes(60), 200, html)],
+    });
+    const result = await buildZip(
+      spec([
+        { name: 'wall.png', url: 'u:wall', category: 'image' },
+        { name: 'once.png', url: 'u:once', category: 'image' },
+        { name: 'page.HTML', url: 'u:page', category: 'document' },
+      ]),
+      cb,
+      new AbortController().signal,
+    );
+    expect(result.failed).toEqual([
+      { name: 'wall.png', error: 'The server sent a web page instead of the file' },
+    ]);
+    const files = await unzip(result.parts[0]!.blob);
+    expect(Object.entries(files).map(([name, data]) => [name, data.length])).toEqual([
+      ['once.png', 50],
+      ['page.HTML', 60],
+    ]);
+  });
+
   it('stores files and text in one archive', async () => {
     const cb = callbacks({ 'https://n1.pawchive.pw/a': [() => response(bytes(2500, 1))] });
     const progress = vi.fn();

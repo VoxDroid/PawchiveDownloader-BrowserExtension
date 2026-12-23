@@ -126,6 +126,8 @@ export interface PageContext {
 /** Live updates pushed over the `live` port to every open UI. */
 export type LiveEvent =
   | { type: 'jobs'; jobs: JobSummary[] }
+  /** A finished download is in the history, and its files count as saved. */
+  | { type: 'saved' }
   | { type: 'watch'; newCount: number }
   | { type: 'log'; entry: LogEntry };
 

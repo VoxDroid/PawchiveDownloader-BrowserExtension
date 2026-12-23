@@ -24,7 +24,7 @@
   let expanded = $state<string | null>(null);
 
   const sorted = $derived(
-    [...(entries ?? [])].sort(
+    [...entries!].sort(
       (a, b) => b.newPosts.length - a.newPosts.length || a.name.localeCompare(b.name),
     ),
   );
@@ -85,7 +85,7 @@
 
   async function importList() {
     const text = await pickTextFile('.txt,text/plain');
-    if (!text) return;
+    if (text === null) return;
     const { added } = await call('watch:import', { lines: text.split(/\r?\n/) });
     toast(t('watch.addedCount', { count: added }), added ? 'success' : 'info');
     await load();
@@ -94,7 +94,7 @@
   function exportList() {
     saveTextFile(
       `pawchive-watchlist-${stamp()}.txt`,
-      `${(entries ?? []).map((e) => pageUrls.creator(e.service, e.creatorId)).join('\n')}\n`,
+      `${entries!.map((e) => pageUrls.creator(e.service, e.creatorId)).join('\n')}\n`,
     );
   }
 </script>
@@ -157,6 +157,7 @@
         <div class="who">
           <a
             class="name truncate"
+            title={entry.name}
             href={pageUrls.creator(entry.service, entry.creatorId)}
             target="_blank"
             rel="noreferrer"
@@ -164,10 +165,7 @@
             {entry.name}
           </a>
           <span class="faint checked">
-            {entry.service},
-            {entry.lastCheckedAt
-              ? t('watch.checked', { time: fmt.relative(entry.lastCheckedAt) })
-              : t('watch.neverChecked')}
+            {`${entry.service}, ${entry.lastCheckedAt ? t('watch.checked', { time: fmt.relative(entry.lastCheckedAt) }) : t('watch.neverChecked')}`}
           </span>
           {#if entry.error}<p class="error">{entry.error}</p>{/if}
           {#if entry.newPosts.length}
@@ -273,6 +271,7 @@
   }
   .who {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 2px;
     min-width: 0;
     align-self: center;
@@ -292,6 +291,7 @@
   }
   .error {
     color: var(--warning);
+    overflow-wrap: anywhere;
   }
   .expander {
     padding: 4px 0;
@@ -357,6 +357,12 @@
     }
     .bottom:has(.quiet) .actions {
       margin-left: -10px;
+    }
+  }
+  /* Narrow windows: the buttons get the picture's room, too. */
+  @media (max-width: 560px) {
+    .bottom {
+      grid-column: 1 / -1;
     }
   }
 </style>

@@ -49,13 +49,13 @@ describe('Checkbox', () => {
     expect(onchange.mock.calls.map((c) => c[0])).toEqual([true, false]);
   });
 
-  it('shows the mixed state and respects disabled', async () => {
+  it('shows the mixed state until it is ticked', async () => {
     const onchange = vi.fn();
-    render(Checkbox, { label: 'Mixed', indeterminate: true, disabled: true, onchange });
+    render(Checkbox, { label: 'Mixed', indeterminate: true, onchange });
     const box = screen.getByRole('checkbox', { name: 'Mixed' });
     expect(box).toHaveAttribute('aria-checked', 'mixed');
     await fireEvent.click(box);
-    expect(onchange).not.toHaveBeenCalled();
+    expect(box).toHaveAttribute('aria-checked', 'true');
   });
 });
 

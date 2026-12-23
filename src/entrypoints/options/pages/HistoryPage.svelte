@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
   import { fade } from 'svelte/transition';
   import { call } from '../../../lib/messages';
   import { historyToCsv, type HistoryEntry } from '../../../lib/storage/db';
@@ -25,8 +24,9 @@
   let clearing = $state(false);
   let limit = $state(60);
 
+  const all = $derived(entries ?? []);
   const filtered = $derived(
-    (entries ?? []).filter((e) => {
+    all.filter((e) => {
       const q = query.trim().toLowerCase();
       if (q && !`${e.title} ${e.creator?.name ?? ''} ${e.folder}`.toLowerCase().includes(q))
         return false;
@@ -41,7 +41,7 @@
           { value: fmt.number(stats.history), label: t('history.statJobs') },
           { value: fmt.number(stats.posts), label: t('history.statPosts') },
           { value: fmt.number(stats.files), label: t('history.statFiles') },
-          { value: fmt.bytes((entries ?? []).reduce((sum, e) => sum + e.bytes, 0)), label: '' },
+          { value: fmt.bytes(all.reduce((sum, e) => sum + e.bytes, 0)), label: '' },
         ]
       : undefined,
   );
@@ -62,14 +62,10 @@
     [entries, stats] = await Promise.all([call('history:list'), call('history:stats')]);
   }
 
-  onMount(load);
-
   // New entries appear as jobs finish.
-  let lastFinished = 0;
   $effect(() => {
-    const finished = app.jobs.filter((j) => j.finishedAt).length;
-    if (finished > lastFinished && entries) void load();
-    lastFinished = finished;
+    void app.saved;
+    void load();
   });
 
   // The entry being queued again: a double click queues it once.
@@ -102,7 +98,7 @@
 
   async function remove(entry: HistoryEntry) {
     await call('history:remove', { ids: [entry.id] });
-    entries = (entries ?? []).filter((e) => e.id !== entry.id);
+    entries = all.filter((e) => e.id !== entry.id);
   }
 
   async function clearAll() {
@@ -267,7 +263,6 @@
   open={clearOpen}
   title={t('history.clearTitle')}
   confirmLabel={t('history.clear')}
-  danger
   busy={clearing}
   onconfirm={clearAll}
   oncancel={() => (clearOpen = false)}
@@ -299,8 +294,9 @@
   .toolbar > :global(.field) {
     flex: 1;
   }
+  /* At least this wide, and wider for longer words. */
   .toolbar > :global(.segmented) {
-    width: 300px;
+    min-width: 300px;
   }
   .day {
     margin: 34px 0 8px;

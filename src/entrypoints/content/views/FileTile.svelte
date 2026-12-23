@@ -8,7 +8,8 @@
     file: PostFile;
     selected: boolean;
     downloaded: boolean;
-    relay: boolean | null;
+    /** A preview-only file that the open page has a temporary link for. */
+    relay: boolean;
     onselect: (event: MouseEvent) => void;
   }
 

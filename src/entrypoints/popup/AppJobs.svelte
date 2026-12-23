@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy, onMount } from 'svelte';
+  import { onMount } from 'svelte';
   import type { AppJobAction, AppJobSummary } from '../../lib/bridge';
   import { call } from '../../lib/messages';
   import { fmt, t } from '../../ui/state/app.svelte';
@@ -7,7 +7,6 @@
 
   /** The desktop app's queue, shown while the popup is open and the app is paired. */
   let jobs = $state<AppJobSummary[]>([]);
-  let timer: ReturnType<typeof setInterval> | null = null;
 
   const RUNNING = new Set(['resolving', 'queued', 'running', 'paused']);
   const shown = $derived(
@@ -38,11 +37,8 @@
     const status = await call('bridge:status').catch(() => null);
     if (!status?.paired) return;
     await refresh();
-    timer = setInterval(() => void refresh(), 2000);
-  });
-
-  onDestroy(() => {
-    if (timer) clearInterval(timer);
+    // (The popup is a page of its own: closing it ends this.)
+    setInterval(() => void refresh(), 2000);
   });
 </script>
 
@@ -54,11 +50,11 @@
         <div class="info">
           <span class="title truncate" title={job.title}>{job.title}</span>
           <span class="sub muted mono-num">
-            {t(`status.${job.status}`)}, {job.stats.done}/{job.stats.total}{#if job.speed > 0}, {fmt.bytes(
-                job.speed,
-              )}/s{/if}
+            {`${t(`status.${job.status}`)}, ${job.stats.done}/${job.stats.total}`}{#if job.speed > 0}{`, ${fmt.bytes(job.speed)}/s`}{/if}
           </span>
-          <span class="bar"><span style="width: {Math.round(progress(job) * 100)}%"></span></span>
+          <span class="bar">
+            <span style={`width: ${Math.round(progress(job) * 100)}%`}></span>
+          </span>
         </div>
         {#if job.status === 'running' || job.status === 'queued'}
           <IconButton icon="pause" label={t('common.pause')} onclick={() => act(job.id, 'pause')} />

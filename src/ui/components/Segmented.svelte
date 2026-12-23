@@ -41,10 +41,10 @@
 </script>
 
 <div
-  class="segmented {size}"
+  class={`segmented ${size}`}
   role="radiogroup"
   aria-label={label}
-  style="--count:{options.length};--index:{index}"
+  style={`--count:${options.length};--index:${index}`}
   use:fitText={options.map((o) => o.label).join()}
   tabindex="0"
   {onkeydown}

@@ -48,15 +48,15 @@ export function fitText(node: HTMLElement, _key?: unknown) {
     cancelAnimationFrame(frame);
     frame = requestAnimationFrame(fit);
   };
-  // The bar changes size with the window. (Tests have no ResizeObserver.)
-  const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(schedule);
-  observer?.observe(node);
+  // The bar changes size with the window.
+  const observer = new ResizeObserver(schedule);
+  observer.observe(node);
   schedule();
   return {
     update: schedule,
     destroy() {
       cancelAnimationFrame(frame);
-      observer?.disconnect();
+      observer.disconnect();
     },
   };
 }

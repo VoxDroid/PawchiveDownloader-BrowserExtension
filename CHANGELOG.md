@@ -47,6 +47,37 @@ All notable changes to this project are documented here. The format follows
   twice.
 - The shortcuts in Settings show a change made in the browser's own page
   without loading the dashboard again.
+- The download shortcut also works while the panel is closed, or while the
+  post is still loading.
+- Downloading a file from the page, or following a link to a place within it,
+  no longer resets the panel or what was picked in it.
+- A post with a file name cut off inside a character loads again.
+- The panel shows the right page also when the site changes it while the
+  extension is still starting.
+- The history always shows a download that just finished, also when it was
+  cleared from the list right away.
+- The log page no longer misses a line written while it loads.
+- In a narrow window, the watchlist and the settings are no longer wider than
+  the window.
+- The list of downloads in the popup no longer moves sideways, and a name that
+  is cut off shows whole on hover.
+- A ZIP archive with files missing is no longer called complete: the missing
+  files are listed with the reason, tried again later, and can be retried. If
+  no file could be had, the download counts as failed and the post is not marked
+  as saved. Where a thumbnail exists, it is saved beside the archive.
+- A web page the server sends in place of a file is no longer saved as that
+  file; it counts as a failed file and is tried again.
+- When a file and its thumbnail both fail, trying again asks for the full file
+  instead of only the thumbnail.
+- A file that finished while the browser had put the extension to sleep is
+  remembered as downloaded, too.
+- With "Replace it", two files of the same name in one download are numbered
+  instead of one replacing the other.
+- The keyboard stays inside an open question, and goes back to the button it
+  came from when a question or the panel closes.
+- An empty file chosen under Import settings says that it holds no settings, and
+  a post without comments no longer shows a code name in the list of files.
+- The filter of the history keeps its text size in languages with longer words.
 
 ## [1.2.0] - 2026-12-06
 

@@ -96,7 +96,7 @@
 
   async function importFile() {
     const text = await pickTextFile('.json,application/json');
-    if (!text) return;
+    if (text === null) return;
     try {
       await saveSettings(parseSettingsFile(text, $state.snapshot(app.settings)));
       toast(t('settings.imported'), 'success');
@@ -161,7 +161,7 @@
   function mark() {
     const end = innerHeight + scrollY >= document.documentElement.scrollHeight - 4;
     const above = SECTIONS.filter(
-      (id) => (document.getElementById(`s-${id}`)?.getBoundingClientRect().top ?? 1e6) <= 120,
+      (id) => document.getElementById(`s-${id}`)!.getBoundingClientRect().top <= 120,
     );
     here = (end ? SECTIONS.at(-1) : above.at(-1)) ?? 'appearance';
   }
@@ -268,12 +268,12 @@
             type="button"
             class="accent"
             class:active={s.accent === color}
-            style="--c:{color}"
+            style={`--c:${color}`}
             aria-label={color}
             onclick={() => set('accent', color)}
           ></button>
         {/each}
-        <label class="accent custom" style="--c:{s.accent}" data-tip={t('settings.customColor')}>
+        <label class="accent custom" style={`--c:${s.accent}`} data-tip={t('settings.customColor')}>
           <input
             type="color"
             value={s.accent}
@@ -663,7 +663,6 @@
   open={resetOpen}
   title={t('settings.resetTitle')}
   confirmLabel={t('settings.reset')}
-  danger
   onconfirm={reset}
   oncancel={() => (resetOpen = false)}
 >

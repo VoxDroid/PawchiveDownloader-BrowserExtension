@@ -1545,6 +1545,23 @@ test.describe('dashboard: settings', () => {
     await expect(dialog).toHaveCount(0);
     expect((await storedSettings(page)).theme).toBe('graphite');
 
+    // The keyboard goes round in the dialog, and back to the button after it.
+    await resetButton.press('Enter');
+    const confirm = dialog.getByRole('button', { name: 'Reset settings' });
+    const cancel = dialog.getByRole('button', { name: 'Cancel' });
+    await expect(cancel).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(confirm).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(cancel).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(confirm).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(cancel).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await expect(resetButton).toBeFocused();
+
     // A click on the backdrop cancels too.
     await resetButton.click();
     await page.locator('.scrim').click({ position: { x: 5, y: 5 } });
