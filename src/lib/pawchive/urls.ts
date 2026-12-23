@@ -65,6 +65,8 @@ export function parsePageUrl(url: string): PageRef {
   }
   const query = parsed.searchParams.get('q')?.trim() || null;
   const offset = parseOffset(parsed.searchParams.get('o'));
+  // A tag is matched as written; one of only spaces is no tag.
+  const tag = parsed.searchParams.get('tag');
 
   if (parts.length >= 3 && parts[1] === 'user') {
     const [rawService, , creatorId] = parts as [string, string, string];
@@ -73,7 +75,10 @@ export function parsePageUrl(url: string): PageRef {
     if (parts.length >= 5 && parts[3] === 'post' && ID_RE.test(parts[4] as string)) {
       return { kind: 'post', service, creatorId, postId: parts[4] as string };
     }
-    if (parts.length === 3) return { kind: 'creator', service, creatorId, offset, query };
+    if (parts.length === 3) {
+      const tagged = tag?.trim() ? tag : null;
+      return { kind: 'creator', service, creatorId, offset, query, tag: tagged };
+    }
     return { kind: 'other' };
   }
   if (parts.length === 1 && parts[0] === 'posts') return { kind: 'listing', offset, query, site };
@@ -83,16 +88,28 @@ export function parsePageUrl(url: string): PageRef {
 const LINK_RE =
   /(?:https?:\/\/)?(?:www\.)?(?:pawchive\.pw|kemono\.(?:cr|su|party)|coomer\.(?:st|su|party))\/[^\s<>"'`]+/gi;
 
+/**
+ * A link without the punctuation of the sentence around it. A closing bracket
+ * stays while the link opened it, as in `?tag=art+(wip)`.
+ */
+function trimLink(raw: string): string {
+  let link = raw.replace(/[\],.;]+$/, '');
+  while (link.endsWith(')') && link.split('(').length < link.split(')').length)
+    link = link.slice(0, -1).replace(/[\],.;]+$/, '');
+  return link;
+}
+
 /** Every site link found in free text, de-duplicated in order. */
 export function extractPageLinks(text: string): Array<{ link: string; ref: PageRef }> {
   const out: Array<{ link: string; ref: PageRef }> = [];
   const seen = new Set<string>();
   for (const match of text.matchAll(LINK_RE)) {
-    const link = match[0].replace(/[)\],.;]+$/, '');
+    const link = trimLink(match[0]);
     const ref = parsePageUrl(link);
     let key: string;
     if (ref.kind === 'post') key = `p:${ref.service}:${ref.creatorId}:${ref.postId}`;
-    else if (ref.kind === 'creator') key = `c:${ref.service}:${ref.creatorId}:${ref.query ?? ''}`;
+    else if (ref.kind === 'creator')
+      key = JSON.stringify(['c', ref.service, ref.creatorId, ref.query, ref.tag]);
     else if (ref.kind === 'listing') key = `l:${ref.site}:${ref.offset}:${ref.query ?? ''}`;
     else continue;
     if (seen.has(key)) continue;
@@ -106,15 +123,24 @@ function enc(value: string): string {
   return encodeURIComponent(value);
 }
 
+/** A tag for a link that is copied around: brackets and quotes encoded too. */
+function encTag(tag: string): string {
+  return enc(tag.toWellFormed()).replace(
+    /[!'()*]/g,
+    (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`,
+  );
+}
+
 /** Page URLs. Services may carry their site (`patreon@kemono`). */
 export const pageUrls = {
   post: (service: Service, creatorId: string, postId: string) => {
     const { site, bare } = splitService(service);
     return `${siteOrigin(site)}/${enc(bare)}/user/${enc(creatorId)}/post/${enc(postId)}`;
   },
-  creator: (service: Service, creatorId: string) => {
+  creator: (service: Service, creatorId: string, tag: string | null = null) => {
     const { site, bare } = splitService(service);
-    return `${siteOrigin(site)}/${enc(bare)}/user/${enc(creatorId)}`;
+    const base = `${siteOrigin(site)}/${enc(bare)}/user/${enc(creatorId)}`;
+    return tag ? `${base}?tag=${encTag(tag)}` : base;
   },
   icon: (service: Service, creatorId: string) => {
     const { site, bare } = splitService(service);
@@ -133,9 +159,10 @@ function creatorBase(service: Service, creatorId: string): string {
   return `${apiBase(site)}/${enc(bare)}/user/${enc(creatorId)}`;
 }
 
-function paged(base: string, offset: number, query: string | null): string {
+function paged(base: string, offset: number, query: string | null, tag?: string | null): string {
   const params = new URLSearchParams({ o: String(offset) });
   if (query) params.set('q', query);
+  if (tag) params.set('tag', tag);
   return `${base}?${params}`;
 }
 
@@ -149,8 +176,13 @@ export const apiUrls = {
   linked: (service: Service, creatorId: string) => `${creatorBase(service, creatorId)}/links`,
   announcements: (service: Service, creatorId: string) =>
     `${creatorBase(service, creatorId)}/announcements`,
-  creatorPosts: (service: Service, creatorId: string, offset = 0, query: string | null = null) =>
-    paged(`${creatorBase(service, creatorId)}/posts`, offset, query),
+  creatorPosts: (
+    service: Service,
+    creatorId: string,
+    offset = 0,
+    query: string | null = null,
+    tag: string | null = null,
+  ) => paged(`${creatorBase(service, creatorId)}/posts`, offset, query, tag),
   recentPosts: (offset = 0, query: string | null = null, site: Site = 'pawchive') =>
     paged(`${apiBase(site)}/posts`, offset, query),
   creators: (site: Site) => `${apiBase(site)}/creators`,

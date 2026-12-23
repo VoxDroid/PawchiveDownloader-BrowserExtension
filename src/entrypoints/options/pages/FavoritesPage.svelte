@@ -93,7 +93,12 @@
             title: f.title,
             refs: [{ service: f.service, creatorId: f.creatorId, postId: f.postId }],
           }
-        : { kind: 'creator', service: f.service, creatorId: f.creatorId };
+        : {
+            kind: 'creator',
+            service: f.service,
+            creatorId: f.creatorId,
+            ...(f.tag ? { tag: f.tag } : {}),
+          };
     const { duplicate } = await call('jobs:create', { request });
     if (duplicate) toast(t('toast.alreadyQueued'), 'info');
     else toast(t('favorites.queued', { count: 1 }), 'success');
@@ -161,6 +166,7 @@
             <span>{f.kind === 'post' ? t('favorites.posts') : t('favorites.creator')}</span>
             <span>{siteName(siteOfService(f.service))}</span>
             <span>{bareService(f.service)}</span>
+            {#if f.tag}<span>#{f.tag}</span>{/if}
             <span>
               {t('favorites.addedAt', { date: fmt.date(new Date(f.addedAt).toISOString()) })}
             </span>

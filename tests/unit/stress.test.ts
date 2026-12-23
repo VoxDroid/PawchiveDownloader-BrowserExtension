@@ -199,6 +199,7 @@ describe('the bridge under load', () => {
     }) as typeof fetch;
     let state: BridgeState = { ...EMPTY_BRIDGE, token, port: 49517 };
     const bridge = new AppBridge({
+      list: async () => ({ name: '', refs: [] }),
       fetch: fakeFetch,
       load: async () => state,
       save: async (next) => {

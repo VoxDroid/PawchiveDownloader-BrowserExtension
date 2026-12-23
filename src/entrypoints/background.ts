@@ -2,6 +2,7 @@ import { browser, type Browser } from 'wxt/browser';
 import { defineBackground } from 'wxt/utils/define-background';
 import { storage } from 'wxt/utils/storage';
 import { translate, type MessageKey, type Params } from '../lib/i18n';
+import { creatorPosts } from '../lib/jobs/creator';
 import { DownloadEngine, type DownloadState } from '../lib/jobs/engine';
 import type { Job } from '../lib/jobs/types';
 import { computeStats } from '../lib/jobs/plan';
@@ -160,6 +161,16 @@ export default defineBackground({
       fetch: (input, init) => fetch(input, init),
       load: async () => ({ ...EMPTY_BRIDGE, ...(await bridgeItem.getValue()) }),
       save: (state) => bridgeItem.setValue(state),
+      list: async (request) => {
+        const creator = await client
+          .getCreator(request.service, request.creatorId)
+          .catch(() => null);
+        const posts = await creatorPosts(client, request);
+        return {
+          name: creator?.name ?? request.creatorId,
+          refs: posts.map((p) => ({ service: p.service, creatorId: p.creatorId, postId: p.id })),
+        };
+      },
     });
 
     /** Runs a bridge call, turning "app closed" and similar into a result. */
@@ -349,7 +360,7 @@ export default defineBackground({
             const current = entries.find((e) => e.key === target.key);
             if (!current) return entries;
             if (page) {
-              const result = applyCheck(current, page);
+              const result = applyCheck(current, page.posts);
               newIds = result.found.map((p) => p.id);
               // Downloaded by itself: taken off the new posts in the same
               // step, so a click on "download new" meanwhile cannot queue
@@ -553,6 +564,7 @@ export default defineBackground({
             kind: 'creator',
             service: target.service,
             creatorId: target.creatorId,
+            ...(target.tag ? { tag: target.tag } : {}),
           });
         } else if (info.menuItemId === 'watch-creator-link') {
           const creator = await client
@@ -736,6 +748,7 @@ export default defineBackground({
           favorite.service,
           favorite.creatorId,
           favorite.postId,
+          favorite.tag,
         );
         let on = false;
         await editFavorites((list) => {

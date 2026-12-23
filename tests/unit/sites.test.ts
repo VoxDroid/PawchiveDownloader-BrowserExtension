@@ -83,6 +83,7 @@ describe('links on other sites', () => {
       creatorId: '9',
       offset: 100,
       query: 'cat',
+      tag: null,
     });
     expect(parsePageUrl('coomer.party/onlyfans/user/belle')).toEqual({
       kind: 'creator',
@@ -90,6 +91,7 @@ describe('links on other sites', () => {
       creatorId: 'belle',
       offset: 0,
       query: null,
+      tag: null,
     });
     expect(parsePageUrl('https://coomer.st/posts?o=50')).toEqual({
       kind: 'listing',

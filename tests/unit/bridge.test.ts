@@ -8,6 +8,8 @@ import {
   type BridgeState,
 } from '../../src/lib/bridge';
 
+const noList = async () => ({ name: '', refs: [] });
+
 interface FakeApp {
   port: number | null;
   token: string | null;
@@ -63,6 +65,7 @@ function fakeApp(app: FakeApp): typeof fetch {
 function setup(app: FakeApp, initial: BridgeState = { ...EMPTY_BRIDGE }) {
   let state = { ...initial };
   const bridge = new AppBridge({
+    list: noList,
     fetch: fakeApp(app),
     load: async () => state,
     save: async (next) => {
@@ -287,6 +290,7 @@ describe('answers the bridge cannot use', () => {
     let state = { ...initial };
     const paths: string[] = [];
     const bridge = new AppBridge({
+      list: noList,
       fetch: (async (input: RequestInfo | URL) => {
         const url = new URL(String(input));
         paths.push(`${url.port}${url.pathname}`);
@@ -403,6 +407,7 @@ describe('an app that does not answer', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     try {
       const bridge = new AppBridge({
+        list: noList,
         fetch: ((_: unknown, init?: RequestInit) =>
           new Promise((_resolve, reject) =>
             init?.signal?.addEventListener('abort', () => reject(new Error('aborted'))),
@@ -427,6 +432,7 @@ describe('an app that does not answer', () => {
       throw new Error('storage full');
     });
     const bridge = new AppBridge({
+      list: noList,
       fetch: (async () =>
         Response.json({ app: 'Pawchive Downloader', version: '2.0.0' })) as typeof fetch,
       load: async () => ({ ...EMPTY_BRIDGE, token: 't' }),

@@ -175,6 +175,14 @@ export interface RelayLink {
 
 export type PageRef =
   | { kind: 'post'; service: Service; creatorId: string; postId: string }
-  | { kind: 'creator'; service: Service; creatorId: string; offset: number; query: string | null }
+  | {
+      kind: 'creator';
+      service: Service;
+      creatorId: string;
+      offset: number;
+      query: string | null;
+      /** Only posts with this tag (`?tag=`). */
+      tag: string | null;
+    }
   | { kind: 'listing'; offset: number; query: string | null; site: Site }
   | { kind: 'other' };

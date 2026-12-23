@@ -52,6 +52,7 @@ describe('parsePageUrl', () => {
       creatorId: '2581747',
       offset: 100,
       query: 'mod',
+      tag: null,
     });
   });
 

@@ -151,7 +151,8 @@ export function coerceFavorites(input: unknown): Favorite[] {
       const creatorId = id(r?.creatorId);
       const postId = kind === 'post' ? id(r?.postId) : null;
       if (!r || !kind || !s || !creatorId || (kind === 'post' && !postId)) return null;
-      const key = favoriteKey(kind, s, creatorId, postId);
+      const tag = kind === 'creator' ? str(r.tag, 200) : '';
+      const key = favoriteKey(kind, s, creatorId, postId, tag);
       if (seen.has(key)) return null;
       seen.add(key);
       return {
@@ -163,6 +164,7 @@ export function coerceFavorites(input: unknown): Favorite[] {
         title: str(r.title, 2000).trim() || postId || creatorId,
         note: str(r.note, 50_000),
         addedAt: num(r.addedAt, Date.now()),
+        ...(tag ? { tag } : {}),
       };
     })
     .filter(defined);

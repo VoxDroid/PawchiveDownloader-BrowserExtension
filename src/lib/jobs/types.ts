@@ -182,6 +182,8 @@ export type JobRequest =
       service: string;
       creatorId: string;
       query?: string | null;
+      /** Only posts with this tag. Left out, not null, when there is none. */
+      tag?: string;
       /** Only these posts; all of the creator's posts when omitted. */
       postIds?: string[];
       /** Only posts published after this ISO date. */

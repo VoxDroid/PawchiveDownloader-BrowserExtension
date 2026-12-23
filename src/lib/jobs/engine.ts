@@ -17,6 +17,7 @@ import {
   optionsFromSettings,
   planPost,
 } from './plan';
+import { creatorPosts } from './creator';
 import type {
   CreatorInfo,
   TextItem,
@@ -503,11 +504,10 @@ export class DownloadEngine {
           name: creator?.name ?? request.creatorId,
         };
         job.title = creator?.name ?? request.creatorId;
-        const wanted = request.postIds ? new Set(request.postIds) : null;
-        const since = request.since ?? null;
+        // A queue and a history tell the tags of one creator apart.
+        if (request.tag) job.title = `${job.title} #${request.tag}`;
         job.scan = { pages: 0, posts: 0, matched: 0 };
-        const all = await client.getAllCreatorPosts(request.service, request.creatorId, {
-          query: request.query ?? null,
+        posts = await creatorPosts(client, request, {
           signal: controller.signal,
           onProgress: (progress) => {
             job.scan = {
@@ -517,21 +517,7 @@ export class DownloadEngine {
             };
             this.deps.onChange();
           },
-          // Posts come newest first: once a page is entirely older than
-          // `since`, or every wanted post has been seen, stop paging.
-          stopWhen: (page) => {
-            if (since && page.every((p) => (p.published ?? '') <= since)) return true;
-            if (wanted) {
-              for (const p of page) wanted.delete(p.id);
-              return wanted.size === 0;
-            }
-            return false;
-          },
         });
-        const keep = request.postIds ? new Set(request.postIds) : null;
-        posts = all.filter(
-          (p) => (!keep || keep.has(p.id)) && (!since || (p.published ?? '') > since),
-        );
         job.scan.matched = posts.length;
       }
       job.subtitle =
@@ -565,7 +551,10 @@ export class DownloadEngine {
 
   // ----------------------------------------------------------- scheduling
 
-  /** Starts as many pending items as the concurrency setting allows. */
+  /**
+   * Starts as many pending items as the concurrency setting allows. Files that
+   * are only there for a limited time go first; the rest keep their order.
+   */
   pump(): void {
     if (this.wakeTimer !== null) {
       this.clearTimer(this.wakeTimer);

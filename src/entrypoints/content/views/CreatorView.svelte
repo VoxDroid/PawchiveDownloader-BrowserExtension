@@ -17,7 +17,7 @@
   import VirtualList from '../../../ui/components/VirtualList.svelte';
   import type { CardController } from '../cards';
   import { panel } from '../panel';
-  import { cardKey, describeError, siteClient } from '../page.svelte';
+  import { cardKey, describeError, page, siteClient } from '../page.svelte';
   import DownloadFooter, { type FooterChoice } from './DownloadFooter.svelte';
   import FavoriteStar from './FavoriteStar.svelte';
   import { bareService, siteName, siteOfService } from '../../../lib/pawchive/sites';
@@ -26,10 +26,19 @@
   import SelectionBar from './SelectionBar.svelte';
   import { choiceOptions, queueJob } from './jobs';
 
-  let {
-    ref,
-    cards,
-  }: { ref: { service: string; creatorId: string }; cards: CardController | null } = $props();
+  interface Props {
+    ref: { service: string; creatorId: string; tag: string | null };
+    cards: CardController | null;
+  }
+
+  let { ref, cards }: Props = $props();
+
+  // A tag's page means only its posts, until all of them are asked for.
+  let everything = $state(panel.everything === page.url);
+  const tag = $derived(everything ? null : ref.tag);
+  const listKey = () => `${watchKey(ref.service, ref.creatorId)}?${tag ?? ''}`;
+  /** The creator's name, with the tag where only its posts are taken. */
+  const named = () => (tag ? `${creatorInfo().name} #${tag}` : creatorInfo().name);
 
   let creator = $state<Creator | null>(null);
   let watching = $state(false);
@@ -91,7 +100,7 @@
 
   onMount(async () => {
     const kept = panel.posts;
-    if (kept?.key === watchKey(ref.service, ref.creatorId)) {
+    if (kept?.key === listKey()) {
       ({ selected, known, query, from, to, onlyFiles, hideDownloaded } = kept);
       posts = kept.posts;
     }
@@ -107,7 +116,7 @@
   onDestroy(() => {
     controller?.abort();
     if (!posts) return;
-    const key = watchKey(ref.service, ref.creatorId);
+    const key = listKey();
     panel.posts = { key, posts, selected, known, query, from, to, onlyFiles, hideDownloaded };
   });
 
@@ -127,22 +136,39 @@
   async function scan() {
     controller?.abort();
     controller = new AbortController();
+    const { signal } = controller;
     scanning = true;
     scanError = null;
     scanned = { pages: 0, posts: 0 };
     try {
       const all = await siteClient.getAllCreatorPosts(ref.service, ref.creatorId, {
-        signal: controller.signal,
+        tag,
+        signal,
         onProgress: (p) => (scanned = { pages: p.pages, posts: p.posts }),
       });
       posts = all;
       selected = new Set(all.filter((p) => p.files.length > 0).map((p) => p.id));
       void refreshKnown();
     } catch (error) {
-      if (!controller.signal.aborted) scanError = describeError(error);
+      if (!signal.aborted) scanError = describeError(error);
     } finally {
-      scanning = false;
+      // Another look-up started since: the bar is its own.
+      if (controller.signal === signal) scanning = false;
     }
+  }
+
+  /** Between the tag's posts and all of them; a list on screen is read anew. */
+  function takeEverything() {
+    const listed = posts !== null || scanning;
+    controller?.abort();
+    everything = !everything;
+    panel.everything = everything ? page.url : undefined;
+    posts = null;
+    selected = new Set();
+    scanning = false;
+    scanError = null;
+    lastClicked = null;
+    if (listed) void scan();
   }
 
   function toggle(post: Post, index: number, event: MouseEvent | KeyboardEvent) {
@@ -186,7 +212,7 @@
     await queueJob(
       {
         kind: 'posts',
-        title: creator?.name ?? ref.creatorId,
+        title: named(),
         creator: creatorInfo(),
         posts: selectedPosts.map((post) => ({ post })),
         options: choiceOptions(choice),
@@ -205,9 +231,10 @@
         kind: 'creator',
         service: ref.service,
         creatorId: ref.creatorId,
+        ...(tag ? { tag } : {}),
         options: choiceOptions(choice),
       },
-      t('toast.queuedCreator', { name: creator?.name ?? ref.creatorId }),
+      t('toast.queuedCreator', { name: named() }),
       probeUrl(posts ?? []),
     );
     busy = false;
@@ -228,6 +255,8 @@
         });
         watching = true;
         toast(t('watch.added', { name: creatorInfo().name }), 'success');
+        // The watchlist follows creators, not tags.
+        if (ref.tag) toast(t('watch.tagIgnored'), 'info');
         // With downloads going to the desktop app, it watches the creator too.
         if (app.settings.sendToApp) {
           const inApp = await call('bridge:watch', {
@@ -292,12 +321,17 @@
         </span>
       </div>
       <div class="profile-actions">
-        <FavoriteStar
-          kind="creator"
-          service={ref.service}
-          creatorId={ref.creatorId}
-          title={creator?.name ?? ref.creatorId}
-        />
+        {#key tag}
+          <FavoriteStar
+            kind="creator"
+            service={ref.service}
+            creatorId={ref.creatorId}
+            {tag}
+            title={tag
+              ? `${creator?.name ?? ref.creatorId} #${tag}`
+              : (creator?.name ?? ref.creatorId)}
+          />
+        {/key}
         <Button
           variant={watching ? 'subtle' : 'secondary'}
           icon={watching ? 'bellRing' : 'bell'}
@@ -322,6 +356,17 @@
       </div>
     {/if}
   </div>
+
+  {#if ref.tag}
+    <div class="tag-bar">
+      <p>
+        {everything ? t('creator.tagOff', { tag: ref.tag }) : t('creator.tagOn', { tag: ref.tag })}
+      </p>
+      <Button size="sm" variant="ghost" onclick={takeEverything}>
+        {everything ? t('creator.tagOnly') : t('creator.tagAll')}
+      </Button>
+    </div>
+  {/if}
 
   {#if app.settings.cardSelectors}
     <SelectionBar {cards} />
@@ -470,7 +515,9 @@
 </div>
 
 <DownloadFooter
-  label={posts ? t('creator.download', { count: selectedPosts.length }) : t('creator.downloadAll')}
+  label={posts
+    ? t('creator.download', { count: selectedPosts.length })
+    : t(tag ? 'creator.downloadTag' : 'creator.downloadAll')}
   disabled={posts !== null && selectedPosts.length === 0}
   {busy}
   ondownload={(choice) => (posts ? downloadSelected(choice) : downloadEverything(choice))}
@@ -557,6 +604,25 @@
   }
   .linked-chip:hover {
     text-decoration: underline;
+  }
+  .tag-bar {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px 16px;
+    margin: 0 calc(-1 * var(--pad));
+    padding: 8px var(--pad);
+    background: var(--bg-elev-2);
+  }
+  .tag-bar p {
+    /* A long tag wraps instead of pushing the button out. */
+    flex: 1 1 150px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    font-size: var(--fs-sm);
+    font-weight: 700;
   }
   .scan {
     flex: none;

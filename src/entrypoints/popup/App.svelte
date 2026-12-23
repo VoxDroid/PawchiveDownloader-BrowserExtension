@@ -149,6 +149,9 @@
         <div class="ctx-text light">
           <span>{t(`popup.kind.${ref.kind}`)}</span>
           <span class="ctx-title truncate" title={tab.title}>{cleanTitle(tab.title)}</span>
+          {#if ref.kind === 'creator' && ref.tag}
+            <span class="ctx-tag">{t('popup.tag', { tag: ref.tag })}</span>
+          {/if}
         </div>
         <div class="ctx-actions">
           {#if ref.kind === 'post'}
@@ -187,12 +190,19 @@
                   'creator',
                   () =>
                     call('jobs:create', {
-                      request: { kind: 'creator', service: r.service, creatorId: r.creatorId },
+                      request: {
+                        kind: 'creator',
+                        service: r.service,
+                        creatorId: r.creatorId,
+                        ...(r.tag ? { tag: r.tag } : {}),
+                      },
                     }),
-                  t('toast.queuedCreator', { name: cleanTitle(tab!.title) }),
+                  t('toast.queuedCreator', {
+                    name: r.tag ? `${cleanTitle(tab!.title)} #${r.tag}` : cleanTitle(tab!.title),
+                  }),
                 )}
             >
-              {t('popup.downloadCreator')}
+              {t(r.tag ? 'popup.downloadTag' : 'popup.downloadCreator')}
             </Button>
           {/if}
           <div class="row">
@@ -320,6 +330,11 @@
     font-weight: 800;
     letter-spacing: -0.03em;
     line-height: 1.3;
+  }
+  .ctx-tag {
+    overflow-wrap: anywhere;
+    font-size: var(--fs-sm);
+    font-weight: 700;
   }
   .ctx,
   .ctx-actions {

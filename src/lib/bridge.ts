@@ -8,11 +8,26 @@
  * with its services qualified the same way (`patreon@kemono`), so the app
  * downloads exactly what the extension would have.
  */
-import type { JobOptions, JobRequest, JobSummary } from './jobs/types';
+import type { CreatorRequest } from './jobs/creator';
+import type { JobOptions, JobRequest, JobSummary, PostRef } from './jobs/types';
 
 export const BRIDGE_PORTS: readonly number[] = [49517, 49518, 49519];
 /** How long to wait for the app before deciding it is not running. */
 export const BRIDGE_TIMEOUT_MS = 1500;
+/** Posts named per job, well within the 2 MB the app reads. */
+export const REFS_PER_JOB = 5000;
+
+/**
+ * Whether the app picks out a tag's posts itself (2.5.0 and later). An older
+ * one ignores `tag` and would download the whole creator, so anything that is
+ * not plainly a later version counts as older.
+ */
+export function appReadsTags(version: string | null): boolean {
+  const match = /^(\d+)\.(\d+)\.\d+$/.exec(version ?? '');
+  if (!match) return false;
+  const major = Number(match[1]);
+  return major > 2 || (major === 2 && Number(match[2]) >= 5);
+}
 
 export interface BridgeState {
   token: string | null;
@@ -51,7 +66,8 @@ export class BridgeError extends Error {
       | 'forbidden'
       | 'http'
       | 'network'
-      | 'unknown-action',
+      | 'unknown-action'
+      | 'tag-list',
     message?: string,
   ) {
     super(message ?? code);
@@ -107,6 +123,7 @@ export function toAppRequest(request: JobRequest): Record<string, unknown> {
         service: request.service,
         creatorId: request.creatorId,
         query: request.query ?? null,
+        ...(request.tag ? { tag: request.tag } : {}),
         ...(request.postIds ? { postIds: request.postIds } : {}),
         since: request.since ?? null,
         options,
@@ -118,6 +135,8 @@ export interface BridgeDeps {
   fetch: typeof fetch;
   load: () => Promise<BridgeState>;
   save: (state: BridgeState) => Promise<void>;
+  /** The creator's name and the posts a request means, read from the site. */
+  list: (request: CreatorRequest) => Promise<{ name: string; refs: PostRef[] }>;
   timeoutMs?: number;
 }
 
@@ -271,6 +290,37 @@ export class AppBridge {
 
   /** Queues a download in the app. */
   async send(request: JobRequest): Promise<{ jobId: string; duplicate: boolean }> {
+    if (request.kind === 'creator' && request.tag) {
+      const status = await this.status();
+      if (!status.running) throw new BridgeError('not-running');
+      if (!appReadsTags(status.version)) return this.sendByPost(request);
+    }
+    return this.queue(request);
+  }
+
+  /** A tag's posts named one by one, for an app that would take them all. */
+  private async sendByPost(
+    request: CreatorRequest,
+  ): Promise<{ jobId: string; duplicate: boolean }> {
+    const found = await this.deps.list(request).catch(() => null);
+    if (!found || found.refs.length === 0) throw new BridgeError('tag-list');
+    const { service, creatorId: id } = request;
+    const results = [];
+    for (let from = 0; from < found.refs.length; from += REFS_PER_JOB) {
+      results.push(
+        await this.queue({
+          kind: 'refs',
+          title: `${found.name} #${request.tag}`,
+          creator: { service, id, name: found.name },
+          refs: found.refs.slice(from, from + REFS_PER_JOB),
+          options: request.options,
+        }),
+      );
+    }
+    return { jobId: results[0]!.jobId, duplicate: results.every((r) => r.duplicate) };
+  }
+
+  private async queue(request: JobRequest): Promise<{ jobId: string; duplicate: boolean }> {
     const response = await this.authed('/v1/jobs', { method: 'POST', body: toAppRequest(request) });
     const body = (await response.json()) as { jobId?: string; duplicate?: boolean };
     if (!body.jobId) throw new BridgeError('http', 'No job id in the answer');

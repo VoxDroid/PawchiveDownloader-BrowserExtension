@@ -39,6 +39,7 @@ describe.skipIf(!dir)('bridge contract with the real desktop app', () => {
       save: async (next) => {
         state = next;
       },
+      list: async () => ({ name: '', refs: [] }),
       timeoutMs: 3000,
     });
 

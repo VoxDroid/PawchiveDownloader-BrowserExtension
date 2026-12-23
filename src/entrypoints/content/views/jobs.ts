@@ -53,10 +53,13 @@ export async function queueJob(
         toast(sent.duplicate ? t('bridge.sentDuplicate') : t('bridge.sent'), 'success');
         return true;
       }
+      const code = sent && !sent.ok ? sent.code : null;
       toast(
-        sent && !sent.ok && sent.code === 'not-paired'
+        code === 'not-paired'
           ? t('bridge.fallbackUnpaired')
-          : t('bridge.fallback'),
+          : code === 'tag-list'
+            ? t('bridge.fallbackTag')
+            : t('bridge.fallback'),
         'info',
       );
     }

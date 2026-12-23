@@ -86,6 +86,18 @@ export interface ClientOptions {
   onRetry?: (info: { url: string; attempt: number; delayMs: number; reason: string }) => void;
 }
 
+/**
+ * Whether a list entry may be one of the tag's posts. Sites that leave tags out
+ * of their lists cannot be checked; where an entry has them, they decide, so a
+ * site that ignores `tag` does not hand over everything. Case is ignored.
+ */
+function mayHaveTag(post: RawPost, tag: string): boolean {
+  if (!('tags' in post)) return true;
+  const wanted = tag.toLowerCase();
+  const tags: unknown = post.tags;
+  return Array.isArray(tags) && tags.some((t) => String(t).toLowerCase() === wanted);
+}
+
 export interface CreatorScanProgress {
   pages: number;
   posts: number;
@@ -222,37 +234,25 @@ export class PawchiveClient {
     return raw.map((r) => normalizeCreatorEntry(r, site)).filter(defined);
   }
 
+  /** A page of posts, and how many entries the site sent (paging goes by those). */
   async getCreatorPage(
     service: Service,
     creatorId: string,
     offset = 0,
     query: string | null = null,
     signal?: AbortSignal,
-  ): Promise<Post[]> {
-    return (await this.creatorPage(service, creatorId, offset, query, signal)).posts;
-  }
-
-  /** A page of posts, and how many entries the site sent (paging goes by those). */
-  private async creatorPage(
-    service: Service,
-    creatorId: string,
-    offset: number,
-    query: string | null,
-    signal?: AbortSignal,
+    tag: string | null = null,
   ): Promise<{ posts: Post[]; sent: number }> {
-    const raw = await this.json<RawPost[]>(
-      apiUrls.creatorPosts(service, creatorId, offset, query),
-      signal,
-    );
-    if (!Array.isArray(raw))
-      throw new ApiError(
-        'Unexpected posts response',
-        200,
-        apiUrls.creatorPosts(service, creatorId, offset, query),
-      );
+    const url = apiUrls.creatorPosts(service, creatorId, offset, query, tag);
+    const raw = await this.json<RawPost[]>(url, signal);
+    if (!Array.isArray(raw)) throw new ApiError('Unexpected posts response', 200, url);
     const site = siteOfService(service);
     // A broken entry is left out; the rest of the page still counts.
-    return { posts: raw.filter(isRawPost).map((p) => normalizePost(p, site)), sent: raw.length };
+    const posts = raw
+      .filter(isRawPost)
+      .filter((p) => !tag || mayHaveTag(p, tag))
+      .map((p) => normalizePost(p, site));
+    return { posts, sent: raw.length };
   }
 
   /** Every post of a creator, newest first, fetched page by page. */
@@ -261,6 +261,8 @@ export class PawchiveClient {
     creatorId: string,
     options: {
       query?: string | null;
+      /** Only posts with this tag. */
+      tag?: string | null;
       signal?: AbortSignal;
       maxPosts?: number;
       onProgress?: (progress: CreatorScanProgress, page: Post[]) => void;
@@ -274,12 +276,13 @@ export class PawchiveClient {
     let offset = 0;
     let pages = 0;
     for (;;) {
-      const { posts: page, sent } = await this.creatorPage(
+      const { posts: page, sent } = await this.getCreatorPage(
         service,
         creatorId,
         offset,
         options.query ?? null,
         options.signal,
+        options.tag ?? null,
       );
       pages += 1;
       for (const post of page) {

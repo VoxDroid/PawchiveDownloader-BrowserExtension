@@ -4,7 +4,7 @@
   import { slide } from 'svelte/transition';
   import { cubicOut } from 'svelte/easing';
   import { call } from '../../../lib/messages';
-  import { pageUrls } from '../../../lib/pawchive/urls';
+  import { pageUrls, parsePageUrl } from '../../../lib/pawchive/urls';
   import type { WatchEntry } from '../../../lib/watch';
   import { app, fmt, t } from '../../../ui/state/app.svelte';
   import { toast } from '../../../ui/state/toasts.svelte';
@@ -72,6 +72,8 @@
       const { added } = await call('watch:import', { lines: [link] });
       if (added) {
         toast(t('watch.addedCount', { count: added }), 'success');
+        const ref = parsePageUrl(link);
+        if (ref.kind === 'creator' && ref.tag) toast(t('watch.tagIgnored'), 'info');
         link = '';
         await load();
       } else toast(t('watch.addInvalid'), 'warning');
