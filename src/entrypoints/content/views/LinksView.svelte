@@ -8,10 +8,10 @@
     links: readonly string[];
     passwords: readonly string[];
     /** Names for links, where the site gives one; the others go by their host. */
-    names?: Record<string, string>;
+    names: Record<string, string>;
   }
 
-  let { links, passwords, names = {} }: Props = $props();
+  let { links, passwords, names }: Props = $props();
 
   // Every link here was read as an address before it was listed.
   const hostOf = (link: string) => new URL(link).hostname.replace(/^www\./, '');

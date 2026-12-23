@@ -327,9 +327,7 @@
             service={ref.service}
             creatorId={ref.creatorId}
             {tag}
-            title={tag
-              ? `${creator?.name ?? ref.creatorId} #${tag}`
-              : (creator?.name ?? ref.creatorId)}
+            title={named()}
           />
         {/key}
         <Button
