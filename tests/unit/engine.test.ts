@@ -876,3 +876,62 @@ describe('commonFolder', () => {
     expect(commonFolder([])).toBe('');
   });
 });
+
+describe('DownloadEngine: files that are only there for a limited time', () => {
+  const started = (h: ReturnType<typeof createHarness>) =>
+    h.downloads.all.map((d) => new URL(d.url, 'data:,').hostname);
+  const relayed = () => parseRelayLinks(relayHtml);
+  const plain = { saveContent: 'none', concurrency: 1 } as const;
+
+  it('go before others waiting, which keep their order; running ones go on', async () => {
+    const h = createHarness({ relay: relayed(), settings: plain });
+    await h.engine.init();
+    const first = await h.engine.create({ kind: 'posts', posts: [{ post }] });
+    await settle();
+    await h.engine.create({ kind: 'posts', posts: [{ post: preview }] });
+    await settle();
+    // The file under way is left to finish.
+    expect(h.downloads.running).toHaveLength(1);
+    expect(h.downloads.cancelled).toEqual([]);
+    expect(h.client.getRelayIndex).not.toHaveBeenCalled();
+
+    const temporary = h.engine
+      .list()
+      .map((j) => h.engine.get(j.id)!)
+      .find((j) => j.id !== first)!.items.length;
+    for (let i = 0; i < 20 && h.downloads.running.length; i++) {
+      h.downloads.finishAll();
+      await settle();
+    }
+    const hosts = started(h);
+    expect(hosts[0]).toBe('n1.pawchive.pw');
+    expect(hosts.slice(1, 1 + temporary).every((host) => host.startsWith('t'))).toBe(true);
+    expect(hosts.slice(1 + temporary)).toEqual([
+      'n1.pawchive.pw',
+      'n1.pawchive.pw',
+      'n4.pawchive.pw',
+      'n2.pawchive.pw',
+    ]);
+    // Asked for once, as before.
+    expect(h.client.getRelayIndex).toHaveBeenCalledOnce();
+  });
+
+  it('puts an archive holding one first, too', async () => {
+    const h = createHarness({ relay: relayed(), settings: plain });
+    await h.engine.init();
+    await h.engine.create({ kind: 'posts', posts: [{ post }] });
+    await settle();
+    await h.engine.create({ kind: 'posts', posts: [{ post }], options: { mode: 'zip' } });
+    await h.engine.create({ kind: 'posts', posts: [{ post: preview }], options: { mode: 'zip' } });
+    await settle();
+    expect(h.zip.run).not.toHaveBeenCalled();
+    h.downloads.finishAll();
+    await settle();
+    // The archive of preview-only files, not the older one of full files.
+    expect(h.zip.run).toHaveBeenCalledOnce();
+    const spec = (h.zip.run.mock.calls as unknown[][])[0]![0] as {
+      entries: Array<{ url?: string }>;
+    };
+    expect(spec.entries.every((e) => new URL(e.url!).hostname.startsWith('t'))).toBe(true);
+  });
+});

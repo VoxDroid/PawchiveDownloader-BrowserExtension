@@ -115,6 +115,12 @@ const FATAL_ERRORS = new Set([
   'ZIP_EMPTY',
 ]);
 
+/** Whether the item needs links that only work for a limited time (the relay). */
+function isTemporary(item: Item): boolean {
+  if (item.kind === 'zip') return item.entries.some((e) => e.source?.relay);
+  return item.kind === 'file' && item.source.relay;
+}
+
 /** Why a file could not be fetched: the server does not have it (any more). */
 const GONE = /^HTTP 4(04|10)$/;
 
@@ -568,16 +574,18 @@ export class DownloadEngine {
     const concurrency = this.deps.settings().concurrency;
     const now = this.now();
     let nextWake = Number.POSITIVE_INFINITY;
-    for (const job of this.jobs) {
-      if (job.status !== 'queued' && job.status !== 'running') continue;
-      for (const item of job.items) {
-        if (this.active.size >= concurrency) break;
-        if (item.status !== 'pending') continue;
-        if (item.notBefore && item.notBefore > now) {
-          nextWake = Math.min(nextWake, item.notBefore);
-          continue;
+    const open = this.jobs.filter((j) => j.status === 'queued' || j.status === 'running');
+    for (const temporary of [true, false]) {
+      for (const job of open) {
+        for (const item of job.items) {
+          if (this.active.size >= concurrency) break;
+          if (item.status !== 'pending' || isTemporary(item) !== temporary) continue;
+          if (item.notBefore && item.notBefore > now) {
+            nextWake = Math.min(nextWake, item.notBefore);
+            continue;
+          }
+          this.start(job, item);
         }
-        this.start(job, item);
       }
     }
     if (Number.isFinite(nextWake) && this.active.size < concurrency) {
