@@ -44,6 +44,7 @@ import { loadSettings, saveSettings, watchSettings } from '../lib/storage/settin
 import {
   applyCheck,
   createWatchEntry,
+  lookForLatePosts,
   markSeen,
   totalNew,
   watchKey,
@@ -347,9 +348,16 @@ export default defineBackground({
         const fresh: string[] = [];
         for (const target of targets) {
           let page: Awaited<ReturnType<typeof client.getCreatorPage>> | null = null;
+          let late: Awaited<ReturnType<typeof lookForLatePosts>> | undefined;
           let failure: unknown = null;
           try {
             page = await client.getCreatorPage(target.service, target.creatorId, 0);
+            late = await lookForLatePosts(target, page, {
+              updated: async () =>
+                (await client.getCreator(target.service, target.creatorId)).updated,
+              page: (offset) => client.getCreatorPage(target.service, target.creatorId, offset),
+            });
+            if (late.error) log.warn(`Could not look for late posts of ${target.name}`, late.error);
           } catch (error) {
             failure = error;
             log.warn(`Could not check ${target.name}`, error);
@@ -360,7 +368,7 @@ export default defineBackground({
             const current = entries.find((e) => e.key === target.key);
             if (!current) return entries;
             if (page) {
-              const result = applyCheck(current, page.posts);
+              const result = applyCheck(current, page.posts, Date.now(), late);
               newIds = result.found.map((p) => p.id);
               // Downloaded by itself: taken off the new posts in the same
               // step, so a click on "download new" meanwhile cannot queue

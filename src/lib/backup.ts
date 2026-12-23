@@ -136,6 +136,8 @@ export function coerceWatchlist(input: unknown): WatchEntry[] {
         newPosts,
         error: typeof r.error === 'string' ? r.error.slice(0, 500) : null,
         autoDownload: r.autoDownload === true,
+        ...(typeof r.updated === 'string' ? { updated: r.updated.slice(0, 40) } : {}),
+        ...(typeof r.lateAt === 'number' && Number.isFinite(r.lateAt) ? { lateAt: r.lateAt } : {}),
       };
     })
     .filter(defined);

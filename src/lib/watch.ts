@@ -1,4 +1,5 @@
 import type { Post } from './pawchive/types';
+import { PAGE_SIZE } from './pawchive/urls';
 
 /** A creator the user follows for new posts. */
 export interface WatchEntry {
@@ -14,6 +15,10 @@ export interface WatchEntry {
   error: string | null;
   /** Queue new posts for download automatically when found. */
   autoDownload: boolean;
+  /** The profile's `updated` as last followed up, to notice posts added late. */
+  updated?: string;
+  /** When the later pages were last read for them. */
+  lateAt?: number;
 }
 
 export interface NewPost {
@@ -24,6 +29,72 @@ export interface NewPost {
 }
 
 export const SEEN_LIMIT = 300;
+/** Pages read beyond the first one for posts added late. */
+export const LATE_PAGES = 4;
+/** At least this long between two such looks at one creator. */
+export const LATE_LOOK_MS = 24 * 60 * 60 * 1000;
+
+/** What looking for posts added late came to. */
+export interface LateLook {
+  /** Posts of the later pages that arrived since the stored time. */
+  posts: Post[];
+  /** The profile's time to remember; left out to look again next time. */
+  updated?: string;
+  lateAt?: number;
+  /** Why the look did not finish. */
+  error?: unknown;
+}
+
+/** The two things a look reads, both through the site's request limiter. */
+export interface LateSource {
+  updated(): Promise<string | null>;
+  page(offset: number): Promise<{ posts: Post[]; sent: number }>;
+}
+
+/** The site's clock, read the same way whether or not it names its zone. */
+function timeOf(value: string | null | undefined): number {
+  if (!value) return Number.NaN;
+  const local = /[T ]/.test(value) && !/(z|[+-]\d\d(:?\d\d)?)$/i.test(value);
+  return Date.parse(local ? `${value}Z` : value);
+}
+
+/**
+ * The site imports some posts long after their date, below newer ones, where a
+ * check of the first page never sees them. When there are more pages and the
+ * profile changed since the last time, reads a few of them and keeps what
+ * arrived since. The first time only remembers the profile's time. A site that
+ * leaves out either time costs nothing more. Never throws: what was found
+ * before a failure counts, and the time stays so that it is looked at again.
+ */
+export async function lookForLatePosts(
+  entry: WatchEntry,
+  first: { posts: readonly Post[]; sent: number },
+  site: LateSource,
+  now = Date.now(),
+): Promise<LateLook> {
+  const look: LateLook = { posts: [] };
+  if (first.sent < PAGE_SIZE || !first.posts.some((p) => p.added)) return look;
+  try {
+    const updated = await site.updated();
+    const latest = timeOf(updated);
+    if (!updated || Number.isNaN(latest)) return look;
+    const since = timeOf(entry.updated);
+    if (Number.isNaN(since)) return { posts: [], updated };
+    if (latest <= since) return look;
+    // Put off: the time is not stored, so nothing is lost.
+    if (entry.lateAt !== undefined && Math.abs(now - entry.lateAt) < LATE_LOOK_MS) return look;
+    look.lateAt = now;
+    for (let n = 1; n <= LATE_PAGES; n++) {
+      const page = await site.page(n * PAGE_SIZE);
+      look.posts.push(...page.posts.filter((p) => timeOf(p.added) > since));
+      if (page.sent < PAGE_SIZE) break;
+    }
+    look.updated = updated;
+  } catch (error) {
+    look.error = error;
+  }
+  return look;
+}
 
 export const watchKey = (service: string, creatorId: string): string => `${service}:${creatorId}`;
 
@@ -50,12 +121,13 @@ export function createWatchEntry(
 /**
  * Applies a fresh first page of a creator's posts (newest first). The first
  * check only records a baseline, so following a creator does not flag their
- * whole back catalogue as new.
+ * whole back catalogue as new. `late` holds what was added further down.
  */
 export function applyCheck(
   entry: WatchEntry,
   page: readonly Post[],
   now = Date.now(),
+  late: LateLook = { posts: [] },
 ): { entry: WatchEntry; found: NewPost[] } {
   const seen = new Set(entry.seenIds);
   // No good check yet: never checked, or every check so far failed (offline,
@@ -65,10 +137,11 @@ export function applyCheck(
     entry.seenIds.length === 0 && (entry.lastCheckedAt === null || entry.error !== null);
   // A page can list a post twice (the site's paging shifts while posts
   // are added); it is new once.
+  const posts = [...page, ...late.posts];
   const found: NewPost[] = baseline
     ? []
-    : page
-        .filter((post, i) => !seen.has(post.id) && page.findIndex((p) => p.id === post.id) === i)
+    : posts
+        .filter((post, i) => !seen.has(post.id) && posts.findIndex((p) => p.id === post.id) === i)
         .map((post) => ({
           id: post.id,
           title: post.title,
@@ -78,9 +151,17 @@ export function applyCheck(
 
   const known = new Set(entry.newPosts.map((p) => p.id));
   const newPosts = [...found.filter((p) => !known.has(p.id)), ...entry.newPosts];
-  const seenIds = [...new Set([...page.map((p) => p.id), ...entry.seenIds])].slice(0, SEEN_LIMIT);
+  const seenIds = [...new Set([...posts.map((p) => p.id), ...entry.seenIds])].slice(0, SEEN_LIMIT);
   return {
-    entry: { ...entry, seenIds, newPosts, lastCheckedAt: now, error: null },
+    entry: {
+      ...entry,
+      seenIds,
+      newPosts,
+      lastCheckedAt: now,
+      error: null,
+      ...(late.updated !== undefined ? { updated: late.updated } : {}),
+      ...(late.lateAt !== undefined ? { lateAt: late.lateAt } : {}),
+    },
     found: found.filter((p) => !known.has(p.id)),
   };
 }
