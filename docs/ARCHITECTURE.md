@@ -54,7 +54,8 @@ Chrome, Edge and Firefox packages.
    `post.json`. Files already downloaded (by content hash) are skipped. When
    none of the posts can be loaded (offline, the site down), the job fails and
    keeps its request, so Retry looks them up again.
-3. `pump()` starts pending items up to the concurrency setting. Each file
+3. `pump()` starts pending items up to the concurrency setting, preview-only
+   files first, since they are only there for a limited time. Each file
    waits for a `SiteLimiter` slot, then goes to `browser.downloads`. Preview-
    only files first look up their temporary relay link on the post page.
 4. `downloads.onChanged` settles items (and `downloads.onErased`, when a
@@ -81,7 +82,13 @@ running browser downloads are re-attached and lost ones restarted.
 - Files marked `preview_only` have no permanent URL. The post page links them
   to signed relay URLs (`t4.pawchive.pw/f/...?e=<expiry>&s=<sig>`), parsed
   without a DOM in `src/lib/pawchive/relay.ts` so it works in the worker.
-- Listings page by 50 with `?o=`.
+- Listings page by 50 with `?o=`, and `?tag=` keeps only that tag's posts.
+  The posts received are checked against their own `tags` too
+  (`src/lib/pawchive/client.ts`), so a site ignoring `tag` cannot turn a tag
+  download into a whole creator.
+- A post may be imported long after its date and so land below newer ones.
+  When the profile's `updated` moves, the watchlist reads a few further pages
+  and takes what was `added` since (`lookForLatePosts`, `src/lib/watch.ts`).
 
 ## Politeness
 

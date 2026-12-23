@@ -6,6 +6,28 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Tag links.** A creator's address with `?tag=` means only the posts with
+  that tag: they are what is listed, counted and downloaded, from the panel,
+  the popup, the right-click menu and your favorites. The panel names the tag
+  and offers all posts instead. The watchlist still follows the whole creator.
+  A desktop app older than 2.5.0 is handed the tag's posts one by one, so it
+  does not take everything.
+- The video or page a post embeds is listed with its outside links and saved
+  to `links.txt`, once.
+
+### Changed
+
+- Preview-only files, which are only there for a limited time, are downloaded
+  before other files waiting in the queue. Downloads under way are left alone.
+
+### Fixed
+
+- The watchlist finds posts the site adds late, under an older date than posts
+  already there. When a creator with more than one page of posts changes, up to
+  four further pages are read, at most once a day.
+
 ## [1.3.0] - 2026-12-24
 
 ### Added
