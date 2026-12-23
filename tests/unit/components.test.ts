@@ -24,6 +24,7 @@ function job(overrides: Partial<JobSummary> = {}): JobSummary {
       done: 1,
       failed: 1,
       skipped: 1,
+      gone: 0,
       cancelled: 0,
       active: 1,
       bytes: 2_097_152,

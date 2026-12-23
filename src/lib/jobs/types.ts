@@ -4,7 +4,7 @@ import type { ConflictAction, ContentFormat, DownloadMode, PreviewOnlyAction } f
 export type JobStatus =
   'resolving' | 'queued' | 'running' | 'paused' | 'done' | 'failed' | 'cancelled';
 export type ItemStatus = 'pending' | 'active' | 'done' | 'failed' | 'skipped' | 'cancelled';
-export type SkipReason = 'duplicate' | 'preview-only' | 'no-relay' | 'too-large' | 'empty';
+export type SkipReason = 'duplicate' | 'preview-only' | 'no-relay' | 'too-large' | 'empty' | 'gone';
 
 export interface JobOptions {
   mode: DownloadMode;
@@ -26,6 +26,8 @@ export interface JobOptions {
   zipMaxSizeMb: number;
   zipVideosSeparately: boolean;
   zipSeparateOverMb: number;
+  /** Downloaded again on purpose: files remembered as gone are asked for anyway. */
+  askAgain?: boolean;
 }
 
 export interface PostRef {
@@ -84,6 +86,10 @@ interface ItemBase {
   failedAt?: number;
   /** Automatic retries it has had. */
   autoRetries?: number;
+  /** It failed because the server does not have the file: not tried by itself. */
+  gone?: boolean;
+  /** Retried by hand, so asked for even when remembered as gone. */
+  askAgain?: boolean;
 }
 
 export interface FileItem extends ItemBase {
@@ -125,6 +131,8 @@ export interface JobStats {
   done: number;
   failed: number;
   skipped: number;
+  /** Of the skipped, those no longer on the site: a retry asks for them again. */
+  gone: number;
   cancelled: number;
   active: number;
   bytes: number;

@@ -43,6 +43,7 @@
   "skip.no-relay": "Временная ссылка недоступна",
   "skip.empty": "Нечего сохранять",
   "skip.too-large": "Слишком большой для архива",
+  "skip.gone": "Больше нет на сайте",
   "category.image": "Изображения",
   "category.video": "Видео",
   "category.audio": "Аудио",

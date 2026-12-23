@@ -556,6 +556,7 @@ describe('DownloadEngine: archives with missing files', () => {
       ...post.files[0]!,
       index: i + 1,
       name,
+      hash: `${i}`,
       ext: 'jpg',
       thumbnailUrl: `https://img.pawchive.pw/thumbnail/${i}.jpg`,
     }));

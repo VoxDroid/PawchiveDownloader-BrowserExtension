@@ -68,6 +68,14 @@ Chrome, Edge and Firefox packages.
 5. When nothing is pending, the job is finished, recorded in IndexedDB
    history, and a notification is shown.
 
+A file whose server answers `404` or `410` is remembered for 7 days
+(`src/lib/gone.ts`, at most 2,000, by content hash, else by address, in
+`local:gone`, not part of backups) and skipped by later downloads, or replaced
+by its thumbnail. The browser does not report the status, so after a
+`SERVER_BAD_CONTENT` or `SERVER_FAILED` interruption the file's first byte is
+asked for once. Temporary relay links are never remembered. Retry and
+downloading again on purpose (`askAgain`) ask anyway.
+
 The queue is saved to `storage.local`, so after the browser stops the worker,
 running browser downloads are re-attached and lost ones restarted.
 

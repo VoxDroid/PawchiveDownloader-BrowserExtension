@@ -409,6 +409,7 @@ export function computeStats(items: readonly Item[]): JobStats {
     done: 0,
     failed: 0,
     skipped: 0,
+    gone: 0,
     cancelled: 0,
     active: 0,
     bytes: 0,
@@ -425,6 +426,7 @@ export function computeStats(items: readonly Item[]): JobStats {
         break;
       case 'skipped':
         stats.skipped += 1;
+        if (item.skipReason === 'gone') stats.gone += 1;
         break;
       case 'cancelled':
         stats.cancelled += 1;

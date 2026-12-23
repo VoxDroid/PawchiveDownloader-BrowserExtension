@@ -20,6 +20,7 @@ import { SiteLimiter } from '../lib/net/limiter';
 import { ApiError, PawchiveClient } from '../lib/pawchive/client';
 import { AppBridge, BridgeError, EMPTY_BRIDGE, type BridgeState } from '../lib/bridge';
 import { favoriteKey, parseFavorites, type Favorite } from '../lib/favorites';
+import { GoneFiles, type GoneFile } from '../lib/gone';
 import {
   coerceFavorites,
   coerceHistory,
@@ -78,10 +79,13 @@ const favoritesItem = storage.defineItem<Favorite[]>('local:favorites', { fallba
 /** Posts opened before, newest first (read markers). */
 const readsItem = storage.defineItem<string[]>('local:reads', { fallback: [] });
 const MAX_READS = 20_000;
+/** Files no longer on the site (see lib/gone.ts). Not part of backups. */
+const goneItem = storage.defineItem<GoneFile[]>('local:gone', { fallback: [] });
 
 const editWatchlist = editor(watchItem);
 const editFavorites = editor(favoritesItem);
 const editReads = editor(readsItem);
+const goneFiles = new GoneFiles(goneItem);
 
 export default defineBackground({
   type: 'module',
@@ -189,9 +193,26 @@ export default defineBackground({
       }
     }
 
+    /** What a file's server answers, asking for its first byte only. */
+    async function fileStatus(url: string): Promise<number | null> {
+      try {
+        const response = await fetch(url, {
+          headers: { Range: 'bytes=0-0' },
+          signal: AbortSignal.timeout(10_000),
+        });
+        void response.body?.cancel();
+        limiter.note(url, response.status, response.headers.get('Retry-After'));
+        return response.status;
+      } catch {
+        return null;
+      }
+    }
+
     const engine = new DownloadEngine({
       client,
       limiter,
+      gone: goneFiles,
+      statusOf: fileStatus,
       settings: () => settings,
       log: logbook.logger('engine'),
       zip: IS_FIREFOX ? localZipPort(limiter) : offscreen!,
@@ -667,7 +688,7 @@ export default defineBackground({
           title: entry.title,
           creator: entry.creator,
           refs: entry.refs,
-          options: { mode: entry.mode, skipDownloaded: false },
+          options: { mode: entry.mode, skipDownloaded: false, askAgain: true },
         });
       },
       // The panel on the site cannot use the downloads API itself.

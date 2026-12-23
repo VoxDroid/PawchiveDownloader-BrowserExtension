@@ -216,6 +216,7 @@ describe('computeStats', () => {
       done: 1,
       failed: 1,
       skipped: 1,
+      gone: 0,
       cancelled: 1,
       active: 1,
       bytes: 105,

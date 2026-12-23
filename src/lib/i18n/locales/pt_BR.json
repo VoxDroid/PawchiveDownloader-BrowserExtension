@@ -42,6 +42,7 @@
   "skip.no-relay": "Nenhum link temporário disponível",
   "skip.empty": "Nada para salvar",
   "skip.too-large": "Grande demais para o arquivo",
+  "skip.gone": "Não está mais no site",
   "category.image": "Imagens",
   "category.video": "Vídeos",
   "category.audio": "Áudio",

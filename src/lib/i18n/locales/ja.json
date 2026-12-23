@@ -40,6 +40,7 @@
   "skip.no-relay": "一時リンクがありません",
   "skip.empty": "保存するものがありません",
   "skip.too-large": "書庫に入れるには大きすぎます",
+  "skip.gone": "サイトにはもうありません",
   "category.image": "画像",
   "category.video": "動画",
   "category.audio": "音声",

@@ -102,7 +102,7 @@
         />
       {/if}
       <!-- (Cancelled before anything was found: a retry looks again.) -->
-      {#if finished && (s.failed > 0 || s.cancelled > 0 || job.status === 'failed' || (job.status === 'cancelled' && !s.total))}
+      {#if finished && (s.failed > 0 || s.gone > 0 || s.cancelled > 0 || job.status === 'failed' || (job.status === 'cancelled' && !s.total))}
         <IconButton size="sm" icon="retry" label={t('common.retry')} onclick={() => act('retry')} />
       {/if}
       {#if finished}

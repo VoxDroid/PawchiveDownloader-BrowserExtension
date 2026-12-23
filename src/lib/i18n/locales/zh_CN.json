@@ -40,6 +40,7 @@
   "skip.no-relay": "没有可用的临时链接",
   "skip.empty": "没有可保存的内容",
   "skip.too-large": "太大，无法放入压缩包",
+  "skip.gone": "网站上已没有该文件",
   "category.image": "图片",
   "category.video": "视频",
   "category.audio": "音频",

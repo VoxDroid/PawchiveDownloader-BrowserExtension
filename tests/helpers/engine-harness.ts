@@ -1,4 +1,5 @@
 import { vi } from 'vitest';
+import { GoneFiles, type GoneFile } from '../../src/lib/gone';
 import { DownloadEngine, type DownloadSnapshot, type EngineDeps } from '../../src/lib/jobs/engine';
 import type { Job } from '../../src/lib/jobs/types';
 import { SiteLimiter } from '../../src/lib/net/limiter';
@@ -176,6 +177,14 @@ export function createHarness(options: HarnessOptions = {}) {
     })),
   };
 
+  const gone = new GoneFiles({
+    getValue: async () => goneList,
+    setValue: async (list) => {
+      goneList = list;
+    },
+  });
+  let goneList: GoneFile[] = [];
+  const statusOf = vi.fn(async (_url: string): Promise<number | null> => null);
   const onFinished = vi.fn();
   const limiter = new SiteLimiter({
     maxActive: 5,
@@ -192,6 +201,8 @@ export function createHarness(options: HarnessOptions = {}) {
       revoke: () => revoked.push('text'),
     }),
     settings: () => settings,
+    gone,
+    statusOf,
     store: {
       load: async () => structuredClone(saved),
       save: async (jobs) => {
@@ -236,6 +247,9 @@ export function createHarness(options: HarnessOptions = {}) {
     limiter,
     settings,
     onFinished,
+    gone,
+    statusOf,
+    goneList: () => goneList,
     saved: () => saved,
   };
 }

@@ -22,6 +22,10 @@ All notable changes to this project are documented here. The format follows
   files) and in a creator's list (the picked posts), a text file with the
   address of each file, one a line. Preview-only files have no lasting address,
   so they are left out and counted.
+- **Files that are gone are not asked for again.** When a file's server says it
+  does not have it, later downloads skip it for 7 days as "No longer on the
+  site", and take its preview where there is one. Retry, "Download again" from
+  the history and unticking "Skip already downloaded" ask again.
 - The video or page a post embeds is listed with its outside links and saved
   to `links.txt`, once. The desktop app gets it too.
 

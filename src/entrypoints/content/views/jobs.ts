@@ -15,6 +15,8 @@ export function choiceOptions(choice: FooterChoice): Partial<JobOptions> {
     mode: choice.mode,
     saveContent: choice.saveText ? content : 'none',
     skipDownloaded: choice.skipDownloaded,
+    // Unticked for this download: that is downloading again on purpose.
+    ...(app.settings.skipDownloaded && !choice.skipDownloaded ? { askAgain: true } : {}),
   };
 }
 

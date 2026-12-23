@@ -1,3 +1,4 @@
+import { goneKey, type GoneFiles } from '../gone';
 import type { Logger } from '../log';
 import { abortError, isAbortError, type Release, type SiteLimiter } from '../net/limiter';
 import type { PawchiveClient } from '../pawchive/client';
@@ -85,6 +86,10 @@ export interface EngineDeps {
   zip: ZipPort;
   textUrl(text: string, mime: string): Promise<ObjectUrl>;
   settings(): Settings;
+  /** Files remembered as no longer on the site. */
+  gone: Pick<GoneFiles, 'load' | 'has' | 'add' | 'delete'>;
+  /** The status a file's own server answers its address with, or null. */
+  statusOf(url: string): Promise<number | null>;
   store: { load(): Promise<Job[]>; save(jobs: Job[]): Promise<void> };
   history: {
     knownHashes(hashes: string[]): Promise<Set<string>>;
@@ -114,6 +119,8 @@ const FATAL_ERRORS = new Set([
   'SERVER_BAD_CONTENT',
   // The builder tried every file as often as it may.
   'ZIP_EMPTY',
+  // The server said it does not have the file.
+  'GONE',
 ]);
 
 /** Whether the item needs links that only work for a limited time (the relay). */
@@ -124,6 +131,8 @@ function isTemporary(item: Item): boolean {
 
 /** Why a file could not be fetched: the server does not have it (any more). */
 const GONE = /^HTTP 4(04|10)$/;
+/** Interrupt reasons behind which the server may have said exactly that. */
+const MAY_BE_GONE = new Set(['SERVER_BAD_CONTENT', 'SERVER_FAILED']);
 
 interface Active {
   jobId: string;
@@ -213,6 +222,9 @@ export class DownloadEngine {
   async init(): Promise<void> {
     if (this.loaded) return;
     this.loaded = true;
+    await this.deps.gone
+      .load()
+      .catch((error) => this.deps.log.warn('Could not load the missing files', error));
     this.jobs = await this.deps.store.load().catch((error) => {
       this.deps.log.error('Could not load saved jobs', error);
       return [];
@@ -606,7 +618,7 @@ export class DownloadEngine {
   }
 
   /** Re-attaches to a browser download that survived a restart. */
-  private adopt(job: Job, item: Item, { id: downloadId, state: was }: DownloadSnapshot): void {
+  private adopt(job: Job, item: FileItem, { id: downloadId, state: was }: DownloadSnapshot): void {
     const active: Active = {
       jobId: job.id,
       itemId: item.id,
@@ -617,8 +629,7 @@ export class DownloadEngine {
     void (async () => {
       if (was === 'in_progress')
         active.release = await this.deps.limiter.acquire(siteUrlOf(item), active.abort.signal);
-      const state = await this.waitFor(downloadId, item);
-      await this.finishDownload(item, state);
+      await this.finishFile(item, downloadId, active);
     })()
       .then(() => this.settle(job, item, active, null))
       .catch((error: unknown) => this.settle(job, item, active, error));
@@ -675,6 +686,15 @@ export class DownloadEngine {
       return;
     }
 
+    if (this.knownGone(job, item, item.source, item.hash)) {
+      if (!this.fallBackToThumbnail(job, item, 'No longer on the site')) {
+        backToFullFile(item);
+        item.status = 'skipped';
+        item.skipReason = 'gone';
+      }
+      return;
+    }
+
     let url = item.source.url;
     if (item.source.relay) {
       url = await this.relayUrl(item.post, item.source, active.abort.signal);
@@ -693,7 +713,56 @@ export class DownloadEngine {
     });
     item.downloadId = id;
     this.persist(true);
-    await this.finishDownload(item, await this.waitFor(id, item));
+    await this.finishFile(item, id, active);
+  }
+
+  /** Whether the file is remembered as gone, in a download that does not ask again. */
+  private knownGone(job: Job, item: Item, source: FileSource, hash: string | null): boolean {
+    // Temporary links say nothing lasting about a file.
+    if (job.options.askAgain || item.askAgain || source.relay || !source.url) return false;
+    return this.deps.gone.has(goneKey(hash, source.url));
+  }
+
+  /**
+   * Waits for a file's download. The browser does not say what the server
+   * answered, so after a failure the file's address is asked once: only a 404
+   * or 410 from there counts as gone.
+   */
+  private async finishFile(item: FileItem, id: number, active: Active): Promise<void> {
+    try {
+      await this.finishDownload(item, await this.waitFor(id, item));
+    } catch (error) {
+      const { url, relay } = item.source;
+      if (relay || !url || !MAY_BE_GONE.has((error as { code: string }).code)) throw error;
+      // The transfer is over: its slot must not hold up the pacing.
+      active.release?.();
+      await this.deps.limiter.pace(url, active.abort.signal);
+      const status = await this.deps.statusOf(url);
+      if (status !== 404 && status !== 410) throw error;
+      await this.remember(item.hash, url);
+      throw Object.assign(new Error(`HTTP ${status}`), { code: 'GONE' });
+    }
+  }
+
+  private async remember(hash: string | null, url: string): Promise<void> {
+    await this.deps.gone
+      .add(goneKey(hash, url))
+      .catch((error) => this.deps.log.warn('Could not remember a missing file', error));
+  }
+
+  /** A file asked for again that was there after all. */
+  private forgetGone(job: Job, item: Item): void {
+    if (!job.options.askAgain && !item.askAgain) return;
+    const files =
+      item.kind === 'file'
+        ? [item]
+        : item.kind === 'zip'
+          ? item.entries.filter((e) => !item.missing?.includes(e.name))
+          : [];
+    for (const { source, hash } of files) {
+      if (source && !source.relay && source.url)
+        void this.deps.gone.delete(goneKey(hash, source.url)).catch(() => undefined);
+    }
   }
 
   /** The text of a comments or announcements item, or null when there is none. */
@@ -726,7 +795,8 @@ export class DownloadEngine {
         continue;
       let any = false;
       for (const item of job.items) {
-        if (item.status !== 'failed' || item.failedAt === undefined) continue;
+        // Asking again for a file that is gone is left to the user.
+        if (item.status !== 'failed' || item.failedAt === undefined || item.gone) continue;
         if ((item.autoRetries ?? 0) >= max || now - item.failedAt < afterMs) continue;
         item.status = 'pending';
         item.attempts = 0;
@@ -803,9 +873,15 @@ export class DownloadEngine {
 
     const entries: ZipSpec['entries'] = [];
     const noRelay = new Set<string>();
+    // Left out of the archive, and listed beside it like the failed ones.
+    const gone: ZipEntry[] = [];
     for (const entry of item.entries) {
       if (entry.text !== undefined) {
         entries.push({ name: entry.name, text: entry.text, category: entry.category });
+        continue;
+      }
+      if (entry.source && this.knownGone(job, item, entry.source, entry.hash)) {
+        gone.push(entry);
         continue;
       }
       let url = entry.source?.url ?? null;
@@ -852,7 +928,15 @@ export class DownloadEngine {
       for (const part of result.parts) part.revoke();
     }
     item.totalBytes = item.bytes = result.parts.reduce((sum, p) => sum + p.size, 0);
-    item.missing = [...result.failed, ...result.deferred].map((f) => f.name);
+    item.missing = [...result.failed, ...result.deferred, ...gone].map((f) => f.name);
+    const lost = new Set<string>();
+    for (const { name, error } of result.failed) {
+      const entry = item.entries.find((e) => e.name === name);
+      const source = entry?.source;
+      if (!GONE.test(error) || !source?.url || source.relay) continue;
+      lost.add(name);
+      await this.remember(entry!.hash, source.url);
+    }
     if (result.failed.length)
       log.warn(
         `${result.failed.length} files missing from ${item.label}`,
@@ -897,6 +981,7 @@ export class DownloadEngine {
     const taken = pathsOf({ items: [...job.items, ...extras] });
     for (const [i, { name, error }] of result.failed.entries()) {
       const extra = extras[result.deferred.length + i] as FileItem;
+      if (lost.has(name)) extra.gone = true;
       if (noRelay.has(name)) {
         extra.status = 'skipped';
         extra.skipReason = 'no-relay';
@@ -917,7 +1002,8 @@ export class DownloadEngine {
       item.status = 'skipped';
       item.skipReason = 'empty';
     }
-    job.items.push(...extras);
+    // Each takes its thumbnail or is skipped when its turn comes.
+    job.items.push(...extras, ...gone.map((e) => beside(e.name, e.source!, 0)));
   }
 
   private waitFor(downloadId: number, item: Item): Promise<DownloadSnapshot> {
@@ -990,7 +1076,10 @@ export class DownloadEngine {
 
     if (error === null) {
       if (item.status === 'active') item.status = 'done';
-      if (item.status === 'done') this.recordDone(job, item);
+      if (item.status === 'done') {
+        this.recordDone(job, item);
+        this.forgetGone(job, item);
+      }
     } else if (job.status === 'cancelled') {
       item.status = 'cancelled';
     } else if (active.stopping || isAbortError(error)) {
@@ -1016,6 +1105,7 @@ export class DownloadEngine {
           item.status = 'failed';
           item.error = message;
           item.failedAt = this.now();
+          item.gone = code === 'GONE';
           log.warn(`Failed: ${item.label}`, message);
         }
       } else {
@@ -1172,12 +1262,19 @@ export class DownloadEngine {
           break;
         }
         for (const item of job.items) {
-          if (item.status === 'failed' || item.status === 'cancelled') {
+          if (
+            item.status === 'failed' ||
+            item.status === 'cancelled' ||
+            item.skipReason === 'gone'
+          ) {
             backToFullFile(item);
             item.status = 'pending';
             item.attempts = 0;
             item.error = undefined;
+            item.skipReason = undefined;
             item.notBefore = undefined;
+            item.gone = undefined;
+            item.askAgain = true;
           }
         }
         job.status = 'queued';
