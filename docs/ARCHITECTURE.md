@@ -89,6 +89,7 @@ running browser downloads are re-attached and lost ones restarted.
 - A post may be imported long after its date and so land below newer ones.
   When the profile's `updated` moves, the watchlist reads a few further pages
   and takes what was `added` since (`lookForLatePosts`, `src/lib/watch.ts`).
+  More than 25 of those at once are listed but not downloaded by themselves.
 
 ## Politeness
 

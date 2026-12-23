@@ -26,7 +26,9 @@ All notable changes to this project are documented here. The format follows
 
 - The watchlist finds posts the site adds late, under an older date than posts
   already there. When a creator with more than one page of posts changes, up to
-  four further pages are read, at most once a day.
+  four further pages are read, at most once a day. With automatic downloads
+  on, more than 25 posts found that way at once (a back catalogue imported in
+  one go) are listed as new without being downloaded by themselves.
 
 ## [1.3.0] - 2026-12-24
 

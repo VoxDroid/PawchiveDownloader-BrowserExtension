@@ -33,6 +33,8 @@ export const SEEN_LIMIT = 300;
 export const LATE_PAGES = 4;
 /** At least this long between two such looks at one creator. */
 export const LATE_LOOK_MS = 24 * 60 * 60 * 1000;
+/** More late posts than this are a bulk import, not to be downloaded unasked. */
+export const LATE_AUTO_LIMIT = 25;
 
 /** What looking for posts added late came to. */
 export interface LateLook {
@@ -122,13 +124,14 @@ export function createWatchEntry(
  * Applies a fresh first page of a creator's posts (newest first). The first
  * check only records a baseline, so following a creator does not flag their
  * whole back catalogue as new. `late` holds what was added further down.
+ * `auto` names the found posts that automatic downloading may take.
  */
 export function applyCheck(
   entry: WatchEntry,
   page: readonly Post[],
   now = Date.now(),
   late: LateLook = { posts: [] },
-): { entry: WatchEntry; found: NewPost[] } {
+): { entry: WatchEntry; found: NewPost[]; auto: string[] } {
   const seen = new Set(entry.seenIds);
   // No good check yet: never checked, or every check so far failed (offline,
   // the site down). A failed first check must not turn the next good one
@@ -150,7 +153,11 @@ export function applyCheck(
         }));
 
   const known = new Set(entry.newPosts.map((p) => p.id));
-  const newPosts = [...found.filter((p) => !known.has(p.id)), ...entry.newPosts];
+  const added = found.filter((p) => !known.has(p.id));
+  const onPage = new Set(page.map((p) => p.id));
+  const many = added.filter((p) => !onPage.has(p.id)).length > LATE_AUTO_LIMIT;
+  const auto = added.filter((p) => !many || onPage.has(p.id)).map((p) => p.id);
+  const newPosts = [...added, ...entry.newPosts];
   const seenIds = [...new Set([...posts.map((p) => p.id), ...entry.seenIds])].slice(0, SEEN_LIMIT);
   return {
     entry: {
@@ -162,7 +169,8 @@ export function applyCheck(
       ...(late.updated !== undefined ? { updated: late.updated } : {}),
       ...(late.lateAt !== undefined ? { lateAt: late.lateAt } : {}),
     },
-    found: found.filter((p) => !known.has(p.id)),
+    found: added,
+    auto,
   };
 }
 

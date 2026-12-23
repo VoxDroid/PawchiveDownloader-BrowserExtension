@@ -364,6 +364,7 @@ export default defineBackground({
           }
           let entry: WatchEntry | null = null;
           let newIds: string[] = [];
+          let autoIds: string[] = [];
           await editWatchlist((entries) => {
             const current = entries.find((e) => e.key === target.key);
             if (!current) return entries;
@@ -373,7 +374,8 @@ export default defineBackground({
               // Downloaded by itself: taken off the new posts in the same
               // step, so a click on "download new" meanwhile cannot queue
               // them a second time.
-              entry = current.autoDownload ? markSeen(result.entry, newIds) : result.entry;
+              autoIds = current.autoDownload ? result.auto : [];
+              entry = markSeen(result.entry, autoIds);
             } else {
               entry = {
                 ...current,
@@ -389,12 +391,12 @@ export default defineBackground({
           found += newIds.length;
           fresh.push(checked.name);
           log.info(`${newIds.length} new posts from ${checked.name}`);
-          if (checked.autoDownload) {
+          if (autoIds.length > 0) {
             await engine.create({
               kind: 'creator',
               service: checked.service,
               creatorId: checked.creatorId,
-              postIds: newIds,
+              postIds: autoIds,
             });
           }
         }

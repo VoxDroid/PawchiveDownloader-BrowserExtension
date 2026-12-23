@@ -7,6 +7,7 @@ import type { Post } from '../../src/lib/pawchive/types';
 import {
   applyCheck,
   createWatchEntry,
+  LATE_AUTO_LIMIT,
   LATE_LOOK_MS,
   lookForLatePosts,
   type LateSource,
@@ -153,6 +154,22 @@ describe('a check with what was found late', () => {
     expect(result.entry).toMatchObject({ updated: AFTER, lateAt: NOW });
     expect(result.entry.seenIds).toEqual(['newer', 'new', 'late', 'old']);
     expect(applyCheck(result.entry, [post('late')], NOW).found).toEqual([]);
+  });
+
+  it('queues late posts by itself only when there are few of them', () => {
+    const late = (count: number) => ({
+      posts: Array.from({ length: count }, (_, i) => post(`late${i}`)),
+    });
+    const ids = (count: number) => late(count).posts.map((p) => p.id);
+
+    const few = applyCheck(entry(), [post('newer')], NOW, late(LATE_AUTO_LIMIT));
+    expect(few.auto).toEqual(['newer', ...ids(25)]);
+
+    // A bulk import: all are listed, and only the first page's are queued.
+    const many = applyCheck(entry(), [post('newer')], NOW, late(LATE_AUTO_LIMIT + 1));
+    expect(many.found).toHaveLength(27);
+    expect(many.entry.newPosts.map((p) => p.id)).toEqual(['newer', ...ids(26)]);
+    expect(many.auto).toEqual(['newer']);
   });
 
   it('leaves the stored times when there is nothing to store', () => {
