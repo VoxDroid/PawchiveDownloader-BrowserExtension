@@ -37,19 +37,14 @@
   );
 
   const jobs = $derived(
-    [...app.jobs]
-      .sort((a, b) => Number(isLive(b)) - Number(isLive(a)) || b.createdAt - a.createdAt)
-      .slice(0, 4),
+    [...app.jobs].sort((a, b) => rank(a) - rank(b) || b.createdAt - a.createdAt).slice(0, 4),
   );
   const totals = $derived(overallProgress(app.jobs));
 
-  function isLive(job: { status: string }) {
-    return (
-      job.status === 'running' ||
-      job.status === 'queued' ||
-      job.status === 'resolving' ||
-      job.status === 'paused'
-    );
+  /** What is being downloaded first, then what waits, then what is over. */
+  function rank(job: { status: string }) {
+    if (job.status === 'running' || job.status === 'resolving') return 0;
+    return job.status === 'queued' || job.status === 'paused' ? 1 : 2;
   }
 
   onMount(async () => {
@@ -85,9 +80,21 @@
   }
 
   async function openPanel() {
-    if (tab?.id === undefined) return;
-    await browser.tabs.sendMessage(tab.id, { type: 'panel:open' }).catch(() => undefined);
-    window.close();
+    const id = tab?.id;
+    if (id === undefined) return;
+    try {
+      await browser.tabs.sendMessage(id, { type: 'panel:open' });
+      window.close();
+    } catch {
+      // The page was open before the extension was installed or updated.
+      toast(t('popup.oldPage'), 'warning', {
+        duration: 15000,
+        action: {
+          label: t('popup.reloadPage'),
+          run: () => void browser.tabs.reload(id).then(() => window.close()),
+        },
+      });
+    }
   }
 
   function cleanTitle(title: string) {
@@ -239,7 +246,7 @@
       {#if totals.active > 0}
         <span class="mono-num muted">
           {t('popup.active', {
-            count: totals.active,
+            count: totals.running,
           })}{#if totals.speed > 0}{`, ${fmt.bytes(totals.speed)}/s`}{/if}
         </span>
       {/if}

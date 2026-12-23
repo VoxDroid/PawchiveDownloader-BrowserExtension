@@ -30,7 +30,7 @@ declare const chrome: {
   downloads: Record<string, unknown>;
   permissions: { contains: unknown; request: unknown };
   commands: { getAll: unknown };
-  tabs: { query: unknown; sendMessage: unknown; create: unknown };
+  tabs: { query: unknown; sendMessage: unknown; create: unknown; reload: unknown };
 };
 
 /**
@@ -1098,7 +1098,7 @@ test.describe('popup', () => {
       jobs,
     );
 
-  test('lists four jobs: those still going first, newest first, with the total speed', async ({
+  test('lists four jobs: those at work first, then those waiting, with the total speed', async ({
     context,
     extensionId,
   }) => {
@@ -1113,8 +1113,8 @@ test.describe('popup', () => {
       summary('resolving', 'resolving', 5),
     ]);
     const titles = popup.locator('.jobs article.job .title');
-    await expect(titles).toHaveText(['Job paused', 'Job queued', 'Job running', 'Job resolving']);
-    await expect(popup.locator('.jobs-head')).toContainText(/3 running, 2(\.\d+)? MB\/s/);
+    await expect(titles).toHaveText(['Job running', 'Job resolving', 'Job paused', 'Job queued']);
+    await expect(popup.locator('.jobs-head')).toContainText(/2 running, 2(\.\d+)? MB\/s/);
 
     // With less going on, the newest finished ones fill the list.
     await push(popup, [
@@ -1224,7 +1224,7 @@ test.describe('popup', () => {
     expect(popup.isClosed()).toBe(false);
   });
 
-  test('closes even when the page does not answer the panel request', async ({
+  test('a page older than the extension is to be loaded again first', async ({
     context,
     extensionId,
   }) => {
@@ -1233,11 +1233,19 @@ test.describe('popup', () => {
         chrome.tabs.sendMessage = async () => {
           throw new Error('Receiving end does not exist');
         };
+        chrome.tabs.reload = async (id: unknown) => {
+          localStorage.setItem('reloaded', typeof id);
+        };
       }),
     );
-    const closed = popup.waitForEvent('close');
     await popup.getByRole('button', { name: 'Open panel' }).click();
+    await expect(toast(popup, 'This page was open before the extension was ready')).toBeVisible();
+    const closed = popup.waitForEvent('close');
+    await popup.getByRole('button', { name: 'Reload page' }).click();
     await closed;
+    const page = await context.newPage();
+    await page.goto(popupUrl(extensionId));
+    expect(await page.evaluate(() => localStorage.getItem('reloaded'))).toBe('number');
   });
 });
 

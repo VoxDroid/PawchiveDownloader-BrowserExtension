@@ -530,6 +530,27 @@
     outline: 2px solid Highlight;
     outline-offset: -2px;
   }
+  /* The page or part that is open, and what is ticked. */
+  :is(#app, #pdl-shell)[data-look] [aria-current]:not([aria-current='false']) {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+  :is(#app, #pdl-shell)[data-look] .check {
+    border: 1px solid;
+  }
+  :is(#app, #pdl-shell)[data-look] .selected .check {
+    background: Highlight;
+  }
+  :is(#app, #pdl-shell)[data-look] .selected .check svg {
+    stroke: HighlightText;
+  }
+  :is(#app, #pdl-shell)[data-look] .progress {
+    border: 1px solid;
+  }
+  :is(#app, #pdl-shell)[data-look] .progress .fill,
+  :is(#app, #pdl-shell)[data-look] .bar > div {
+    background: Highlight;
+  }
 }
 
 /* What a row can do shows once it is pointed at or reached with the keys. */

@@ -15,7 +15,7 @@
   import Segmented from '../../../ui/components/Segmented.svelte';
   import Spinner from '../../../ui/components/Spinner.svelte';
   import { panel } from '../panel';
-  import { describeError, page, siteClient } from '../page.svelte';
+  import { cardKey, describeError, page, siteClient } from '../page.svelte';
   import DownloadFooter, { type FooterChoice } from './DownloadFooter.svelte';
   import FileTile from './FileTile.svelte';
   import LinksView from './LinksView.svelte';
@@ -80,9 +80,13 @@
       ]);
       post = loaded;
       creator = profile;
-      selected = new Set(
-        loaded.files.filter((f) => app.settings.categories[f.category]).map((f) => f.index),
-      );
+      // Closing the panel, even by mistake, keeps what was picked.
+      selected =
+        panel.files?.key === cardKey(ref)
+          ? panel.files.selected
+          : new Set(
+              loaded.files.filter((f) => app.settings.categories[f.category]).map((f) => f.index),
+            );
       void refreshKnown();
       // The open page already carries the temporary links of preview-only files.
       if (loaded.files.some((f) => f.previewOnly)) {
@@ -190,6 +194,7 @@
   onDestroy(() => {
     controller.abort();
     panel.quickDownload = undefined;
+    if (post) panel.files = { key: cardKey(ref), selected };
   });
 </script>
 

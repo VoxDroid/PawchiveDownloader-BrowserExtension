@@ -37,6 +37,7 @@
   import Icon from '../../../ui/components/Icon.svelte';
   import Mascot from '../../../ui/components/Mascot.svelte';
   import { isHandLook, LOOK_INFO } from '../../../ui/looks/looks';
+  import ScrollRow from '../../../ui/components/ScrollRow.svelte';
   import Segmented from '../../../ui/components/Segmented.svelte';
   import Select from '../../../ui/components/Select.svelte';
   import Switch from '../../../ui/components/Switch.svelte';
@@ -172,18 +173,21 @@
 
 <div class="settings">
   <nav class="jump" aria-label={t('nav.settings')}>
-    {#each SECTIONS as id (id)}
-      <a
-        class:here={here === id}
-        href="#settings"
-        onclick={(e) => {
-          e.preventDefault();
-          document.getElementById(`s-${id}`)?.scrollIntoView({ behavior: 'smooth' });
-        }}
-      >
-        {t(`settings.${id}`)}
-      </a>
-    {/each}
+    <ScrollRow current={here}>
+      {#each SECTIONS as id (id)}
+        <a
+          class:here={here === id}
+          aria-current={here === id ? 'true' : undefined}
+          href="#settings"
+          onclick={(e) => {
+            e.preventDefault();
+            document.getElementById(`s-${id}`)?.scrollIntoView({ behavior: 'smooth' });
+          }}
+        >
+          {t(`settings.${id}`)}
+        </a>
+      {/each}
+    </ScrollRow>
   </nav>
 
   {#if !hasAccess}
@@ -686,7 +690,8 @@
     top: 0;
     grid-column: 1;
     grid-row: 1 / span 40;
-    display: grid;
+    --row: grid;
+    --row-width: auto;
     margin-left: calc(-1 * var(--pad, 0px));
   }
   .jump a {
@@ -719,11 +724,10 @@
     }
     .settings > .jump {
       z-index: 5;
-      display: flex;
-      overflow-x: auto;
-      scrollbar-width: none;
+      --row: flex;
+      --row-width: max-content;
+      --row-pad: 0 calc(var(--pad, 0px) - 10px);
       margin: -36px calc(-1 * var(--pad, 0px)) 28px;
-      padding: 0 calc(var(--pad, 0px) - 10px);
       background: var(--bg);
     }
     .jump a {

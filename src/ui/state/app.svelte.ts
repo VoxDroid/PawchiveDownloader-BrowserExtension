@@ -247,19 +247,26 @@ export function onLog(listener: (entry: LogEntry) => void): () => void {
 
 export function overallProgress(jobs: readonly JobSummary[]): {
   active: number;
+  /** Of these, the ones not waiting for their turn. */
+  running: number;
   ratio: number;
   speed: number;
 } {
-  const running = jobs.filter(
+  const active = jobs.filter(
     (j) => j.status === 'running' || j.status === 'queued' || j.status === 'resolving',
   );
   let done = 0;
   let total = 0;
   let speed = 0;
-  for (const job of running) {
+  for (const job of active) {
     done += job.stats.done + job.stats.failed + job.stats.skipped + (job.stats.partial ?? 0);
     total += job.stats.total;
     speed += job.speed;
   }
-  return { active: running.length, ratio: total ? done / total : 0, speed };
+  return {
+    active: active.length,
+    running: active.filter((j) => j.status !== 'queued').length,
+    ratio: total ? done / total : 0,
+    speed,
+  };
 }

@@ -479,7 +479,7 @@ test.describe('job cards', () => {
     await expect(card(page, 'Job some').locator('.details')).toHaveCount(0);
 
     // The menu shows how far the running ones are.
-    await expect(page.getByRole('navigation')).toContainText('4 downloads running');
+    await expect(page.getByRole('navigation')).toContainText('3 downloads running');
   });
 
   test('the popup shows them in short', async ({ context, worker, extensionId }) => {
@@ -497,6 +497,28 @@ test.describe('job cards', () => {
     await expect(card(page, 'Job small')).not.toContainText('a.png');
     await expect(card(page, 'Job small').locator('button.title')).toHaveCount(0);
     await expect(card(page, 'Job over').locator('[role="progressbar"]')).toHaveCount(0);
+  });
+
+  test('the popup lists what is being downloaded before what waits', async ({
+    context,
+    worker,
+    extensionId,
+  }) => {
+    const feed = await liveFeed(worker);
+    const page = await context.newPage();
+    await page.goto(extensionUrl(extensionId, 'popup.html'));
+    await feed.send({
+      type: 'jobs',
+      jobs: [
+        job('over', { status: 'done', createdAt: 9 }),
+        ...[2, 3, 4, 5].map((n) => job(`next${n}`, { status: 'queued', createdAt: n })),
+        job('first', { createdAt: 1 }),
+      ],
+    });
+    await expect(page.locator('article.job')).toHaveCount(4);
+    await expect(page.locator('article.job').first()).toContainText('Job first');
+    await expect(page.locator('article.job').nth(1)).toContainText('Job next5');
+    await expect(page.getByText('1 running')).toBeVisible();
   });
 
   test('say why an action on a job failed, and keep few notes on screen', async ({
@@ -624,6 +646,23 @@ test.describe('following the system', () => {
     await expect(html).toHaveAttribute('data-look', 'sketchbook');
   });
 
+  test('high contrast shows the focus and the state of a switch', async ({
+    context,
+    extensionId,
+  }) => {
+    const page = await context.newPage();
+    await page.emulateMedia({ forcedColors: 'active' });
+    await page.goto(extensionUrl(extensionId, 'options.html#settings'));
+    await page.keyboard.press('Tab');
+    await expect(page.locator(':focus-visible')).toHaveCSS('outline-style', 'solid');
+    const knob = page.locator('.switch .thumb').first();
+    const [color, behind] = await knob.evaluate((e) => [
+      getComputedStyle(e).backgroundColor,
+      getComputedStyle(e.parentElement!).backgroundColor,
+    ]);
+    expect(color).not.toBe(behind);
+  });
+
   test('the browser language is used when the extension cannot say its own', async ({
     context,
     extensionId,
@@ -719,7 +758,7 @@ test('no page is wider than a narrow window, in any language', async ({
       'about',
     ]) {
       await page.goto(extensionUrl(extensionId, `options.html#${route}`));
-      const tab = page.locator(`nav a[href="#${route}"][aria-current]`);
+      const tab = page.locator(`nav a[href="#${route}"][aria-current="page"]`);
       await expect(tab).toBeVisible();
       if (route === 'watchlist') await expect(page.locator('article.card .error')).toHaveText(long);
       const width = await page.evaluate(() =>

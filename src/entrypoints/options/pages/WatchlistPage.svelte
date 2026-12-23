@@ -9,6 +9,7 @@
   import { app, fmt, t } from '../../../ui/state/app.svelte';
   import { toast } from '../../../ui/state/toasts.svelte';
   import Button from '../../../ui/components/Button.svelte';
+  import Dialog from '../../../ui/components/Dialog.svelte';
   import Empty from '../../../ui/components/Empty.svelte';
   import Avatar from '../../../ui/components/Avatar.svelte';
   import IconButton from '../../../ui/components/IconButton.svelte';
@@ -22,6 +23,8 @@
   let link = $state('');
   let adding = $state(false);
   let expanded = $state<string | null>(null);
+  /** Asked before it is removed, with its settings. */
+  let removing = $state<WatchEntry | null>(null);
 
   const sorted = $derived(
     [...entries!].sort(
@@ -29,6 +32,13 @@
     ),
   );
   const interval = $derived(app.settings.watchIntervalMinutes);
+
+  async function remove(entry: WatchEntry) {
+    removing = null;
+    await call('watch:remove', { key: entry.key });
+    toast(t('watch.removed', { name: entry.name }));
+    await load();
+  }
 
   async function load() {
     entries = await call('watch:list');
@@ -200,7 +210,7 @@
               icon="trash"
               label={t('common.remove')}
               tipSide="left"
-              onclick={() => call('watch:remove', { key: entry.key }).then(load)}
+              onclick={() => (removing = entry)}
             />
           </div>
           {#if entry.newPosts.length}
@@ -239,6 +249,16 @@
     {/each}
   </div>
 {/if}
+
+<Dialog
+  open={removing !== null}
+  title={t('watch.removeTitle', { name: removing?.name as string })}
+  confirmLabel={t('common.remove')}
+  onconfirm={() => remove(removing!)}
+  oncancel={() => (removing = null)}
+>
+  <p>{t('watch.removeBody')}</p>
+</Dialog>
 
 <style>
   .add {

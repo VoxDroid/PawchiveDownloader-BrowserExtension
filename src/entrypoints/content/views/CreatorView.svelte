@@ -16,6 +16,7 @@
   import TextInput from '../../../ui/components/TextInput.svelte';
   import VirtualList from '../../../ui/components/VirtualList.svelte';
   import type { CardController } from '../cards';
+  import { panel } from '../panel';
   import { cardKey, describeError, siteClient } from '../page.svelte';
   import DownloadFooter, { type FooterChoice } from './DownloadFooter.svelte';
   import FavoriteStar from './FavoriteStar.svelte';
@@ -89,6 +90,11 @@
   });
 
   onMount(async () => {
+    const kept = panel.posts;
+    if (kept?.key === watchKey(ref.service, ref.creatorId)) {
+      ({ selected, known, query, from, to, onlyFiles, hideDownloaded } = kept);
+      posts = kept.posts;
+    }
     siteClient
       .getCreator(ref.service, ref.creatorId)
       .then((c) => (creator = c))
@@ -97,7 +103,13 @@
     watching = list.some((e) => e.key === watchKey(ref.service, ref.creatorId));
   });
 
-  onDestroy(() => controller?.abort());
+  // Closing the panel, even by mistake, keeps the posts, filters and picks.
+  onDestroy(() => {
+    controller?.abort();
+    if (!posts) return;
+    const key = watchKey(ref.service, ref.creatorId);
+    panel.posts = { key, posts, selected, known, query, from, to, onlyFiles, hideDownloaded };
+  });
 
   async function refreshKnown() {
     const keys = (posts ?? []).map((p) =>
@@ -472,7 +484,10 @@
     flex-direction: column;
     gap: 14px;
     padding: 0 var(--pad);
-    overflow: hidden;
+    /* In a low window the list keeps its height and all of this scrolls. */
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+    --list-overscroll: auto;
   }
   .profile {
     position: relative;
@@ -594,8 +609,8 @@
     font-weight: 700;
   }
   .list {
-    flex: 1;
-    min-height: 120px;
+    flex: 1 0 min(264px, 100%);
+    min-height: 0;
     margin: 0 calc(-1 * var(--pad));
   }
   .post-row {
