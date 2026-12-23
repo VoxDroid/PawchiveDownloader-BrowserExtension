@@ -15,7 +15,7 @@ All notable changes to this project are documented here. The format follows
   A desktop app older than 2.5.0 is handed the tag's posts one by one, so it
   does not take everything.
 - The video or page a post embeds is listed with its outside links and saved
-  to `links.txt`, once.
+  to `links.txt`, once. The desktop app gets it too.
 
 ### Changed
 

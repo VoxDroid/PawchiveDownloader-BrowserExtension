@@ -97,6 +97,8 @@ export interface Post {
   links: string[];
   /** What the site calls a link, where it says (an embed's subject). */
   linkNames: Record<string, string>;
+  /** The embedded video or page itself, which the desktop app saves by name. */
+  embed: { url: string; title: string | null } | null;
   /** Archive passwords found in the text. */
   passwords: string[];
 }

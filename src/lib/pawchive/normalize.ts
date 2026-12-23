@@ -279,6 +279,7 @@ export function normalizePost(raw: RawPost, site: Site = 'pawchive'): Post {
     incomplete: attachments.some((a) => !rawFile(a)),
     links,
     linkNames: embed?.name && links.includes(embed.url) ? { [embed.url]: embed.name } : {},
+    embed: embed && { url: embed.url, title: embed.name || null },
     passwords: findPasswords(contentHtml),
   };
 }

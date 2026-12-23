@@ -33,8 +33,14 @@ describe.skipIf(!dir)('bridge contract with the real desktop app', () => {
     let state: BridgeState = { ...EMPTY_BRIDGE };
     const bridge = new AppBridge({
       // A browser adds the extension's Origin by itself; Node needs it set.
-      fetch: (input, init) =>
-        fetch(input, { ...init, headers: { ...(init?.headers ?? {}), Origin: ORIGIN } }),
+      fetch: async (input, init) => {
+        const headers = { ...(init?.headers ?? {}), Origin: ORIGIN };
+        const response = await fetch(input, { ...init, headers });
+        if (!String(input).endsWith('/v1/hello')) return response;
+        // An app under development still has the version before.
+        const hello = (await response.json()) as Record<string, unknown>;
+        return Response.json({ ...hello, version: '2.5.0' });
+      },
       load: async () => state,
       save: async (next) => {
         state = next;
@@ -78,8 +84,16 @@ describe.skipIf(!dir)('bridge contract with the real desktop app', () => {
       creatorId: '7',
       options: { skipDownloaded: false, mode: 'zip' },
     });
-    const ids = [sentPosts.jobId, sentRefs.jobId, sentCreator.jobId];
-    expect(new Set(ids).size).toBe(3);
+    // 4. Only the creator's posts with a tag, which the app picks out itself.
+    const sentTag = await bridge.send({
+      kind: 'creator',
+      service: 'patreon',
+      creatorId: '7',
+      tag: 'two words',
+      options: { skipDownloaded: false },
+    });
+    const ids = [sentPosts.jobId, sentRefs.jobId, sentCreator.jobId, sentTag.jobId];
+    expect(new Set(ids).size).toBe(4);
 
     // The app's queue lists them, in the extension's own summary shape.
     const listed = await bridge.jobs();
@@ -97,13 +111,18 @@ describe.skipIf(!dir)('bridge contract with the real desktop app', () => {
 
     writeFileSync(join(dir!, 'done.json'), JSON.stringify({ jobIds: ids }));
     const verified = JSON.parse(await waitForFile(join(dir!, 'verified.json'), 120_000)) as {
-      jobs: Array<{ status: string; done: number; failed: number }>;
+      jobs: Array<{ title: string; status: string; done: number; skipped: number; failed: number }>;
+      texts: string[];
       files: string[];
       watched: string[];
       pairings: string[];
     };
     expect(verified.jobs.every((j) => j.status === 'done' && j.failed === 0)).toBe(true);
     expect(verified.pairings).toContain('Contract test');
+    // The video embedded in the first post came along; the tag left it out.
+    expect(verified.texts.some((t) => t.includes('https://vimeo.com/1 (Film)'))).toBe(true);
+    const tagged = verified.jobs[3]!;
+    expect(tagged.done + tagged.skipped).toBe(2);
     console.log(JSON.stringify(verified, null, 2));
   }, 300_000);
 });

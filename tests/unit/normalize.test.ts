@@ -287,6 +287,13 @@ describe('the embedded video or page', () => {
     });
   });
 
+  it('is kept for the desktop app, which cannot find it in the text', () => {
+    const embedOf = (embed: unknown) => normalizePost({ ...full, embed: embed as never }).embed;
+    expect(embedOf({ url: VIDEO, subject: 'A clip' })).toEqual({ url: VIDEO, title: 'A clip' });
+    expect(embedOf({ url: VIDEO })).toEqual({ url: VIDEO, title: null });
+    expect(embedOf({ url: 'javascript:alert(1)' })).toBeNull();
+  });
+
   it('is listed once when the text has it too', () => {
     const mega = 'https://mega.nz/file/abc';
     expect(links({ url: `${mega}#key`, subject: 'Set' }, `<p>${mega}#key</p>`)).toEqual([
