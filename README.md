@@ -1,7 +1,7 @@
 <h1 align="center">Pawchive Downloader</h1>
 
 <p align="center">
-  <img src="assets/icon-512.png" alt="Pawchive Downloader" width="120" />
+  <img src="assets/social-preview.png" alt="The Pawchive Downloader browser extension: download right in your browser, in Chrome, Edge and Firefox" width="880" />
 </p>
 
 <p align="center">
@@ -18,8 +18,8 @@
 </p>
 
 <p align="center">
-  <a href="https://ko-fi.com/izeno/shop/pawchivedownloader"><img src="assets/download-button.svg" alt="Get the Pawchive Downloader browser extension for Chrome, Edge and Firefox" width="314" /></a>
-  <a href="https://ko-fi.com/izeno/shop/pawchivedownloader"><img src="assets/app-download-button.svg" alt="Download Pawchive Downloader for Windows, macOS and Linux" width="314" /></a>
+  <a href="https://ko-fi.com/izeno/shop/pawchivedownloader"><img src="assets/download-button.svg" alt="Get the Pawchive Downloader browser extension for Chrome, Edge and Firefox" width="400" /></a>
+  <a href="https://ko-fi.com/izeno/shop/pawchivedownloader"><img src="assets/app-download-button.svg" alt="Download Pawchive Downloader for Windows, macOS and Linux" width="400" /></a>
 </p>
 
 <p align="center">
@@ -176,7 +176,7 @@ To hand downloads to the desktop app, open **Settings > Desktop app**, then in t
 With the two paired, the panel's downloads and watched creators go to the app, and the popup shows the app's queue with pause, resume and retry. When the app is closed, the extension downloads by itself. The connection stays on this computer (`127.0.0.1`) and is described in the app's [docs/BRIDGE.md](https://github.com/VoxDroid/PawchiveDownloader/blob/main/docs/BRIDGE.md).
 
 <p align="center">
-  <a href="https://ko-fi.com/izeno/shop/pawchivedownloader"><img src="assets/app-download-button.svg" alt="Download Pawchive Downloader for Windows, macOS and Linux" width="314" /></a>
+  <a href="https://ko-fi.com/izeno/shop/pawchivedownloader"><img src="assets/app-download-button.svg" alt="Download Pawchive Downloader for Windows, macOS and Linux" width="400" /></a>
 </p>
 
 ## File names and folders

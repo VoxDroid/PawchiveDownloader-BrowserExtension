@@ -11,11 +11,13 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 const EXT = resolve('.output/chrome-mv3');
-// PDL_SHOTS_DIR, PDL_THEME (e.g. light) and PDL_LOOK (e.g. sketchbook) render
-// review sets elsewhere.
+// PDL_SHOTS_DIR, PDL_THEME (e.g. light), PDL_LOOK (e.g. sketchbook), PDL_LANG
+// (e.g. ja) and PDL_SCALE (e.g. 2 for sharper pictures) render other sets
+// elsewhere, for a review or a website.
 const OUT = resolve(process.env.PDL_SHOTS_DIR ?? 'docs/screenshots');
 const THEME = process.env.PDL_THEME;
 const LOOK = process.env.PDL_LOOK;
+const LANG = process.env.PDL_LANG;
 mkdirSync(OUT, { recursive: true });
 
 const PALETTES = [
@@ -184,7 +186,7 @@ const context = await chromium.launchPersistentContext(mkdtempSync(join(tmpdir()
   executablePath: process.env.PDL_BROWSER || undefined,
   channel: process.env.PDL_BROWSER ? undefined : 'chromium',
   viewport: { width: 1440, height: 900 },
-  deviceScaleFactor: 1,
+  deviceScaleFactor: Number(process.env.PDL_SCALE ?? 1),
   args: [
     `--disable-extensions-except=${EXT}`,
     `--load-extension=${EXT}`,
@@ -208,13 +210,17 @@ for (let tries = 0; tries < 60; tries++) {
   await new Promise((r) => setTimeout(r, 250));
 }
 
-if (THEME || LOOK) {
+if (THEME || LOOK || LANG) {
   await sw.evaluate(
     async (patch) => {
       const { settings = {} } = await chrome.storage.sync.get('settings');
       await chrome.storage.sync.set({ settings: { ...settings, ...patch } });
     },
-    { ...(THEME && { theme: THEME }), ...(LOOK && { look: LOOK }) },
+    {
+      ...(THEME && { theme: THEME }),
+      ...(LOOK && { look: LOOK }),
+      ...(LANG && { language: LANG }),
+    },
   );
 }
 
@@ -258,6 +264,11 @@ await ui
   .first()
   .evaluate((el) => el.scrollTo(0, 0));
 await shot('panel-post');
+// The steps below go by the English words on the buttons.
+if (LANG && LANG !== 'en') {
+  await context.close();
+  process.exit(0);
+}
 
 await ui.getByRole('button', { name: /Download \d+ files/ }).click();
 await tab.waitForTimeout(400);
