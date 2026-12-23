@@ -485,7 +485,7 @@
   "mediaDown.continueHint": "they fail for now and are tried again later by themselves, when Try failed files again is on.",
   "post.links_one": "{count} link",
   "post.links_other": "{count} links",
-  "post.linksHint": "Files this post shares on outside hosts, and passwords it mentions. They are saved to links.txt when downloading.",
+  "post.linksHint": "Files this post shares on outside hosts, its embedded video, and passwords it mentions. They are saved to links.txt when downloading.",
   "post.copyAll": "Copy all",
   "post.password": "Password",
   "settings.app": "Desktop app",

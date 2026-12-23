@@ -309,7 +309,7 @@
         </div>
       {/if}
     {:else if tab === 'links'}
-      <LinksView links={post.links} passwords={post.passwords} />
+      <LinksView links={post.links} names={post.linkNames} passwords={post.passwords} />
     {:else}
       <div class="text-view">
         {#if text}

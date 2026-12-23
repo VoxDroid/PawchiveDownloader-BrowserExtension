@@ -1,4 +1,4 @@
-import { fileHostLinks, findPasswords } from './links';
+import { fileHostLinks, findPasswords, linkAddress } from './links';
 import { qualify, siteFromUrl, type Site } from './sites';
 import { decodeEntities, htmlToText } from './text';
 import type {
@@ -118,6 +118,19 @@ function rawFile(value: unknown): RawFile | null {
   };
 }
 
+/**
+ * A post's embedded video or page: its address when it is `http(s)`, and its
+ * subject. Every part may be missing or anything else.
+ */
+function embedOf(value: unknown): { url: string; name: string } | null {
+  const raw = record(value);
+  if (!raw || typeof raw.url !== 'string' || raw.url.length > 2000) return null;
+  const url = linkAddress(raw.url);
+  if (!url) return null;
+  const name = typeof raw.subject === 'string' ? raw.subject : '';
+  return { url, name: name.replace(/\s+/g, ' ').trim().slice(0, 200) };
+}
+
 export function extensionOf(name: string): string {
   const base = name.split(/[\\/]/).pop() as string;
   const dot = base.lastIndexOf('.');
@@ -213,6 +226,9 @@ export function normalizePost(raw: RawPost, site: Site = 'pawchive'): Post {
     files.push(file);
   }
 
+  const embed = embedOf(raw.embed);
+  const links = fileHostLinks(contentHtml, embed?.url);
+
   return {
     id,
     service,
@@ -228,7 +244,8 @@ export function normalizePost(raw: RawPost, site: Site = 'pawchive'): Post {
     nextId: idOf(raw.next),
     prevId: idOf(raw.prev),
     incomplete: attachments.some((a) => !rawFile(a)),
-    links: fileHostLinks(contentHtml),
+    links,
+    linkNames: embed?.name && links.includes(embed.url) ? { [embed.url]: embed.name } : {},
     passwords: findPasswords(contentHtml),
   };
 }

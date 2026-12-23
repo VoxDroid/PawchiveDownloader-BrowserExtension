@@ -514,7 +514,7 @@
   "mediaDown.continueHint": "falham por enquanto e são tentados de novo depois, sozinhos, com Tentar de novo arquivos com falha ligado.",
   "post.links_one": "{count} link",
   "post.links_other": "{count} links",
-  "post.linksHint": "Arquivos que esta publicação compartilha em outros serviços e senhas que ela menciona. São salvos em links.txt ao baixar.",
+  "post.linksHint": "Arquivos que esta publicação compartilha em outros serviços, o vídeo incorporado e senhas que ela menciona. São salvos em links.txt ao baixar.",
   "post.copyAll": "Copiar tudo",
   "post.password": "Senha",
   "post.links_many": "{count} links",

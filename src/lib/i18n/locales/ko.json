@@ -455,7 +455,7 @@
   "mediaDown.continue": "원본 파일 대기열에 넣기",
   "mediaDown.continueHint": "지금은 실패하지만 실패한 파일 다시 시도가 켜져 있으면 나중에 자동으로 다시 시도합니다.",
   "post.links_other": "링크 {count}개",
-  "post.linksHint": "이 게시물이 외부 서비스에 공유한 파일과 적힌 비밀번호입니다. 다운로드할 때 links.txt에 저장됩니다.",
+  "post.linksHint": "이 게시물이 외부 서비스에 공유한 파일, 삽입된 동영상, 적힌 비밀번호입니다. 다운로드할 때 links.txt에 저장됩니다.",
   "post.copyAll": "모두 복사",
   "post.password": "비밀번호",
   "settings.app": "데스크톱 앱",

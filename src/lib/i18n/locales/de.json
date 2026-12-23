@@ -485,7 +485,7 @@
   "mediaDown.continueHint": "sie schlagen vorerst fehl und werden später von selbst erneut versucht, wenn Fehlgeschlagene Dateien erneut versuchen an ist.",
   "post.links_one": "{count} Link",
   "post.links_other": "{count} Links",
-  "post.linksHint": "Dateien, die dieser Beitrag bei anderen Hostern teilt, und genannte Passwörter. Beim Download landen sie in links.txt.",
+  "post.linksHint": "Dateien, die dieser Beitrag bei anderen Hostern teilt, sein eingebettetes Video und genannte Passwörter. Beim Download landen sie in links.txt.",
   "post.copyAll": "Alles kopieren",
   "post.password": "Passwort",
   "settings.app": "Desktop-App",

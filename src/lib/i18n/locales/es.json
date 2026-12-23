@@ -514,7 +514,7 @@
   "mediaDown.continueHint": "fallan por ahora y se reintentan solos más tarde si Reintentar archivos fallidos está activado.",
   "post.links_one": "{count} enlace",
   "post.links_other": "{count} enlaces",
-  "post.linksHint": "Archivos que esta publicación comparte en otros servicios y contraseñas que menciona. Se guardan en links.txt al descargar.",
+  "post.linksHint": "Archivos que esta publicación comparte en otros servicios, su vídeo incrustado y contraseñas que menciona. Se guardan en links.txt al descargar.",
   "post.copyAll": "Copiar todo",
   "post.password": "Contraseña",
   "post.links_many": "{count} enlaces",

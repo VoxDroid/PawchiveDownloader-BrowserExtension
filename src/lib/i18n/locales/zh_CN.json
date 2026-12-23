@@ -455,7 +455,7 @@
   "mediaDown.continue": "将完整文件加入队列",
   "mediaDown.continueHint": "现在会失败，开启“自动重试失败的文件”后会稍后自动重试。",
   "post.links_other": "{count} 个链接",
-  "post.linksHint": "此帖子在外部网盘分享的文件及其中提到的密码。下载时会保存到 links.txt。",
+  "post.linksHint": "此帖子在外部网盘分享的文件、嵌入的视频以及提到的密码。下载时会保存到 links.txt。",
   "post.copyAll": "全部复制",
   "post.password": "密码",
   "settings.app": "桌面应用",

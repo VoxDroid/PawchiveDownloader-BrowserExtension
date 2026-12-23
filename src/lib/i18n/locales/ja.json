@@ -455,7 +455,7 @@
   "mediaDown.continue": "フルサイズをキューに追加",
   "mediaDown.continueHint": "今は失敗しますが、「失敗したファイルを再試行」がオンなら後で自動的に再試行します。",
   "post.links_other": "リンク {count}",
-  "post.linksHint": "この投稿が外部サービスで共有しているファイルと、記載されたパスワードです。ダウンロード時に links.txt に保存されます。",
+  "post.linksHint": "この投稿が外部サービスで共有しているファイル、埋め込み動画、記載されたパスワードです。ダウンロード時に links.txt に保存されます。",
   "post.copyAll": "すべてコピー",
   "post.password": "パスワード",
   "settings.app": "デスクトップアプリ",

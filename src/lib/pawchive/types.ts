@@ -89,8 +89,13 @@ export interface Post {
   prevId: string | null;
   /** Listings leave out some files (without a path); the full post has them. */
   incomplete: boolean;
-  /** Links to outside file hosts (Mega, Google Drive...) found in the text. */
+  /**
+   * Links to outside file hosts (Mega, Google Drive...) found in the text, and
+   * the embedded video or page.
+   */
   links: string[];
+  /** What the site calls a link, where it says (an embed's subject). */
+  linkNames: Record<string, string>;
   /** Archive passwords found in the text. */
   passwords: string[];
 }

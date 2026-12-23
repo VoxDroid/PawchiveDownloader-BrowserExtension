@@ -266,3 +266,59 @@ describe('creators, comments and announcements', () => {
     expect(normalizeAnnouncement([] as never)).toBeNull();
   });
 });
+
+describe('the embedded video or page', () => {
+  const links = (embed: unknown, content = '') => {
+    const post = normalizePost({ ...full, content, embed: embed as never });
+    return [post.links, post.linkNames];
+  };
+  const VIDEO = 'https://youtu.be/abc';
+
+  it('is listed as a link, named by its subject', () => {
+    expect(links({ url: VIDEO, subject: '  A  clip\n', description: 'x' })).toEqual([
+      [VIDEO],
+      { [VIDEO]: 'A clip' },
+    ]);
+    expect(links({ url: VIDEO })).toEqual([[VIDEO], {}]);
+    expect(links({ url: VIDEO, subject: 7 })).toEqual([[VIDEO], {}]);
+    expect(links({ url: VIDEO, subject: 'x'.repeat(500) })[1]).toEqual({
+      [VIDEO]: 'x'.repeat(200),
+    });
+  });
+
+  it('is listed once when the text has it too', () => {
+    const mega = 'https://mega.nz/file/abc';
+    expect(links({ url: `${mega}#key`, subject: 'Set' }, `<p>${mega}#key</p>`)).toEqual([
+      [`${mega}#key`],
+      { [`${mega}#key`]: 'Set' },
+    ]);
+    // A Mega link with its key stands for the same one without it.
+    expect(links({ url: mega }, `<p>${mega}#key</p>`)[0]).toEqual([`${mega}#key`]);
+    expect(links({ url: `${mega}#key` }, `<p>${mega}</p>`)[0]).toEqual([`${mega}#key`]);
+    // The text's own links stay first.
+    expect(links({ url: VIDEO }, '<p>https://dropbox.com/s/a</p>')[0]).toEqual([
+      'https://dropbox.com/s/a',
+      VIDEO,
+    ]);
+  });
+
+  it('counts only as a web address', () => {
+    for (const embed of [
+      undefined,
+      null,
+      {},
+      [],
+      'https://youtu.be/abc',
+      { url: 7 },
+      { url: '' },
+      { url: 'not a link' },
+      { url: 'javascript:alert(1)' },
+      { url: 'file:///etc/passwd' },
+      { url: 'ftp://example.com/a' },
+      { url: `https://example.com/${'a'.repeat(2000)}` },
+      { subject: 'only a name' },
+    ])
+      expect(links(embed), JSON.stringify(embed)).toEqual([[], {}]);
+    expect(links({ url: 'http://example.com/v' })[0]).toEqual(['http://example.com/v']);
+  });
+});

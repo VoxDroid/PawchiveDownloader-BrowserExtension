@@ -135,8 +135,16 @@ function isMega(url: URL): boolean {
   );
 }
 
-/** File-host links in a post's HTML, in order, without duplicates. */
-export function fileHostLinks(contentHtml: string): string[] {
+/** An address as the links list writes it, or null when it is not `http(s)`. */
+export function linkAddress(raw: string): string | null {
+  return clean(raw)?.href ?? null;
+}
+
+/**
+ * File-host links in a post's HTML, in order, without duplicates. `embedUrl`,
+ * the post's embedded video or page, counts too, whatever its host.
+ */
+export function fileHostLinks(contentHtml: string, embedUrl: string | null = null): string[] {
   const text = htmlToText(contentHtml);
   const written = Array.from(text.matchAll(URL_RE), (m) => {
     const raw = m[0];
@@ -155,6 +163,8 @@ export function fileHostLinks(contentHtml: string): string[] {
     if (!urls.some((u) => u.href === url.href)) urls.push(url);
     if (urls.length >= 200) break;
   }
+  const embed = embedUrl ? clean(embedUrl) : null;
+  if (embed && !urls.some((u) => u.href === embed.href)) urls.push(embed);
   // A Mega link without its key cannot be opened: dropped when the same
   // link with its key is there too.
   const keyed = new Set(

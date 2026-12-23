@@ -514,7 +514,7 @@
   "mediaDown.continueHint": "ils échouent pour l'instant et sont réessayés plus tard d'eux-mêmes si Réessayer les fichiers en échec est activé.",
   "post.links_one": "{count} lien",
   "post.links_other": "{count} liens",
-  "post.linksHint": "Fichiers que ce post partage sur d'autres hébergeurs, et mots de passe mentionnés. Ils sont enregistrés dans links.txt au téléchargement.",
+  "post.linksHint": "Fichiers que ce post partage sur d'autres hébergeurs, sa vidéo intégrée et les mots de passe mentionnés. Ils sont enregistrés dans links.txt au téléchargement.",
   "post.copyAll": "Tout copier",
   "post.password": "Mot de passe",
   "post.links_many": "{count} liens",

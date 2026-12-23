@@ -4,7 +4,14 @@
   import Button from '../../../ui/components/Button.svelte';
   import IconButton from '../../../ui/components/IconButton.svelte';
 
-  let { links, passwords }: { links: readonly string[]; passwords: readonly string[] } = $props();
+  interface Props {
+    links: readonly string[];
+    passwords: readonly string[];
+    /** Names for links, where the site gives one; the others go by their host. */
+    names?: Record<string, string>;
+  }
+
+  let { links, passwords, names = {} }: Props = $props();
 
   // Every link here was read as an address before it was listed.
   const hostOf = (link: string) => new URL(link).hostname.replace(/^www\./, '');
@@ -30,7 +37,7 @@
     {#each links as link (link)}
       <li class="row">
         <span class="text">
-          <span class="host">{hostOf(link)}</span>
+          <span class="host truncate" title={names[link]}>{names[link] ?? hostOf(link)}</span>
           <span class="url truncate" title={link}>{link}</span>
         </span>
         <IconButton icon="copy" label={t('common.copy')} onclick={() => copy(link)} />
