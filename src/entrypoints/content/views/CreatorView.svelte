@@ -24,7 +24,8 @@
   import { pageUrls } from '../../../lib/pawchive/urls';
   import type { LinkedAccount } from '../../../lib/pawchive/types';
   import SelectionBar from './SelectionBar.svelte';
-  import { choiceOptions, queueJob } from './jobs';
+  import { choiceOptions, queueJob, saveFileLinks } from './jobs';
+  import { linksFileName } from '../../../lib/filelinks';
 
   interface Props {
     ref: { service: string; creatorId: string; tag: string | null };
@@ -60,6 +61,10 @@
   let showFilters = $state(false);
   let busy = $state(false);
   let controller: AbortController | null = null;
+  /** Posts being read in full for their file links. */
+  let reading = $state<{ done: number; total: number } | null>(null);
+  let linksController: AbortController | null = null;
+  const stopLinks = () => linksController?.abort();
   let lastClicked: number | null = null;
 
   const filtered = $derived.by(() => {
@@ -116,6 +121,7 @@
   // Closing the panel, even by mistake, keeps the posts, filters and picks.
   onDestroy(() => {
     controller?.abort();
+    stopLinks();
     if (!posts) return;
     const key = listKey();
     panel.posts = { key, posts, selected, known, query, from, to, onlyFiles, hideDownloaded };
@@ -136,6 +142,7 @@
 
   async function scan() {
     controller?.abort();
+    stopLinks();
     controller = new AbortController();
     const { signal } = controller;
     scanning = true;
@@ -162,6 +169,7 @@
   function takeEverything() {
     const listed = posts !== null || scanning;
     controller?.abort();
+    stopLinks();
     everything = !everything;
     panel.everything = everything ? page.url : undefined;
     posts = null;
@@ -204,6 +212,39 @@
 
   function creatorInfo() {
     return { service: ref.service, id: ref.creatorId, name: creator?.name ?? ref.creatorId };
+  }
+
+  /**
+   * The file links of the picked posts. Lists leave some files of a post out,
+   * so those posts are read in full first.
+   */
+  async function saveLinks() {
+    const picked = selectedPosts;
+    const name = linksFileName(named());
+    const { categories } = app.settings;
+    linksController = new AbortController();
+    const { signal } = linksController;
+    const partial = picked.filter((p) => p.incomplete);
+    const full = new Map<string, Post>();
+    let unread = 0;
+    for (const [done, p] of partial.entries()) {
+      reading = { done, total: partial.length };
+      try {
+        full.set(p.id, await siteClient.getPost(p.service, p.creatorId, p.id, signal));
+      } catch {
+        if (signal.aborted) break;
+        unread += 1;
+      }
+    }
+    reading = null;
+    // Stopped: a list with files missing would look complete.
+    if (signal.aborted) return;
+    const files = picked.flatMap((p) => (full.get(p.id) ?? p).files);
+    await saveFileLinks(
+      name,
+      files.filter((f) => categories[f.category]),
+      unread,
+    );
   }
 
   async function downloadSelected(choice: FooterChoice) {
@@ -451,7 +492,33 @@
             files: selectedFiles,
           })}
         </span>
+        <span class="links">
+          <Button
+            size="sm"
+            variant="ghost"
+            icon="link"
+            title={t('links.hint')}
+            disabled={selectedPosts.length === 0 || reading !== null}
+            onclick={saveLinks}
+          >
+            {t('links.save')}
+          </Button>
+        </span>
       </div>
+      {#if reading}
+        <div class="reading">
+          <div class="scan-text">
+            <span>{t('links.reading')}</span>
+            <span class="mono-num muted">
+              {t('links.readCount', { done: reading.done, total: reading.total })}
+            </span>
+          </div>
+          <Progress value={reading.done / reading.total} label={t('links.reading')} />
+          <Button size="sm" variant="ghost" icon="stop" onclick={stopLinks}>
+            {t('common.cancel')}
+          </Button>
+        </div>
+      {/if}
     </div>
     <div class="list">
       <VirtualList items={filtered} rowHeight={66} key={(p) => p.id}>
@@ -668,9 +735,20 @@
   }
   .summary {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 12px;
+    gap: 4px 12px;
     font-weight: 700;
+  }
+  .links {
+    margin-left: auto;
+  }
+  .reading {
+    display: grid;
+    gap: 8px;
+  }
+  .reading > :global(button) {
+    justify-self: start;
   }
   .list {
     flex: 1 0 min(264px, 100%);

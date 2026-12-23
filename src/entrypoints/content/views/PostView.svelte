@@ -21,7 +21,8 @@
   import LinksView from './LinksView.svelte';
   import FavoriteStar from './FavoriteStar.svelte';
   import { bareService, siteName, siteOfService } from '../../../lib/pawchive/sites';
-  import { choiceOptions, queueJob } from './jobs';
+  import { choiceOptions, queueJob, saveFileLinks } from './jobs';
+  import { linksFileName } from '../../../lib/filelinks';
 
   let { ref }: { ref: { service: string; creatorId: string; postId: string } } = $props();
 
@@ -167,6 +168,15 @@
     busy = false;
   }
 
+  /** The addresses of the picked files, for another download manager. */
+  function saveLinks() {
+    const { id, title, creatorId, files } = post!;
+    void saveFileLinks(
+      linksFileName(creator?.name ?? creatorId, title || id),
+      files.filter((f) => selected.has(f.index)),
+    );
+  }
+
   async function copyText() {
     await navigator.clipboard.writeText(text);
     toast(t('common.copied'), 'success');
@@ -268,19 +278,32 @@
             {t('post.selected', { count: selected.size, total: post.files.length })}
           </span>
           <span class="spacer"></span>
-          <IconButton
-            icon={allVisibleSelected ? 'selectNone' : 'selectAll'}
-            label={allVisibleSelected ? t('common.selectNone') : t('common.selectAll')}
-            onclick={() => selectVisible(!allVisibleSelected)}
-          />
-          <IconButton icon="invert" label={t('common.invert')} onclick={invert} />
-          <IconButton
-            icon={hideDownloaded ? 'eyeOff' : 'eye'}
-            active={hideDownloaded}
-            label={t('post.hideDownloaded')}
-            tipSide="left"
-            onclick={() => (hideDownloaded = !hideDownloaded)}
-          />
+          <Button
+            size="sm"
+            variant="ghost"
+            icon="link"
+            title={t('links.hint')}
+            disabled={selected.size === 0}
+            onclick={saveLinks}
+          >
+            {t('links.save')}
+          </Button>
+          <!-- The three stay together when the line wraps. -->
+          <span class="picks">
+            <IconButton
+              icon={allVisibleSelected ? 'selectNone' : 'selectAll'}
+              label={allVisibleSelected ? t('common.selectNone') : t('common.selectAll')}
+              onclick={() => selectVisible(!allVisibleSelected)}
+            />
+            <IconButton icon="invert" label={t('common.invert')} onclick={invert} />
+            <IconButton
+              icon={hideDownloaded ? 'eyeOff' : 'eye'}
+              active={hideDownloaded}
+              label={t('post.hideDownloaded')}
+              tipSide="left"
+              onclick={() => (hideDownloaded = !hideDownloaded)}
+            />
+          </span>
         </div>
         {#if previewOnly > 0}
           <p class="notice">
@@ -396,12 +419,19 @@
   }
   .toolbar {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
+    column-gap: 4px;
     margin: -6px -8px -6px 0;
     font-weight: 700;
   }
   .spacer {
     flex: 1;
+  }
+  .picks {
+    display: flex;
+    margin-left: auto;
+    column-gap: 4px;
   }
   .notice {
     margin: 0 calc(-1 * var(--pad));

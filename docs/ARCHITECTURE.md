@@ -71,6 +71,11 @@ Chrome, Edge and Firefox packages.
 The queue is saved to `storage.local`, so after the browser stops the worker,
 running browser downloads are re-attached and lost ones restarted.
 
+"Save file links" (`src/lib/filelinks.ts`) downloads nothing. The panel reads
+posts in full where the list left files out (`incomplete`), through its own
+client and limiter, and the background saves the text with the downloads API
+(`links:save`). Preview-only files are left out.
+
 ## Pawchive specifics
 
 - The JSON API answers only requests that send `Accept: text/css`.

@@ -1,4 +1,6 @@
+import { fileLinks } from '../../../lib/filelinks';
 import { call } from '../../../lib/messages';
+import type { PostFile } from '../../../lib/pawchive/types';
 import { siteFromUrl, siteName } from '../../../lib/pawchive/sites';
 import { askMediaDown } from '../prompts.svelte';
 import type { JobOptions, JobRequest } from '../../../lib/jobs/types';
@@ -86,5 +88,28 @@ export async function queueJob(
       'error',
     );
     return false;
+  }
+}
+
+/**
+ * Saves the addresses of these files as a text file, and says what was left
+ * out. `unread` counts posts whose full file list could not be read.
+ */
+export async function saveFileLinks(
+  name: string,
+  files: readonly PostFile[],
+  unread = 0,
+): Promise<void> {
+  const { text, count, previewOnly } = fileLinks(files);
+  const notes = [
+    ...(previewOnly ? [t('links.previewLeft', { count: previewOnly })] : []),
+    ...(unread ? [t('links.unread', { count: unread })] : []),
+  ];
+  try {
+    if (count) await call('links:save', { name, text });
+    const said = count ? t('links.saved', { count }) : t('links.none');
+    toast([said, ...notes].join(' '), count && !notes.length ? 'success' : 'warning');
+  } catch (error) {
+    toast((error as Error).message, 'error');
   }
 }

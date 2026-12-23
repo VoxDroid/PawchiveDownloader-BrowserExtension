@@ -33,6 +33,7 @@ export interface BackgroundApi {
     req: { id: string };
     res: { jobId: string; duplicate: boolean } | null;
   };
+  'links:save': { req: { name: string; text: string }; res: null };
   'watch:list': { req: Record<string, never>; res: WatchEntry[] };
   'watch:add': {
     req: { service: string; creatorId: string; name: string; tag?: string };

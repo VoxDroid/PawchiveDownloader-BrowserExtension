@@ -18,6 +18,10 @@ All notable changes to this project are documented here. The format follows
   the panel, Watch follows what is shown, so with "Take all posts" pressed it
   is the whole creator. One creator can be followed whole and by tags side by
   side. The desktop app follows a tag from 2.5.0 on; an older one is not told.
+- **Save file links.** For another download manager: at a post (the picked
+  files) and in a creator's list (the picked posts), a text file with the
+  address of each file, one a line. Preview-only files have no lasting address,
+  so they are left out and counted.
 - The video or page a post embeds is listed with its outside links and saved
   to `links.txt`, once. The desktop app gets it too.
 

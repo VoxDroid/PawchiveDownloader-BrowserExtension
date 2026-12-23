@@ -670,6 +670,20 @@ export default defineBackground({
           options: { mode: entry.mode, skipDownloaded: false },
         });
       },
+      // The panel on the site cannot use the downloads API itself.
+      'links:save': async ({ name, text }) => {
+        const file = await textObjectUrl(text, 'text/plain');
+        try {
+          await browser.downloads.download({
+            url: file.url,
+            filename: name,
+            conflictAction: 'uniquify',
+          });
+        } finally {
+          file.revoke();
+        }
+        return null;
+      },
       'watch:list': () => watchItem.getValue(),
       'watch:add': ({ service, creatorId, name, tag }) => addWatch(service, creatorId, name, tag),
       'watch:remove': async ({ key }) => {
