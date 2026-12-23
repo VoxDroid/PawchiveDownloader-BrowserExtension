@@ -30,7 +30,8 @@ export interface RawPost {
   edited?: string | null;
   file?: RawFile | null;
   attachments?: RawFile[] | null;
-  tags?: string[] | null;
+  /** One string like `{a,"b c"}` in Pawchive's post lists, else an array. */
+  tags?: string[] | string | null;
   preview_state?: string | null;
   has_full?: boolean;
   next?: string | number | null;

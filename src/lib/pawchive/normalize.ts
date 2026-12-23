@@ -92,6 +92,39 @@ const dateOf = (value: unknown): string | null => text(value).trim() || null;
 
 const listOf = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
 
+/**
+ * A post's tags. A single post has an array; Pawchive's post lists write the
+ * same as one piece of text, the way its database does: `{promo,"New Patch"}`.
+ */
+export function tagsOf(value: unknown): string[] {
+  if (Array.isArray(value))
+    return value.filter((t): t is string => typeof t === 'string' && t !== '');
+  if (typeof value !== 'string' || value === '') return [];
+  if (!value.startsWith('{') || !value.endsWith('}')) return [value];
+  const inner = value.slice(1, -1);
+  const tags: string[] = [];
+  let tag = '';
+  let quoted = false;
+  let inQuotes = false;
+  const take = () => {
+    // Without quotes, NULL means there is none.
+    if (tag && (quoted || tag !== 'NULL')) tags.push(tag);
+    tag = '';
+    quoted = false;
+  };
+  for (let i = 0; i < inner.length; i++) {
+    const c = inner.charAt(i);
+    if (c === '\\') tag += inner.charAt(++i);
+    else if (c === '"') {
+      inQuotes = !inQuotes;
+      quoted = true;
+    } else if (c === ',' && !inQuotes) take();
+    else tag += c;
+  }
+  take();
+  return tags;
+}
+
 function record(value: unknown): Record<string, unknown> | null {
   return value && typeof value === 'object' && !Array.isArray(value)
     ? (value as Record<string, unknown>)
@@ -238,7 +271,7 @@ export function normalizePost(raw: RawPost, site: Site = 'pawchive'): Post {
     published: dateOf(raw.published),
     added: dateOf(raw.added),
     edited: dateOf(raw.edited),
-    tags: [...new Set(listOf(raw.tags).filter((t): t is string => typeof t === 'string'))],
+    tags: [...new Set(tagsOf(raw.tags))],
     files,
     url: pageUrls.post(service, creatorId, id),
     nextId: idOf(raw.next),

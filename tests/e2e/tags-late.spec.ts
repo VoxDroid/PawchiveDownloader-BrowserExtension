@@ -29,9 +29,10 @@ const TAG_URL = `${CREATOR_URL}?tag=wip`;
 const json = (route: Route, body: unknown, status = 200) =>
   route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
 
-const listed = (id: string, title: string, tags: string[]) => ({ ...POST, id, title, tags });
-const TAGGED = [listed('1', 'Sketch one', ['wip']), listed('2', 'Sketch two', ['WIP'])];
-const ALL = [...TAGGED, listed('3', 'Finished piece', ['done'])];
+// Pawchive's lists write a post's tags as one string.
+const listed = (id: string, title: string, tags: string) => ({ ...POST, id, title, tags });
+const TAGGED = [listed('1', 'Sketch one', '{wip}'), listed('2', 'Sketch two', '{WIP,"new one"}')];
+const ALL = [...TAGGED, listed('3', 'Finished piece', '{done}')];
 
 /** Histy's posts by tag, with a note of what the list was asked with. */
 async function serveTags(context: BrowserContext, hold?: Promise<void>): Promise<string[]> {
@@ -45,7 +46,8 @@ async function serveTags(context: BrowserContext, hold?: Promise<void>): Promise
   });
   await context.route(new RegExp(`^${API}/post/[123]$`), (route) => {
     const id = route.request().url().split('/').pop()!;
-    return json(route, ALL[Number(id) - 1]);
+    // A single post has its tags as an array.
+    return json(route, { ...ALL[Number(id) - 1], tags: ['wip'] });
   });
   return asked;
 }

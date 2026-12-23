@@ -24,6 +24,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- Tags are read from a creator's post list, where Pawchive writes them as one
+  piece of text, so `post.json` of posts downloaded from a list has them.
 - The watchlist finds posts the site adds late, under an older date than posts
   already there. When a creator with more than one page of posts changes, up to
   four further pages are read, at most once a day. With automatic downloads

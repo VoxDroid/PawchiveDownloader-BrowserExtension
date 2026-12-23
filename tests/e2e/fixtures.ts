@@ -52,14 +52,16 @@ async function mockSite(context: BrowserContext): Promise<void> {
     if (url.pathname.endsWith('/profile'))
       return json({ id: '2581747', name: 'Histy', service: 'patreon' });
     if (url.pathname.endsWith('/posts')) {
+      // Pawchive's lists write a post's tags as one string.
+      const listed = { ...post, tags: '{mod,re4}' };
       const offset = Number(url.searchParams.get('o') ?? 0);
       return json(
         offset > 0
           ? []
           : [
-              post,
-              { ...post, id: '175180194', title: 'Second post' },
-              { ...post, id: '175000001', title: 'Text only', file: {}, attachments: [] },
+              listed,
+              { ...listed, id: '175180194', title: 'Second post' },
+              { ...listed, id: '175000001', title: 'Text only', file: {}, attachments: [] },
             ],
       );
     }

@@ -115,16 +115,22 @@ const raw = (id: string, over: object = {}) => ({ ...full, id, ...over });
 describe('listing the posts of a tag', () => {
   it('asks the site and checks what it answers', async () => {
     const { client, urls } = siteWith([
-      raw('1', { tags: ['Re4', 'mod'] }),
-      raw('2', { tags: ['other'] }),
-      // Where the site names tags, a post without any has not this one.
+      raw('1', { tags: '{Re4,mod}' }),
+      raw('2', { tags: '{other}' }),
+      // Without any there is nothing to check: the site chose it for the tag.
       raw('3', { tags: null }),
-      raw('4', { tags: 'mod' }),
+      raw('4', { tags: '{}' }),
       raw('5', { tags: [null, 'MOD'] }),
     ]);
     const posts = await client.getAllCreatorPosts('patreon', '1', { tag: 'mod' });
-    expect(posts.map((p) => p.id)).toEqual(['1', '5']);
+    expect(posts.map((p) => p.id)).toEqual(['1', '3', '4', '5']);
     expect(urls).toEqual(['https://pawchive.pw/api/v1/patreon/user/1/posts?o=0&tag=mod']);
+  });
+
+  it('finds a tag of several words in the list', async () => {
+    const { client } = siteWith([raw('1', { tags: '{promo,"New Patch"}' })]);
+    const posts = await client.getAllCreatorPosts('patreon', '1', { tag: 'new patch' });
+    expect(posts.map((p) => p.tags)).toEqual([['promo', 'New Patch']]);
   });
 
   it('takes the site at its word when its lists name no tags', async () => {
@@ -134,8 +140,8 @@ describe('listing the posts of a tag', () => {
   });
 
   it('pages on by what the site sent, though a whole page is left out', async () => {
-    const other = Array.from({ length: 50 }, (_, i) => raw(String(i), { tags: ['other'] }));
-    const { client, urls } = siteWith(other, [raw('99', { tags: ['mod'] })]);
+    const other = Array.from({ length: 50 }, (_, i) => raw(String(i), { tags: '{other}' }));
+    const { client, urls } = siteWith(other, [raw('99', { tags: '{mod}' })]);
     const request: CreatorRequest = {
       kind: 'creator',
       service: 'patreon',

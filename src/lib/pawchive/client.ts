@@ -13,6 +13,7 @@ import {
   normalizeCreatorEntry,
   normalizeLinkedAccount,
   normalizePost,
+  tagsOf,
 } from './normalize';
 import { parseRelayLinks, type RelayIndex } from './relay';
 import { siteOfService, type Site } from './sites';
@@ -87,15 +88,14 @@ export interface ClientOptions {
 }
 
 /**
- * Whether a list entry may be one of the tag's posts. Sites that leave tags out
- * of their lists cannot be checked; where an entry has them, they decide, so a
- * site that ignores `tag` does not hand over everything. Case is ignored.
+ * Whether a list entry may be one of the tag's posts. Where an entry has tags,
+ * they decide, so a site that ignores `tag` does not hand over everything; one
+ * without any is taken as the site sent it. Case is ignored.
  */
 function mayHaveTag(post: RawPost, tag: string): boolean {
-  if (!('tags' in post)) return true;
+  const tags = tagsOf(post.tags);
   const wanted = tag.toLowerCase();
-  const tags: unknown = post.tags;
-  return Array.isArray(tags) && tags.some((t) => String(t).toLowerCase() === wanted);
+  return tags.length === 0 || tags.some((t) => t.toLowerCase() === wanted);
 }
 
 export interface CreatorScanProgress {

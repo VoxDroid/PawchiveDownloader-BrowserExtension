@@ -11,6 +11,7 @@ import {
   normalizeCreator,
   normalizeCreatorEntry,
   normalizePost,
+  tagsOf,
 } from '../../src/lib/pawchive/normalize';
 
 describe('normalizePost', () => {
@@ -54,7 +55,7 @@ describe('normalizePost', () => {
       title: { evil: true },
       content: 42,
       published: 7,
-      tags: 'tag',
+      tags: 5,
       file: 'nope',
       attachments: [
         null,
@@ -320,5 +321,33 @@ describe('the embedded video or page', () => {
     ])
       expect(links(embed), JSON.stringify(embed)).toEqual([[], {}]);
     expect(links({ url: 'http://example.com/v' })[0]).toEqual(['http://example.com/v']);
+  });
+});
+
+describe('tags', () => {
+  it('reads the one string a post list writes them as', () => {
+    expect(tagsOf('{promo,"New Patch","a, b","say \\"hi\\"","back\\\\slash",R-18}')).toEqual([
+      'promo',
+      'New Patch',
+      'a, b',
+      'say "hi"',
+      'back\\slash',
+      'R-18',
+    ]);
+    expect(tagsOf('{NULL,"NULL",""}')).toEqual(['NULL']);
+    expect(tagsOf('{"cut off}')).toEqual(['cut off']);
+    expect(tagsOf('{a\\}')).toEqual(['a']);
+    expect(tagsOf('{}')).toEqual([]);
+    expect(normalizePost({ ...full, tags: '{mod,"New Patch",mod}' }).tags).toEqual([
+      'mod',
+      'New Patch',
+    ]);
+  });
+
+  it('reads an array, and any other text as one tag', () => {
+    expect(tagsOf(['a', 7, null, '', 'b c'])).toEqual(['a', 'b c']);
+    expect(tagsOf('just one')).toEqual(['just one']);
+    expect(tagsOf('{')).toEqual(['{']);
+    for (const none of ['', 5, null, undefined, {}]) expect(tagsOf(none)).toEqual([]);
   });
 });
