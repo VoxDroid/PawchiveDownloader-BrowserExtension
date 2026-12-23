@@ -1,12 +1,14 @@
 import type { Post } from './pawchive/types';
 import { PAGE_SIZE } from './pawchive/urls';
 
-/** A creator the user follows for new posts. */
+/** A creator the user follows for new posts, whole or one tag of theirs. */
 export interface WatchEntry {
   key: string;
   service: string;
   creatorId: string;
   name: string;
+  /** Only posts with this tag. Left out for the whole creator. */
+  tag?: string;
   addedAt: number;
   lastCheckedAt: number | null;
   /** Ids of the newest posts already seen (bounded). */
@@ -98,19 +100,42 @@ export async function lookForLatePosts(
   return look;
 }
 
-export const watchKey = (service: string, creatorId: string): string => `${service}:${creatorId}`;
+/** One creator can be followed whole and by tags side by side. */
+export const watchKey = (service: string, creatorId: string, tag?: string | null): string =>
+  tag ? `${service}:${creatorId}?${tag}` : `${service}:${creatorId}`;
+
+/** What tells two entries apart: the site takes a tag in any case. */
+export const watchId = (service: string, creatorId: string, tag?: string | null): string =>
+  watchKey(service, creatorId, tag?.toLowerCase());
+
+/** The entry for exactly this creator and tag, however the tag is written. */
+export function findWatch(
+  entries: readonly WatchEntry[],
+  service: string,
+  creatorId: string,
+  tag?: string | null,
+): WatchEntry | undefined {
+  const id = watchId(service, creatorId, tag);
+  return entries.find((e) => watchId(e.service, e.creatorId, e.tag) === id);
+}
+
+/** The name shown for an entry: `Name #tag` for one tag. */
+export const watchName = ({ name, tag }: Pick<WatchEntry, 'name' | 'tag'>): string =>
+  tag ? `${name} #${tag}` : name;
 
 export function createWatchEntry(
   service: string,
   creatorId: string,
   name: string,
   now = Date.now(),
+  tag?: string | null,
 ): WatchEntry {
   return {
-    key: watchKey(service, creatorId),
+    key: watchKey(service, creatorId, tag),
     service,
     creatorId,
     name,
+    ...(tag ? { tag } : {}),
     addedAt: now,
     lastCheckedAt: null,
     seenIds: [],

@@ -86,6 +86,11 @@ running browser downloads are re-attached and lost ones restarted.
   The posts received are checked against their own `tags` too
   (`src/lib/pawchive/client.ts`), so a site ignoring `tag` cannot turn a tag
   download into a whole creator.
+- A watch entry follows a whole creator or one tag (`service:creatorId?tag`,
+  the desktop app's keys too). Checks and the look for late posts read the
+  tag's pages. The profile's `updated` moves for any post, so that look may
+  find nothing for a tag. Tags are compared without regard to case. The app is
+  told of a tag only from 2.5.0 on (`appReadsTags`).
 - A post may be imported long after its date and so land below newer ones.
   When the profile's `updated` moves, the watchlist reads a few further pages
   and takes what was `added` since (`lookForLatePosts`, `src/lib/watch.ts`).

@@ -25,6 +25,7 @@ import {
   coerceHistory,
   coerceWatchlist,
   createBackup,
+  missingWatches,
   parseBackup,
   planRestore,
 } from '../lib/backup';
@@ -44,10 +45,12 @@ import { loadSettings, saveSettings, watchSettings } from '../lib/storage/settin
 import {
   applyCheck,
   createWatchEntry,
+  findWatch,
   lookForLatePosts,
   markSeen,
   totalNew,
-  watchKey,
+  watchId,
+  watchName,
   type WatchEntry,
 } from '../lib/watch';
 import { localZipPort, offscreenZipPort, textObjectUrl } from '../lib/zip/hosts';
@@ -350,17 +353,28 @@ export default defineBackground({
           let page: Awaited<ReturnType<typeof client.getCreatorPage>> | null = null;
           let late: Awaited<ReturnType<typeof lookForLatePosts>> | undefined;
           let failure: unknown = null;
+          // An entry for a tag reads the tag's list, not the whole one.
+          const list = (offset: number) =>
+            client.getCreatorPage(
+              target.service,
+              target.creatorId,
+              offset,
+              null,
+              undefined,
+              target.tag,
+            );
           try {
-            page = await client.getCreatorPage(target.service, target.creatorId, 0);
+            page = await list(0);
             late = await lookForLatePosts(target, page, {
               updated: async () =>
                 (await client.getCreator(target.service, target.creatorId)).updated,
-              page: (offset) => client.getCreatorPage(target.service, target.creatorId, offset),
+              page: list,
             });
-            if (late.error) log.warn(`Could not look for late posts of ${target.name}`, late.error);
+            if (late.error)
+              log.warn(`Could not look for late posts of ${watchName(target)}`, late.error);
           } catch (error) {
             failure = error;
-            log.warn(`Could not check ${target.name}`, error);
+            log.warn(`Could not check ${watchName(target)}`, error);
           }
           let entry: WatchEntry | null = null;
           let newIds: string[] = [];
@@ -389,13 +403,14 @@ export default defineBackground({
           const checked = entry as WatchEntry | null;
           if (!checked || newIds.length === 0) continue;
           found += newIds.length;
-          fresh.push(checked.name);
-          log.info(`${newIds.length} new posts from ${checked.name}`);
+          fresh.push(watchName(checked));
+          log.info(`${newIds.length} new posts from ${watchName(checked)}`);
           if (autoIds.length > 0) {
             await engine.create({
               kind: 'creator',
               service: checked.service,
               creatorId: checked.creatorId,
+              ...(checked.tag ? { tag: checked.tag } : {}),
               postIds: autoIds,
             });
           }
@@ -430,18 +445,22 @@ export default defineBackground({
       void updateBadge();
     }
 
-    async function addWatch(service: string, creatorId: string, name: string): Promise<WatchEntry> {
-      const key = watchKey(service, creatorId);
+    async function addWatch(
+      service: string,
+      creatorId: string,
+      name: string,
+      tag?: string | null,
+    ): Promise<WatchEntry> {
       let existing: WatchEntry | undefined;
-      const entry = createWatchEntry(service, creatorId, name);
+      const entry = createWatchEntry(service, creatorId, name, Date.now(), tag);
       await editWatchlist((entries) => {
-        existing = entries.find((e) => e.key === key);
+        existing = findWatch(entries, service, creatorId, tag);
         return existing ? entries : [...entries, entry];
       });
       if (existing) return existing;
-      log.info(`Watching ${name}`);
+      log.info(`Watching ${watchName(entry)}`);
       // Take a baseline right away so the next check can find new posts.
-      void checkWatchlist(key);
+      void checkWatchlist(entry.key);
       return entry;
     }
 
@@ -580,7 +599,12 @@ export default defineBackground({
           const creator = await client
             .getCreator(target.service, target.creatorId)
             .catch(() => null);
-          await addWatch(target.service, target.creatorId, creator?.name ?? target.creatorId);
+          await addWatch(
+            target.service,
+            target.creatorId,
+            creator?.name ?? target.creatorId,
+            target.tag,
+          );
         }
       })().catch((error) => log.error('Context menu action failed', error));
     });
@@ -647,7 +671,7 @@ export default defineBackground({
         });
       },
       'watch:list': () => watchItem.getValue(),
-      'watch:add': ({ service, creatorId, name }) => addWatch(service, creatorId, name),
+      'watch:add': ({ service, creatorId, name, tag }) => addWatch(service, creatorId, name, tag),
       'watch:remove': async ({ key }) => {
         await updateWatch(key, () => null);
         return null;
@@ -674,6 +698,7 @@ export default defineBackground({
           kind: 'creator',
           service: claimed.service,
           creatorId: claimed.creatorId,
+          ...(claimed.tag ? { tag: claimed.tag } : {}),
           postIds: queued,
         });
         return { jobId };
@@ -686,11 +711,14 @@ export default defineBackground({
       },
       'watch:import': async ({ lines }) => {
         let added = 0;
-        const existing = new Set((await watchItem.getValue()).map((e) => e.key));
+        const existing = new Set(
+          (await watchItem.getValue()).map((e) => watchId(e.service, e.creatorId, e.tag)),
+        );
         for (const line of lines) {
           const ref = parsePageUrl(line.trim());
           if (ref.kind !== 'creator' && ref.kind !== 'post') continue;
-          if (existing.has(watchKey(ref.service, ref.creatorId))) continue;
+          const tag = ref.kind === 'creator' ? ref.tag : null;
+          if (existing.has(watchId(ref.service, ref.creatorId, tag))) continue;
           let name = ref.creatorId;
           try {
             name = (await client.getCreator(ref.service, ref.creatorId)).name;
@@ -699,8 +727,8 @@ export default defineBackground({
             // that could not be looked up (offline) is kept under its id.
             if (error instanceof ApiError && error.notFound) continue;
           }
-          await addWatch(ref.service, ref.creatorId, name);
-          existing.add(watchKey(ref.service, ref.creatorId));
+          await addWatch(ref.service, ref.creatorId, name, tag);
+          existing.add(watchId(ref.service, ref.creatorId, tag));
           added += 1;
         }
         return { added };
@@ -738,7 +766,10 @@ export default defineBackground({
           const add = extra.filter((x) => !have.has(x.key));
           return add.length ? [...list, ...add] : list;
         };
-        await editWatchlist((list) => addMissing(list, backup.watchlist));
+        await editWatchlist((list) => {
+          const add = missingWatches(list, backup.watchlist);
+          return add.length ? [...list, ...add] : list;
+        });
         await editFavorites((list) => addMissing(list, backup.favorites));
         for (const entry of plan.newHistory) await db.addHistory(entry);
         await editReads((reads) => {
@@ -831,8 +862,8 @@ export default defineBackground({
         await bridge.act(jobId, action);
         return null;
       },
-      'bridge:watch': async ({ service, creatorId, name }) =>
-        viaBridge(async () => ({ added: await bridge.watch(service, creatorId, name) })),
+      'bridge:watch': async ({ service, creatorId, name, tag }) =>
+        viaBridge(async () => ({ added: await bridge.watch(service, creatorId, name, tag) })),
       'logs:list': async () => logbook.list(),
       'logs:clear': async () => {
         logbook.clear();

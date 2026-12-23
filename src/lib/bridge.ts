@@ -67,7 +67,8 @@ export class BridgeError extends Error {
       | 'http'
       | 'network'
       | 'unknown-action'
-      | 'tag-list',
+      | 'tag-list'
+      | 'tag-app',
     message?: string,
   ) {
     super(message ?? code);
@@ -338,11 +339,20 @@ export class AppBridge {
     await this.authed(`/v1/jobs/${encodeURIComponent(jobId)}/${action}`, { method: 'POST' });
   }
 
-  /** Adds a creator to the app's watchlist; false when it was already there. */
-  async watch(service: string, creatorId: string, name: string): Promise<boolean> {
+  /**
+   * Adds a creator, or one tag of theirs, to the app's watchlist; false when it
+   * was already there. An app that does not read `tag` would follow the whole
+   * creator, so it is not told at all.
+   */
+  async watch(service: string, creatorId: string, name: string, tag?: string): Promise<boolean> {
+    if (tag) {
+      const status = await this.status();
+      if (!status.running) throw new BridgeError('not-running');
+      if (!appReadsTags(status.version)) throw new BridgeError('tag-app');
+    }
     const response = await this.authed('/v1/watch', {
       method: 'POST',
-      body: { service, creatorId, name },
+      body: { service, creatorId, name, ...(tag ? { tag } : {}) },
     });
     const body = (await response.json()) as { added?: boolean };
     return body.added === true;

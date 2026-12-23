@@ -34,7 +34,10 @@ export interface BackgroundApi {
     res: { jobId: string; duplicate: boolean } | null;
   };
   'watch:list': { req: Record<string, never>; res: WatchEntry[] };
-  'watch:add': { req: { service: string; creatorId: string; name: string }; res: WatchEntry };
+  'watch:add': {
+    req: { service: string; creatorId: string; name: string; tag?: string };
+    res: WatchEntry;
+  };
   'watch:remove': { req: { key: string }; res: null };
   'watch:update': {
     req: { key: string; patch: Partial<Pick<WatchEntry, 'autoDownload' | 'name'>> };
@@ -70,7 +73,7 @@ export interface BackgroundApi {
   'bridge:jobs': { req: Record<string, never>; res: AppJobSummary[] };
   'bridge:action': { req: { jobId: string; action: AppJobAction }; res: null };
   'bridge:watch': {
-    req: { service: string; creatorId: string; name: string };
+    req: { service: string; creatorId: string; name: string; tag?: string };
     res: BridgeOutcome<{ added: boolean }>;
   };
   'logs:list': { req: Record<string, never>; res: LogEntry[] };

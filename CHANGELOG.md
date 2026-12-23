@@ -11,9 +11,13 @@ All notable changes to this project are documented here. The format follows
 - **Tag links.** A creator's address with `?tag=` means only the posts with
   that tag: they are what is listed, counted and downloaded, from the panel,
   the popup, the right-click menu and your favorites. The panel names the tag
-  and offers all posts instead. The watchlist still follows the whole creator.
-  A desktop app older than 2.5.0 is handed the tag's posts one by one, so it
-  does not take everything.
+  and offers all posts instead. A desktop app older than 2.5.0 is handed the
+  tag's posts one by one, so it does not take everything.
+- **Follow a tag.** Watching from a tag page or a tag link follows that tag
+  only: new posts with it are found, listed as `Name #tag` and downloaded. In
+  the panel, Watch follows what is shown, so with "Take all posts" pressed it
+  is the whole creator. One creator can be followed whole and by tags side by
+  side. The desktop app follows a tag from 2.5.0 on; an older one is not told.
 - The video or page a post embeds is listed with its outside links and saved
   to `links.txt`, once. The desktop app gets it too.
 

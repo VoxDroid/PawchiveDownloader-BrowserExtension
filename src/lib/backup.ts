@@ -8,7 +8,7 @@ import type { PostRef } from './jobs/types';
 import { splitService } from './pawchive/sites';
 import { coerceSettings, type Settings } from './settings';
 import type { HistoryEntry } from './storage/db';
-import { SEEN_LIMIT, watchKey, type NewPost, type WatchEntry } from './watch';
+import { SEEN_LIMIT, watchId, watchKey, type NewPost, type WatchEntry } from './watch';
 
 export const BACKUP_FORMAT = 'pawchive-downloader-extension-backup';
 
@@ -107,9 +107,11 @@ export function coerceWatchlist(input: unknown): WatchEntry[] {
       const s = service(r?.service);
       const creatorId = id(r?.creatorId);
       if (!r || !s || !creatorId) return null;
-      const key = watchKey(s, creatorId);
-      if (seen.has(key)) return null;
-      seen.add(key);
+      // A tag of only spaces is no tag.
+      const tag = str(r.tag, 200).trim() ? str(r.tag, 200) : '';
+      const identity = watchId(s, creatorId, tag);
+      if (seen.has(identity)) return null;
+      seen.add(identity);
       const postIds = new Set<string>();
       const newPosts = list(r.newPosts, 10_000)
         .map((p): NewPost | null => {
@@ -126,10 +128,11 @@ export function coerceWatchlist(input: unknown): WatchEntry[] {
         })
         .filter(defined);
       return {
-        key,
+        key: watchKey(s, creatorId, tag),
         service: s,
         creatorId,
         name: str(r.name, 200).trim() || creatorId,
+        ...(tag ? { tag } : {}),
         addedAt: num(r.addedAt, Date.now()),
         lastCheckedAt: numOrNull(r.lastCheckedAt),
         seenIds: [...new Set(strings(r.seenIds, SEEN_LIMIT, 128))],
@@ -223,10 +226,19 @@ export interface RestorePlan {
   report: { watch: number; favorites: number; history: number };
 }
 
+/** The entries of `extra` for a creator or tag that is not in the list yet. */
+export function missingWatches(
+  list: readonly WatchEntry[],
+  extra: readonly WatchEntry[],
+): WatchEntry[] {
+  const identity = (w: WatchEntry) => watchId(w.service, w.creatorId, w.tag);
+  const have = new Set(list.map(identity));
+  return extra.filter((w) => !have.has(identity(w)));
+}
+
 /** What restoring the backup changes: missing things are added, nothing is removed. */
 export function planRestore(backup: Backup, current: BackupState, maxReads = 20_000): RestorePlan {
-  const watchKeys = new Set(current.watchlist.map((w) => w.key));
-  const addWatch = backup.watchlist.filter((w) => !watchKeys.has(w.key));
+  const addWatch = missingWatches(current.watchlist, backup.watchlist);
   const favKeys = new Set(current.favorites.map((f) => f.key));
   const addFavorites = backup.favorites.filter((f) => !favKeys.has(f.key));
   const historyIds = new Set(current.history.map((h) => h.id));

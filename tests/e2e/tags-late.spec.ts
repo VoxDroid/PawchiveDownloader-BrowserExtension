@@ -150,7 +150,10 @@ test.describe('a tag page', () => {
       .toEqual([expect.objectContaining({ key: 'c:patreon:2581747?wip', tag: 'wip' })]);
 
     await panel.getByRole('button', { name: 'Watch', exact: true }).click();
-    await expect(ui.getByText('not only this tag')).toBeVisible();
+    await expect(ui.getByText('Watching Histy #wip')).toBeVisible();
+    await expect
+      .poll(() => stored(worker, 'watchlist'))
+      .toEqual([expect.objectContaining({ key: 'patreon:2581747?wip', tag: 'wip' })]);
 
     await panel.getByRole('button', { name: 'Download all tagged posts' }).click();
     await expect(ui.getByText('Queued every post from Histy #wip')).toBeVisible();
@@ -192,18 +195,10 @@ test.describe('a tag page', () => {
     await expect.poll(() => titles(popup)).toEqual(['Histy #wip']);
   });
 
-  test('a pasted tag link is watched whole, and a menu link keeps the tag', async ({
-    context,
-    worker,
-    extensionId,
-  }) => {
+  test('a menu link downloads the tag', async ({ context, worker, extensionId }) => {
     await ready(worker);
     await serveTags(context);
-    const page = await dashboard(context, extensionId, 'watchlist');
-    await page.getByRole('textbox', { name: 'Creator link' }).fill(TAG_URL);
-    await page.getByRole('button', { name: 'Watch', exact: true }).click();
-    await expect(toast(page, 'not only this tag')).toBeVisible();
-
+    const page = await dashboard(context, extensionId, 'downloads');
     await worker.evaluate(
       (linkUrl) =>
         chrome.contextMenus.onClicked.dispatch(
@@ -213,6 +208,139 @@ test.describe('a tag page', () => {
       TAG_URL,
     );
     await expect.poll(() => titles(page)).toEqual(['Histy #wip']);
+  });
+});
+
+test.describe('following a tag', () => {
+  const keys = async (worker: Worker) =>
+    ((await stored<Array<{ key: string }>>(worker, 'watchlist')) ?? []).map((e) => e.key);
+
+  test('the panel watches what is shown', async ({ context, worker }) => {
+    await ready(worker);
+    await serveTags(context);
+    const { ui, panel } = await openPanel(context, TAG_URL);
+    await expect(panel.getByRole('heading', { name: 'Histy' })).toBeVisible();
+    const watch = panel.getByRole('button', { name: 'Watch', exact: true });
+    const watching = panel.getByRole('button', { name: 'Watching' });
+
+    await watch.click();
+    await expect(watching).toBeVisible();
+    // All posts are another entry, not followed yet.
+    await panel.getByRole('button', { name: 'Take all posts' }).click();
+    await watch.click();
+    await expect(watching).toBeVisible();
+    await expect.poll(() => keys(worker)).toEqual(['patreon:2581747?wip', 'patreon:2581747']);
+
+    await panel.getByRole('button', { name: 'Only this tag' }).click();
+    await watching.click();
+    await expect(ui.getByText('Stopped watching Histy #wip')).toBeVisible();
+    await expect(watch).toBeVisible();
+    await expect.poll(() => keys(worker)).toEqual(['patreon:2581747']);
+  });
+
+  test('a menu link and the popup follow the tag', async ({ context, worker, extensionId }) => {
+    await ready(worker);
+    await serveTags(context);
+    await worker.evaluate(
+      (linkUrl) =>
+        chrome.contextMenus.onClicked.dispatch(
+          { menuItemId: 'watch-creator-link', linkUrl },
+          undefined,
+        ),
+      TAG_URL,
+    );
+    await expect.poll(() => keys(worker)).toEqual(['patreon:2581747?wip']);
+
+    const site = await context.newPage();
+    // The same tag in other letters is the same entry.
+    await site.goto(`${CREATOR_URL}?tag=WIP`);
+    const popup = await context.newPage();
+    await popup.goto(`chrome-extension://${extensionId}/popup.html`);
+    await site.bringToFront();
+    await popup.reload();
+    await popup.getByRole('button', { name: 'Watching' }).click();
+    await expect.poll(() => keys(worker)).toEqual([]);
+    await popup.getByRole('button', { name: 'Watch', exact: true }).click();
+    await expect(popup.getByRole('button', { name: 'Watching' })).toBeVisible();
+    await expect.poll(() => keys(worker)).toEqual(['patreon:2581747?WIP']);
+  });
+
+  test('the watchlist checks, downloads and exports the tag', async ({
+    context,
+    worker,
+    extensionId,
+  }) => {
+    await ready(worker);
+    const asked = await serveTags(context);
+    const page = await dashboard(context, extensionId, 'watchlist');
+    const field = page.getByRole('textbox', { name: 'Creator link' });
+    const add = page.getByRole('button', { name: 'Watch', exact: true });
+    await field.fill(TAG_URL);
+    await add.click();
+    await expect(toast(page, 'Added 1 creator')).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Histy #wip' })).toHaveAttribute('href', TAG_URL);
+    await field.fill(`${CREATOR_URL}?tag=Wip`);
+    await add.click();
+    await expect(toast(page, 'already watched')).toBeVisible();
+
+    // The first check only notes what is there; then one post counts as unseen.
+    type Entry = { seenIds: string[]; lastCheckedAt: number | null };
+    await expect
+      .poll(async () => (await stored<Entry[]>(worker, 'watchlist'))[0]!.seenIds)
+      .toEqual(['1', '2']);
+    await worker.evaluate(async () => {
+      const list = (await chrome.storage.local.get('watchlist')).watchlist as Entry[];
+      await chrome.storage.local.set({ watchlist: [{ ...list[0], seenIds: ['1'] }] });
+    });
+    await page.getByRole('button', { name: 'Check all now' }).click();
+    await expect(toast(page, 'Found 1 new post')).toBeVisible();
+    expect(asked.every((query) => query === '?o=0&tag=wip')).toBe(true);
+
+    await page.getByRole('button', { name: 'Download 1 new post' }).click();
+    await expect.poll(() => titles(page)).toEqual(['Histy #wip']);
+
+    const download = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Export' }).click();
+    expect(readFileSync(await (await download).path(), 'utf8')).toBe(`${TAG_URL}\n`);
+
+    // Automatic downloads take the found posts of the tag only.
+    await send(page, 'watch:update', {
+      key: 'patreon:2581747?wip',
+      patch: { autoDownload: true },
+    });
+    await worker.evaluate(async () => {
+      const list = (await chrome.storage.local.get('watchlist')).watchlist as Entry[];
+      await chrome.storage.local.set({ watchlist: [{ ...list[0], seenIds: ['2'] }] });
+    });
+    await send(page, 'watch:check');
+    await expect.poll(() => titles(page)).toEqual(['Histy #wip', 'Histy #wip']);
+
+    await page.getByRole('button', { name: 'Remove' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Remove' }).click();
+    await expect(toast(page, 'Stopped watching Histy #wip')).toBeVisible();
+  });
+
+  test('tells a current app the tag, and an older one nothing', async ({ context, worker }) => {
+    await ready(worker);
+    await serveTags(context);
+    const app = await fakeApp(context, { version: '2.0.0' });
+    await paired(worker, app);
+    await worker.evaluate(() => chrome.storage.sync.set({ settings: { sendToApp: true } }));
+    const told = () => app.calls.filter((c) => c.path === '/v1/watch').map((c) => c.body);
+
+    const { ui, panel } = await openPanel(context, TAG_URL);
+    await expect(panel.getByRole('heading', { name: 'Histy' })).toBeVisible();
+    await panel.getByRole('button', { name: 'Watch', exact: true }).click();
+    await expect(ui.getByText('needs an update to follow a tag')).toBeVisible();
+    expect(told()).toEqual([]);
+
+    app.version = '2.5.0';
+    await panel.getByRole('button', { name: 'Watching' }).click();
+    await panel.getByRole('button', { name: 'Watch', exact: true }).click();
+    await expect(ui.getByText('Also watching in Pawchive Downloader')).toBeVisible();
+    expect(told()).toEqual([
+      { service: 'patreon', creatorId: '2581747', name: 'Histy', tag: 'wip' },
+    ]);
   });
 });
 

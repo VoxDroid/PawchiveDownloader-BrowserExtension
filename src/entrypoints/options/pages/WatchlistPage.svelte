@@ -4,8 +4,8 @@
   import { slide } from 'svelte/transition';
   import { cubicOut } from 'svelte/easing';
   import { call } from '../../../lib/messages';
-  import { pageUrls, parsePageUrl } from '../../../lib/pawchive/urls';
-  import type { WatchEntry } from '../../../lib/watch';
+  import { pageUrls } from '../../../lib/pawchive/urls';
+  import { watchName, type WatchEntry } from '../../../lib/watch';
   import { app, fmt, t } from '../../../ui/state/app.svelte';
   import { toast } from '../../../ui/state/toasts.svelte';
   import Button from '../../../ui/components/Button.svelte';
@@ -28,7 +28,7 @@
 
   const sorted = $derived(
     [...entries!].sort(
-      (a, b) => b.newPosts.length - a.newPosts.length || a.name.localeCompare(b.name),
+      (a, b) => b.newPosts.length - a.newPosts.length || watchName(a).localeCompare(watchName(b)),
     ),
   );
   const interval = $derived(app.settings.watchIntervalMinutes);
@@ -36,7 +36,7 @@
   async function remove(entry: WatchEntry) {
     removing = null;
     await call('watch:remove', { key: entry.key });
-    toast(t('watch.removed', { name: entry.name }));
+    toast(t('watch.removed', { name: watchName(entry) }));
     await load();
   }
 
@@ -72,8 +72,6 @@
       const { added } = await call('watch:import', { lines: [link] });
       if (added) {
         toast(t('watch.addedCount', { count: added }), 'success');
-        const ref = parsePageUrl(link);
-        if (ref.kind === 'creator' && ref.tag) toast(t('watch.tagIgnored'), 'info');
         link = '';
         await load();
       } else toast(t('watch.addInvalid'), 'warning');
@@ -106,7 +104,7 @@
   function exportList() {
     saveTextFile(
       `pawchive-watchlist-${stamp()}.txt`,
-      `${entries!.map((e) => pageUrls.creator(e.service, e.creatorId)).join('\n')}\n`,
+      `${entries!.map((e) => pageUrls.creator(e.service, e.creatorId, e.tag)).join('\n')}\n`,
     );
   }
 </script>
@@ -169,12 +167,12 @@
         <div class="who">
           <a
             class="name truncate"
-            title={entry.name}
-            href={pageUrls.creator(entry.service, entry.creatorId)}
+            title={watchName(entry)}
+            href={pageUrls.creator(entry.service, entry.creatorId, entry.tag)}
             target="_blank"
             rel="noreferrer"
           >
-            {entry.name}
+            {watchName(entry)}
           </a>
           <span class="faint checked">
             {`${entry.service}, ${entry.lastCheckedAt ? t('watch.checked', { time: fmt.relative(entry.lastCheckedAt) }) : t('watch.neverChecked')}`}
@@ -254,7 +252,7 @@
 
 <Dialog
   open={removing !== null}
-  title={t('watch.removeTitle', { name: removing?.name as string })}
+  title={t('watch.removeTitle', { name: watchName({ name: '', ...removing }) })}
   confirmLabel={t('common.remove')}
   onconfirm={() => remove(removing!)}
   oncancel={() => (removing = null)}

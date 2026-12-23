@@ -3,7 +3,7 @@
   import { fade, slide } from 'svelte/transition';
   import { call } from '../../../lib/messages';
   import type { Creator, Post } from '../../../lib/pawchive/types';
-  import { watchKey } from '../../../lib/watch';
+  import { findWatch, watchKey, type WatchEntry } from '../../../lib/watch';
   import { app, fmt, t } from '../../../ui/state/app.svelte';
   import { toast } from '../../../ui/state/toasts.svelte';
   import Avatar from '../../../ui/components/Avatar.svelte';
@@ -41,7 +41,9 @@
   const named = () => (tag ? `${creatorInfo().name} #${tag}` : creatorInfo().name);
 
   let creator = $state<Creator | null>(null);
-  let watching = $state(false);
+  let watched = $state<WatchEntry[]>([]);
+  // For exactly what is shown: the tag, or the whole creator.
+  const watch = $derived(findWatch(watched, ref.service, ref.creatorId, tag));
   let watchBusy = $state(false);
   let linked = $state<LinkedAccount[]>([]);
   let posts = $state<Post[] | null>(null);
@@ -108,8 +110,7 @@
       .getCreator(ref.service, ref.creatorId)
       .then((c) => (creator = c))
       .catch(() => undefined);
-    const list = await call('watch:list').catch(() => []);
-    watching = list.some((e) => e.key === watchKey(ref.service, ref.creatorId));
+    watched = await call('watch:list').catch(() => []);
   });
 
   // Closing the panel, even by mistake, keeps the posts, filters and picks.
@@ -242,29 +243,28 @@
 
   async function toggleWatch() {
     watchBusy = true;
+    const name = named();
     try {
-      if (watching) {
-        await call('watch:remove', { key: watchKey(ref.service, ref.creatorId) });
-        watching = false;
-        toast(t('watch.removed', { name: creatorInfo().name }));
+      if (watch) {
+        const { key } = watch;
+        await call('watch:remove', { key });
+        watched = watched.filter((e) => e.key !== key);
+        toast(t('watch.removed', { name }));
       } else {
-        await call('watch:add', {
+        const request = {
           service: ref.service,
           creatorId: ref.creatorId,
           name: creatorInfo().name,
-        });
-        watching = true;
-        toast(t('watch.added', { name: creatorInfo().name }), 'success');
-        // The watchlist follows creators, not tags.
-        if (ref.tag) toast(t('watch.tagIgnored'), 'info');
-        // With downloads going to the desktop app, it watches the creator too.
+          ...(tag ? { tag } : {}),
+        };
+        const entry = await call('watch:add', request);
+        watched = [...watched, entry];
+        toast(t('watch.added', { name }), 'success');
+        // With downloads going to the desktop app, it watches it too.
         if (app.settings.sendToApp) {
-          const inApp = await call('bridge:watch', {
-            service: ref.service,
-            creatorId: ref.creatorId,
-            name: creatorInfo().name,
-          }).catch(() => null);
+          const inApp = await call('bridge:watch', request).catch(() => null);
           if (inApp?.ok) toast(t('bridge.watchedInApp'), 'success');
+          else if (inApp?.code === 'tag-app') toast(t('bridge.watchTagOld'), 'warning');
         }
       }
     } catch (error) {
@@ -331,12 +331,12 @@
           />
         {/key}
         <Button
-          variant={watching ? 'subtle' : 'secondary'}
-          icon={watching ? 'bellRing' : 'bell'}
+          variant={watch ? 'subtle' : 'secondary'}
+          icon={watch ? 'bellRing' : 'bell'}
           loading={watchBusy}
           onclick={toggleWatch}
         >
-          {watching ? t('creator.watching') : t('creator.watch')}
+          {watch ? t('creator.watching') : t('creator.watch')}
         </Button>
       </div>
     </div>

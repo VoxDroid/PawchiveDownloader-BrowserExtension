@@ -7,7 +7,7 @@
   import type { PageRef } from '../../lib/pawchive/types';
   import { parsePageUrl, SITE_ORIGIN } from '../../lib/pawchive/urls';
   import { isSitePageHost } from '../../lib/pawchive/sites';
-  import { watchKey } from '../../lib/watch';
+  import { findWatch, type WatchEntry } from '../../lib/watch';
   import { LINKS } from '../../lib/links';
   import { app, overallProgress, t, themeDocument, fmt } from '../../ui/state/app.svelte';
   import { toast } from '../../ui/state/toasts.svelte';
@@ -26,7 +26,12 @@
   let tab = $state<{ id?: number; url: string; title: string } | null>(null);
   let ref = $state<PageRef>({ kind: 'other' });
   let onSite = $state(false);
-  let watching = $state(false);
+  let watched = $state<WatchEntry[]>([]);
+  // On a tag page it is the tag that is watched.
+  const tag = $derived(ref.kind === 'creator' ? ref.tag : null);
+  // Only read on creator and post pages, the two that name a creator.
+  const shown = $derived(ref as { service: string; creatorId: string });
+  const watch = $derived(findWatch(watched, shown.service, shown.creatorId, tag));
   let busy = $state<string | null>(null);
   // On Android the popup opens as a whole page: fill the screen, whatever
   // its width.
@@ -57,8 +62,7 @@
       onSite = false;
     }
     if (ref.kind === 'creator' || ref.kind === 'post') {
-      const key = watchKey(ref.service, ref.creatorId);
-      watching = (await call('watch:list').catch(() => [])).some((e) => e.key === key);
+      watched = await call('watch:list').catch(() => []);
     }
   });
 
@@ -210,18 +214,18 @@
             {#if ref.kind === 'creator' || ref.kind === 'post'}
               {@const r = ref}
               <Button
-                icon={watching ? 'bellRing' : 'bell'}
-                variant={watching ? 'subtle' : 'secondary'}
+                icon={watch ? 'bellRing' : 'bell'}
+                variant={watch ? 'subtle' : 'secondary'}
                 block
                 loading={busy === 'watch'}
                 onclick={() =>
                   run('watch', async () => {
-                    if (watching)
-                      await call('watch:remove', { key: watchKey(r.service, r.creatorId) });
+                    if (watch) await call('watch:remove', { key: watch.key });
                     else
                       await call('watch:add', {
                         service: r.service,
                         creatorId: r.creatorId,
+                        ...(tag ? { tag } : {}),
                         name:
                           ref.kind === 'creator'
                             ? cleanTitle(tab!.title)
@@ -229,10 +233,10 @@
                                 .replace(/\s+from\s+\w+$/i, '')
                             : r.creatorId,
                       });
-                    watching = !watching;
+                    watched = await call('watch:list');
                   })}
               >
-                {watching ? t('creator.watching') : t('creator.watch')}
+                {watch ? t('creator.watching') : t('creator.watch')}
               </Button>
             {/if}
           </div>
