@@ -20,7 +20,7 @@ function attributes(source: string): Record<string, string> {
   const attrs: Record<string, string> = {};
   for (const match of source.matchAll(ATTR_RE)) {
     const name = (match[1] as string).toLowerCase();
-    attrs[name] = decode(match[3] ?? match[4] ?? match[5] ?? '');
+    attrs[name] = decode((match[3] ?? match[4] ?? match[5]) as string);
   }
   return attrs;
 }
@@ -53,7 +53,7 @@ export interface RelayIndex {
 
 /** The URL's file name, or '' when it is not valid percent-encoding. */
 function lastSegment(url: string): string {
-  const segment = new URL(url).pathname.split('/').pop() ?? '';
+  const segment = new URL(url).pathname.split('/').pop() as string;
   try {
     return decodeURIComponent(segment);
   } catch {
@@ -64,15 +64,15 @@ function lastSegment(url: string): string {
 export function parseRelayLinks(html: string): RelayIndex {
   const index: RelayIndex = { byPath: new Map(), byName: new Map() };
   for (const match of html.matchAll(ANCHOR_RE)) {
-    const attrs = attributes(match[1] ?? '');
+    const attrs = attributes(match[1] as string);
     const href = attrs.href;
     if (!href || !isRelayUrl(href)) continue;
     const name = attrs.download?.trim() || lastSegment(href) || null;
     const link: RelayLink = { url: href, expiresAt: expiryOf(href), name };
 
-    const img = IMG_RE.exec(match[2] ?? '');
+    const img = IMG_RE.exec(match[2] as string);
     if (img) {
-      const imgAttrs = attributes(img[1] ?? '');
+      const imgAttrs = attributes(img[1] as string);
       const src = imgAttrs['data-src'] || imgAttrs.src;
       if (src) {
         try {

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   MAX_PATH_LENGTH,
   MAX_SEGMENT_BYTES,
@@ -310,5 +310,57 @@ describe('path builders', () => {
     expect(buildArchivePath('Pawchive/{creator}', '{post_id}', ctx)).toBe(
       'Pawchive/Histy/175580645.zip',
     );
+  });
+});
+
+describe('templates given little', () => {
+  it('reads dates that name their zone, and leaves out ones that are not dates', () => {
+    const at = { ...ctx, published: '2026-11-18T01:00:00+02:00', added: 'soon' };
+    expect(renderTemplate('{published}|{added}', at)).toBe('2026-11-17|');
+    expect(renderTemplate('{added}', ctx)).toBe('2026-11-17');
+  });
+
+  it('dates the download itself by the current day when none is given', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date(2027, 4, 6, 12));
+      expect(renderTemplate('{date}', { ...ctx, now: undefined })).toBe('2027-05-06');
+      expect(renderTemplate('{date:YYYY}', ctx)).toBe('2026');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps the whole name when it does not end in the extension', () => {
+    expect(renderTemplate('{name}.{ext}', { ...ctx, fileName: 'scan', ext: 'png' })).toBe(
+      'scan.png',
+    );
+  });
+
+  it('checks braces that come alone', () => {
+    expect(validateTemplate('posts', 'folder')).toBeNull();
+    expect(validateTemplate('posts}', 'folder')).toBe('braces');
+    expect(validateTemplate('{title', 'file')).toBe('braces');
+  });
+
+  it('falls back to the defaults for empty file and archive templates', () => {
+    expect(buildFilePath('', '', ctx)).toBe('03_Screenshot (1790).png');
+    expect(buildArchivePath('x', '', ctx)).toBe(
+      'x/Histy - 2026-11-17 [RE4R] EARLY ACCESS_ Neverness _ Everness_ [175580645].zip',
+    );
+  });
+
+  it('names a file or archive after the post when nothing else is left', () => {
+    expect(buildFilePath('', '{role}', { ...ctx, role: '', fileName: '' })).toBe('175580645_3.png');
+    expect(buildArchivePath('', '{role}', { ...ctx, role: '' })).toBe('175580645.zip');
+  });
+});
+
+describe('paths too deep to shorten by folders', () => {
+  it('shortens the file name once the folders are as short as they get', () => {
+    const folders = Array.from({ length: 20 }, () => 'abcdefgh').join('/');
+    const path = sanitizePath(`${folders}/${'n'.repeat(80)}.png`);
+    expect(path).toBe(`${folders}/${'n'.repeat(56)}.png`);
+    expect(path).toHaveLength(MAX_PATH_LENGTH);
   });
 });

@@ -64,8 +64,8 @@ const trimEnd = (value: string): string => value.replace(/[.\s]+$/u, '');
  * no shell file or extension. Adds at most one character to each end.
  */
 function guard(input: string): string {
-  let value = trimEnd(input) || '_';
-  const stem = value.split('.')[0] ?? value;
+  let value = trimEnd(input);
+  const stem = value.split('.')[0] as string;
   if (RESERVED.test(stem) || SHELL_FILES.test(value)) value = `_${value}`;
   if (SHELL_EXTENSIONS.test(value)) value = `${value}_`;
   return value;
@@ -78,8 +78,7 @@ function truncateKeepingExtension(value: string, max: number): string {
   const stem = trimEnd(
     takeWithin(value, Math.max(0, max - ext.length), MAX_SEGMENT_BYTES - 1 - bytes(ext)),
   );
-  // Never a bare `.ext`: a leading dot is refused too.
-  return `${stem || '_'}${ext}`;
+  return `${stem}${ext}`;
 }
 
 export function sanitizeSegment(input: string, fallback = '_'): string {
@@ -111,15 +110,17 @@ export function sanitizePath(input: string): string {
   return fitPathLength(segments);
 }
 
-/** Shortens the longest folder names first until the whole path fits. */
+/**
+ * Shortens the longest folder names first until the whole path fits. A name by
+ * itself always does.
+ */
 function fitPathLength(segments: string[]): string {
   const total = () => segments.reduce((sum, s) => sum + s.length, 0) + segments.length - 1;
   while (total() > MAX_PATH_LENGTH) {
     let longest = 0;
     for (let i = 1; i < segments.length - 1; i++) {
-      if ((segments[i]?.length ?? 0) > (segments[longest]?.length ?? 0)) longest = i;
+      if ((segments[i] as string).length > (segments[longest] as string).length) longest = i;
     }
-    if (segments.length === 1) longest = 0;
     const current = segments[longest] as string;
     const excess = total() - MAX_PATH_LENGTH;
     const target = Math.max(8, current.length - excess);
@@ -133,10 +134,7 @@ function fitPathLength(segments: string[]): string {
       break;
     }
     // A shortened name must not end in a dot or space, nor in half an emoji.
-    segments[longest] =
-      longest === segments.length - 1
-        ? truncateKeepingExtension(current, target)
-        : takeWithin(current, target, MAX_SEGMENT_BYTES - 1);
+    segments[longest] = takeWithin(current, target, MAX_SEGMENT_BYTES - 1);
   }
   return segments.map(guard).join('/');
 }

@@ -11,12 +11,11 @@
   import Button from '../../../ui/components/Button.svelte';
   import Chip from '../../../ui/components/Chip.svelte';
   import Empty from '../../../ui/components/Empty.svelte';
-  import Icon from '../../../ui/components/Icon.svelte';
   import IconButton from '../../../ui/components/IconButton.svelte';
   import Segmented from '../../../ui/components/Segmented.svelte';
   import Spinner from '../../../ui/components/Spinner.svelte';
   import { panel } from '../panel';
-  import { describeError, siteClient } from '../page.svelte';
+  import { describeError, page, siteClient } from '../page.svelte';
   import DownloadFooter, { type FooterChoice } from './DownloadFooter.svelte';
   import FileTile from './FileTile.svelte';
   import LinksView from './LinksView.svelte';
@@ -37,16 +36,18 @@
   let tab = $state<'files' | 'text' | 'links'>('files');
   let busy = $state(false);
   let lastIndex: number | null = null;
+  // The download shortcut, pressed before the post was there.
+  let wanted = panel.wanted === page.url;
+  panel.wanted = undefined;
   const controller = new AbortController();
 
   const counts = $derived.by(() => {
     const result = new Map<FileCategory, number>();
-    for (const file of post?.files ?? [])
-      result.set(file.category, (result.get(file.category) ?? 0) + 1);
+    for (const file of post!.files) result.set(file.category, (result.get(file.category) ?? 0) + 1);
     return result;
   });
   const visible = $derived(
-    (post?.files ?? []).filter(
+    post!.files.filter(
       (f) =>
         (filter.size === 0 || filter.has(f.category)) &&
         !(hideDownloaded && f.hash && known.has(f.hash)),
@@ -55,8 +56,9 @@
   const allVisibleSelected = $derived(
     visible.length > 0 && visible.every((f) => selected.has(f.index)),
   );
-  const text = $derived(post ? htmlToText(post.contentHtml) : '');
-  const previewOnly = $derived((post?.files ?? []).filter((f) => f.previewOnly).length);
+  // (These are only read once the post is there.)
+  const text = $derived(htmlToText(post!.contentHtml));
+  const previewOnly = $derived(post!.files.filter((f) => f.previewOnly).length);
 
   async function refreshKnown() {
     const hashes = (post?.files ?? []).map((f) => f.hash).filter((h): h is string => Boolean(h));
@@ -65,9 +67,8 @@
   }
 
   // Mark files as saved as soon as a download finishes.
-  const finishedJobs = $derived(app.jobs.filter((j) => j.status === 'done').length);
   $effect(() => {
-    if (finishedJobs > 0) void refreshKnown();
+    if (app.saved > 0) void refreshKnown();
   });
 
   async function load() {
@@ -90,6 +91,7 @@
           loaded.files.filter((f) => f.previewOnly && findRelay(index, f)).map((f) => f.index),
         );
       }
+      if (wanted) quickDownload();
     } catch (e) {
       if (controller.signal.aborted) return;
       error = describeError(e);
@@ -131,7 +133,7 @@
 
   function invert() {
     const next = new Set<number>();
-    for (const f of post?.files ?? []) if (!selected.has(f.index)) next.add(f.index);
+    for (const f of post!.files) if (!selected.has(f.index)) next.add(f.index);
     selected = next;
   }
 
@@ -166,19 +168,23 @@
     toast(t('common.copied'), 'success');
   }
 
+  /** Downloads the post as the settings say, whatever is picked. */
+  function quickDownload() {
+    wanted = !post;
+    if (!post) return;
+    void download(
+      {
+        mode: app.settings.downloadMode,
+        saveText: app.settings.saveContent !== 'none',
+        skipDownloaded: app.settings.skipDownloaded,
+      },
+      post.files.filter((f) => app.settings.categories[f.category]).map((f) => f.index),
+    );
+  }
+
   onMount(() => {
+    panel.quickDownload = quickDownload;
     void load();
-    panel.quickDownload = () => {
-      if (!post) return;
-      void download(
-        {
-          mode: app.settings.downloadMode,
-          saveText: app.settings.saveContent !== 'none',
-          skipDownloaded: app.settings.skipDownloaded,
-        },
-        post.files.filter((f) => app.settings.categories[f.category]).map((f) => f.index),
-      );
-    };
   });
 
   onDestroy(() => {
@@ -195,21 +201,12 @@
   {:else if !post}
     <div class="loading"><Spinner size={22} /><span>{t('post.loading')}</span></div>
   {:else}
-    <div class="intro" in:fade={{ duration: 200 }}>
-      <Avatar
-        src={creator?.iconUrl}
-        name={creator?.name ?? post.creatorId}
-        size={44}
-        radius="12px"
-      />
+    <div class="intro light" in:fade={{ duration: 200 }}>
+      <Avatar src={creator?.iconUrl} name={creator?.name ?? post.creatorId} size={72} radius="0" />
       <div class="meta">
         <h2 class="title" title={post.title}>{post.title || t('common.untitled')}</h2>
-        <p class="sub truncate">
-          {creator?.name ?? post.creatorId}
-          <span class="sep">/</span>{bareService(post.service)}<span class="sep">/</span>{siteName(
-            siteOfService(post.service),
-          )}
-          {#if post.published}<span class="sep">/</span>{fmt.date(post.published)}{/if}
+        <p class="sub">
+          {`${creator?.name ?? post.creatorId}, ${bareService(post.service)}, ${siteName(siteOfService(post.service))}`}{#if post.published}{`, ${fmt.date(post.published)}`}{/if}
         </p>
       </div>
       <FavoriteStar
@@ -267,14 +264,12 @@
           </span>
           <span class="spacer"></span>
           <IconButton
-            size="sm"
             icon={allVisibleSelected ? 'selectNone' : 'selectAll'}
             label={allVisibleSelected ? t('common.selectNone') : t('common.selectAll')}
             onclick={() => selectVisible(!allVisibleSelected)}
           />
-          <IconButton size="sm" icon="invert" label={t('common.invert')} onclick={invert} />
+          <IconButton icon="invert" label={t('common.invert')} onclick={invert} />
           <IconButton
-            size="sm"
             icon={hideDownloaded ? 'eyeOff' : 'eye'}
             active={hideDownloaded}
             label={t('post.hideDownloaded')}
@@ -284,7 +279,6 @@
         </div>
         {#if previewOnly > 0}
           <p class="notice">
-            <Icon name="info" />
             <span>
               {app.settings.previewOnly === 'relay'
                 ? t('post.previewNoticeRelay', { count: previewOnly })
@@ -303,7 +297,7 @@
               {file}
               selected={selected.has(file.index)}
               downloaded={Boolean(file.hash && known.has(file.hash))}
-              relay={file.previewOnly ? relayable.has(file.index) : null}
+              relay={relayable.has(file.index)}
               onselect={(e) => onselect(file.index, e)}
             />
           {/each}
@@ -325,7 +319,7 @@
         {/if}
         {#if post.tags.length}
           <div class="tags">
-            {#each post.tags as tag (tag)}<span class="tag"><Icon name="tag" />{tag}</span>{/each}
+            {#each post.tags as tag (tag)}<span>{tag}</span>{/each}
           </div>
         {/if}
       </div>
@@ -348,33 +342,39 @@
     min-height: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
-    padding: 14px 14px 18px;
+    padding: 0 var(--pad) 20px;
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 16px;
   }
   .loading {
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 10px;
-    color: var(--text-dim);
+    gap: 14px;
     padding: 60px 0;
+    font-weight: 700;
   }
   .intro {
     display: flex;
-    gap: 12px;
+    flex: none;
+    gap: 16px;
     align-items: center;
+    margin: 0 calc(-1 * var(--pad));
+    padding-right: 10px;
   }
   .meta {
+    flex: 1;
     min-width: 0;
     display: grid;
-    gap: 2px;
+    gap: 3px;
+    padding: 12px 0;
   }
   .title {
-    font-size: var(--fs-lg);
-    font-weight: 700;
-    line-height: 1.3;
+    font-size: 19px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    line-height: 1.25;
     display: -webkit-box;
     -webkit-line-clamp: 2;
     line-clamp: 2;
@@ -383,45 +383,31 @@
   }
   .sub {
     font-size: var(--fs-sm);
-    color: var(--text-dim);
-  }
-  .sep {
-    margin: 0 6px;
-    color: var(--text-faint);
   }
   .filters {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px;
+    gap: 3px;
   }
   .toolbar {
     display: flex;
     align-items: center;
-    gap: 2px;
-    font-size: var(--fs-sm);
+    margin: -6px -8px -6px 0;
+    font-weight: 700;
   }
   .spacer {
     flex: 1;
   }
   .notice {
-    display: flex;
-    gap: 8px;
-    align-items: flex-start;
-    padding: 9px 11px;
-    border-radius: var(--radius-md);
-    background: color-mix(in srgb, var(--info) 10%, transparent);
-    border: 1px solid color-mix(in srgb, var(--info) 22%, transparent);
-    color: var(--text-dim);
+    margin: 0 calc(-1 * var(--pad));
+    padding: 12px var(--pad);
+    background: var(--bg-elev-2);
     font-size: var(--fs-sm);
-  }
-  .notice :global(.icon) {
-    color: var(--info);
-    margin-top: 1px;
   }
   .grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
-    gap: 8px;
+    grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+    gap: 14px 3px;
   }
   .text-view {
     display: grid;
@@ -436,27 +422,14 @@
     white-space: pre-wrap;
     word-break: break-word;
     font: inherit;
-    font-size: var(--fs-md);
-    line-height: 1.6;
-    padding: 14px;
-    border-radius: var(--radius-md);
-    background: var(--bg-elev);
-    border: 1px solid var(--border);
+    line-height: 1.65;
     color: var(--text);
   }
   .tags {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px;
-  }
-  .tag {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    padding: 2px 8px 2px 5px;
-    border-radius: 99px;
-    background: var(--bg-elev-2);
+    gap: 2px 18px;
     color: var(--text-dim);
-    font-size: var(--fs-xs);
+    font-size: var(--fs-sm);
   }
 </style>

@@ -51,11 +51,11 @@
   let lastClicked: number | null = null;
 
   const filtered = $derived.by(() => {
-    if (!posts) return [];
+    // (Only read once the posts are there.)
     const q = query.trim().toLowerCase();
     // Posts without a title are listed as "Untitled": find them by that too.
     const untitled = t('common.untitled').toLowerCase();
-    return posts.filter((p) => {
+    return posts!.filter((p) => {
       const title = p.title ? p.title.toLowerCase() : untitled;
       if (q && !title.includes(q) && !p.id.includes(q)) return false;
       const day = (p.published ?? '').slice(0, 10);
@@ -108,9 +108,8 @@
   }
 
   // Mark posts as saved as soon as a download finishes.
-  const finishedJobs = $derived(app.jobs.filter((j) => j.status === 'done').length);
   $effect(() => {
-    if (finishedJobs > 0) void refreshKnown();
+    if (app.saved > 0) void refreshKnown();
   });
 
   async function scan() {
@@ -245,10 +244,17 @@
     }
     return counts;
   }
+
+  const KINDS = [
+    ['image', 'image'],
+    ['video', 'video'],
+    ['archive', 'archive'],
+    ['other', 'file'],
+  ] as const;
 </script>
 
 <div class="view">
-  <div class="profile">
+  <div class="profile light">
     {#if creator}
       <!-- A creator without a banner: no broken-image symbol, just the color. -->
       <img
@@ -261,20 +267,16 @@
       />
     {/if}
     <div class="profile-row">
-      <Avatar
-        src={creator?.iconUrl}
-        name={creator?.name ?? ref.creatorId}
-        size={46}
-        radius="12px"
-      />
+      <Avatar src={creator?.iconUrl} name={creator?.name ?? ref.creatorId} size={72} radius="0" />
       <div class="who">
         <h2 class="truncate">{creator?.name ?? ref.creatorId}</h2>
-        <span class="muted truncate">
-          {bareService(ref.service)}<span class="sep">/</span>{siteName(
-            siteOfService(ref.service),
-          )}{#if creator?.updated}<span class="sep">/</span>{t('creator.updated', {
-              date: fmt.date(creator.updated),
-            })}{/if}
+        <span class="muted">
+          {bareService(ref.service)}, {siteName(siteOfService(ref.service))}{#if creator?.updated}, {t(
+              'creator.updated',
+              {
+                date: fmt.date(creator.updated),
+              },
+            )}{/if}
         </span>
       </div>
       <div class="profile-actions">
@@ -285,7 +287,6 @@
           title={creator?.name ?? ref.creatorId}
         />
         <Button
-          size="sm"
           variant={watching ? 'subtle' : 'secondary'}
           icon={watching ? 'bellRing' : 'bell'}
           loading={watchBusy}
@@ -315,7 +316,7 @@
   {/if}
 
   {#if posts === null}
-    <div class="scan-card">
+    <div class="scan">
       {#if scanning}
         <div class="scan-progress" in:fade>
           <div class="scan-text">
@@ -398,7 +399,7 @@
       </div>
     </div>
     <div class="list">
-      <VirtualList items={filtered} rowHeight={58} key={(p) => p.id}>
+      <VirtualList items={filtered} rowHeight={66} key={(p) => p.id}>
         {#snippet row(post, index)}
           {@const counts = countBy(post)}
           {@const isKnown = known.has(
@@ -423,12 +424,11 @@
               <span class="post-title truncate">{post.title || t('common.untitled')}</span>
               <span class="post-meta">
                 <span class="mono-num">{fmt.date(post.published)}</span>
-                {#if counts.image}<span class="pill"><Icon name="image" />{counts.image}</span>{/if}
-                {#if counts.video}<span class="pill"><Icon name="video" />{counts.video}</span>{/if}
-                {#if counts.archive}<span class="pill">
-                    <Icon name="archive" />{counts.archive}
-                  </span>{/if}
-                {#if counts.other}<span class="pill"><Icon name="file" />{counts.other}</span>{/if}
+                {#each KINDS as [kind, icon] (kind)}
+                  {#if counts[kind]}<span class="files mono-num">
+                      <Icon name={icon} />{counts[kind]}
+                    </span>{/if}
+                {/each}
                 {#if post.files.length === 0}<span class="faint">{t('creator.textOnly')}</span>{/if}
               </span>
             </div>
@@ -470,17 +470,16 @@
     min-height: 0;
     display: flex;
     flex-direction: column;
-    gap: 12px;
-    padding: 14px 14px 0;
+    gap: 14px;
+    padding: 0 var(--pad);
     overflow: hidden;
   }
   .profile {
     position: relative;
-    border-radius: var(--radius-lg);
-    overflow: hidden;
-    border: 1px solid var(--border);
-    background: var(--bg-elev);
     flex: none;
+    margin: 0 calc(-1 * var(--pad));
+    padding: 0 var(--pad) 0 0;
+    overflow: hidden;
   }
   .banner {
     position: absolute;
@@ -488,64 +487,82 @@
     width: 100%;
     height: 100%;
     object-fit: cover;
-    opacity: 0.18;
-    filter: blur(1px) saturate(1.2);
+    opacity: 0.16;
   }
   .profile-row {
     position: relative;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 12px;
-    padding: 12px;
+    gap: 8px 16px;
   }
   .who {
     display: grid;
+    gap: 2px;
     min-width: 0;
+    padding: 10px 0;
     /* Room for a name: on a narrow screen the buttons go under it. */
-    flex: 1 1 120px;
+    flex: 1 1 130px;
   }
   .profile-actions {
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: 6px;
     margin-left: auto;
   }
   h2 {
-    font-size: var(--fs-lg);
-    font-weight: 700;
+    font-size: 22px;
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    line-height: 1.2;
   }
   .who .muted {
     font-size: var(--fs-sm);
   }
-  .sep {
-    margin: 0 6px;
-    color: var(--text-faint);
+  .linked {
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 20px;
+    padding: 6px 0 12px var(--pad);
+    font-size: var(--fs-sm);
   }
-  .scan-card {
-    border-radius: var(--radius-lg);
-    border: 1px dashed var(--border-strong);
-    background: var(--bg-elev);
+  .linked-chip {
+    display: inline-flex;
+    gap: 8px;
+    align-items: baseline;
+    max-width: 100%;
+    padding: 4px 0;
+    color: var(--text);
+    font-weight: 700;
+    text-decoration: none;
+  }
+  .linked-chip .muted {
+    font-weight: 400;
+  }
+  .linked-chip:hover {
+    text-decoration: underline;
+  }
+  .scan {
     flex: none;
   }
   .scan-progress {
     display: grid;
-    gap: 12px;
-    padding: 20px;
-    justify-items: stretch;
+    gap: 14px;
+    padding: 26px 0;
   }
   .scan-progress > :global(button) {
-    justify-self: center;
+    justify-self: start;
   }
   .scan-text {
     display: flex;
     justify-content: space-between;
-    font-weight: 600;
+    font-weight: 700;
     gap: 12px;
   }
   .list-tools {
     display: grid;
-    gap: 10px;
+    gap: 12px;
     flex: none;
   }
   .search-row {
@@ -559,111 +576,85 @@
   .filters {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 10px;
-    padding: 12px;
-    border-radius: var(--radius-md);
+    gap: 12px 20px;
+    margin: 0 calc(-1 * var(--pad));
+    padding: 14px var(--pad);
     background: var(--bg-elev);
-    border: 1px solid var(--border);
     font-size: var(--fs-sm);
   }
   .date {
     display: grid;
-    gap: 4px;
+    gap: 2px;
     color: var(--text-dim);
-    font-size: var(--fs-xs);
   }
   .summary {
     display: flex;
     align-items: center;
-    gap: 10px;
-    font-size: var(--fs-sm);
-    color: var(--text-dim);
-    padding: 0 4px;
+    gap: 12px;
+    font-weight: 700;
   }
   .list {
     flex: 1;
     min-height: 120px;
-    margin: 0 -14px;
-    border-top: 1px solid var(--border);
+    margin: 0 calc(-1 * var(--pad));
   }
   .post-row {
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: 14px;
     height: 100%;
-    padding: 0 10px 0 18px;
-    border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
+    padding: 0 10px 0 var(--pad);
     cursor: pointer;
-    transition: background-color var(--dur-fast) var(--ease);
     outline: none;
   }
   .post-row:hover {
-    background: var(--bg-hover);
+    background: var(--bg-elev);
   }
   .post-row:focus-visible {
-    box-shadow: inset 0 0 0 2px var(--accent);
+    box-shadow: inset 0 0 0 3px var(--second);
   }
   .post-row.selected {
-    background: var(--accent-softer);
+    background: var(--pick);
   }
   .post-main {
     flex: 1;
     min-width: 0;
     display: grid;
-    gap: 2px;
+    gap: 3px;
   }
   .post-title {
-    font-weight: 600;
+    font-size: 16px;
+    font-weight: 700;
   }
   .post-meta {
     display: flex;
     align-items: center;
-    gap: 8px;
-    font-size: var(--fs-xs);
+    gap: 14px;
+    font-size: var(--fs-sm);
     color: var(--text-dim);
   }
-  .pill {
+  .files {
     display: inline-flex;
     align-items: center;
-    gap: 2px;
+    gap: 5px;
   }
   .known {
     color: var(--success);
     display: inline-flex;
+    font-size: 20px;
   }
   .open {
     display: grid;
     place-items: center;
-    width: 26px;
-    height: 26px;
-    border-radius: var(--radius-sm);
-    color: var(--text-faint);
+    width: 40px;
+    height: 40px;
+    color: var(--text);
+    font-size: 20px;
     text-decoration: none;
   }
   .open:hover {
-    background: var(--bg-hover);
-    color: var(--text);
+    background: var(--text);
+    color: var(--bg);
     text-decoration: none;
-  }
-  .linked {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-    padding: 8px 14px 0;
-  }
-  .linked-chip {
-    display: inline-flex;
-    gap: 6px;
-    align-items: baseline;
-    padding: 3px 10px;
-    border: 1px solid var(--border);
-    border-radius: 999px;
-    font-size: var(--fs-sm);
-    color: var(--text);
-    text-decoration: none;
-    max-width: 100%;
-  }
-  .linked-chip:hover {
-    border-color: var(--accent);
   }
 </style>

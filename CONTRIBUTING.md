@@ -28,8 +28,10 @@ loaded and reloads it as you edit. Use `pnpm dev:firefox` for Firefox.
 
 1. Create a branch from `main`.
 2. Keep the change focused; one topic per pull request.
-3. Add or update tests. Library code under `src/lib` should stay above the
-   coverage thresholds in `vitest.config.ts`.
+3. Add or update tests. All of the code under `src` has to be covered
+   completely: lines, branches, functions and statements. Library code (and
+   the looks) by the unit tests, `pnpm test:coverage`; everything else by the
+   end-to-end tests, `pnpm test:e2e:coverage`. Both fail below 100%.
 4. If you add text to the interface, add the key to
    `src/lib/i18n/locales/en.json` and to every other locale (see
    [docs/TRANSLATING.md](docs/TRANSLATING.md)). English is fine as a
@@ -40,24 +42,26 @@ loaded and reloads it as you edit. Use `pnpm dev:firefox` for Firefox.
 pnpm check
 ```
 
-For changes to the panel, popup or dashboard, also run the end-to-end tests:
+For changes to the panel, popup, dashboard or background, also run the
+end-to-end tests. This builds a copy of the extension with source maps, runs
+the tests on it and lists in `coverage/e2e` whatever never ran:
 
 ```bash
-pnpm build
+pnpm test:e2e:coverage
 ```
 
-```bash
-pnpm test:e2e
-```
+To run them on the release build without measuring, use `pnpm build` and then
+`pnpm test:e2e`. Do not add comments that hide code from the measurement. Only
+what cannot run in a test browser goes in `tests/e2e/uncovered.json`, with the
+reason.
 
 ## Style
 
 - TypeScript in strict mode; Svelte 5 with runes.
 - Prettier formats everything (`pnpm format`); ESLint must pass.
-- No emojis in the interface or docs. Icons come from the bundled Nerd Font:
-  add the glyph name to `src/ui/icon-names.json`, run
-  `scripts/subset-font.py` to regenerate the font and the icon map, then
-  `scripts/icon-paths.py` for the SVG outlines the interface draws.
+- No emojis in the interface or docs. Icons are drawn for the
+  project on a 32 by 32 grid and live in `src/ui/icons.ts`, the same file as
+  in the desktop app; add a new one there, with the same tones and weight.
 - Write interface text plainly: short sentences, say what happens.
 - Respect the site: never raise the request limits in `src/lib/settings.ts`
   or bypass `SiteLimiter`.

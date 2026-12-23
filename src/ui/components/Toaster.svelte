@@ -3,11 +3,18 @@
   import { fly } from 'svelte/transition';
   import { cubicOut } from 'svelte/easing';
   import { dismissToast, toasts, type ToastKind } from '../state/toasts.svelte';
-  import type { IconName } from '../icons.generated';
+  import type { IconName } from '../icons';
   import Icon from './Icon.svelte';
   import { t } from '../state/app.svelte';
 
-  let { position = 'bottom' }: { position?: 'bottom' | 'top' } = $props();
+  let {
+    position = 'bottom',
+    beside,
+  }: {
+    position?: 'bottom' | 'top';
+    /** The edge a panel is open at: the messages keep clear of it. */
+    beside?: 'left' | 'right';
+  } = $props();
 
   const ICON: Record<ToastKind, IconName> = {
     info: 'info',
@@ -17,10 +24,15 @@
   };
 </script>
 
-<div class="toaster {position}" role="region" aria-live="polite" aria-label="Notifications">
+<div
+  class={`toaster ${position} ${beside ? `beside-${beside}` : ''}`}
+  role="region"
+  aria-live="polite"
+  aria-label="Notifications"
+>
   {#each toasts as item (item.id)}
     <div
-      class="toast {item.kind}"
+      class={`toast ${item.kind}`}
       role={item.kind === 'error' ? 'alert' : 'status'}
       animate:flip={{ duration: 220, easing: cubicOut }}
       transition:fly={{ y: position === 'bottom' ? 16 : -16, duration: 220, easing: cubicOut }}
@@ -69,6 +81,25 @@
   }
   .top {
     top: 16px;
+  }
+  .beside-left,
+  .beside-right {
+    left: 20px;
+    transform: none;
+    width: min(420px, calc(100vw - 520px));
+  }
+  .beside-left {
+    left: auto;
+    right: 20px;
+  }
+  /* The panel is as wide as the screen: under its title. */
+  @media (max-width: 760px) {
+    .beside-left,
+    .beside-right {
+      inset: 76px 16px auto;
+      width: auto;
+      flex-direction: column;
+    }
   }
   .toast {
     pointer-events: auto;

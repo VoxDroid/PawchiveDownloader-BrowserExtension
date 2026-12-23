@@ -14,6 +14,7 @@ import {
   qualify,
   SITE_PAGE_MATCHES,
   siteFromHost,
+  siteFromUrl,
   siteOfService,
   splitService,
 } from '../../src/lib/pawchive/sites';
@@ -21,6 +22,8 @@ import {
   apiUrls,
   extractPageLinks,
   fileUrl,
+  hashFromPath,
+  canonicalPath,
   pageUrls,
   parsePageUrl,
   thumbnailUrl,
@@ -275,5 +278,68 @@ describe('the {site} token', () => {
     expect(coerceSettings({ folderTemplate: old }).folderTemplate.startsWith('{site}/')).toBe(true);
     const custom = 'Downloads/{creator}/{title}';
     expect(coerceSettings({ folderTemplate: custom }).folderTemplate).toBe(custom);
+  });
+});
+
+describe('links that are not quite links', () => {
+  it('leaves out addresses that are not web addresses, or not addresses at all', () => {
+    const html = `<a href="ftp://mega.nz/file/a">ftp</a> <a href="javascript:alert(1)">run</a>
+      <a href="">empty</a> <p>http://:80 and https://gofile.io/d/ok</p>`;
+    expect(fileHostLinks(html)).toEqual(['https://gofile.io/d/ok']);
+  });
+
+  it('lists at most 200 links and 20 passwords of a post', () => {
+    const links = Array.from({ length: 250 }, (_, i) => `<p>https://pixeldrain.com/u/${i}</p>`);
+    const found = fileHostLinks(links.join(''));
+    expect(found).toHaveLength(200);
+    expect(found.at(-1)).toBe('https://pixeldrain.com/u/199');
+    const words = Array.from({ length: 25 }, (_, i) => `<p>Password: word${i}</p>`);
+    const passwords = findPasswords(words.join(''));
+    expect(passwords).toHaveLength(20);
+    expect(passwords.at(-1)).toBe('word19');
+  });
+
+  it('writes only the parts a post has into links.txt', () => {
+    expect(linksText('T', 'u', ['https://we.tl/a'], [])).toBe('T\nu\n\nLinks\nhttps://we.tl/a\n');
+    expect(linksText('T', 'u', [], ['cat'])).toBe('T\nu\n\nPasswords\ncat\n');
+    expect(linksText('T', 'u', [], [])).toBeNull();
+  });
+});
+
+describe('addresses in text and storage paths', () => {
+  it('lists each posts listing once, and no page it cannot download from', () => {
+    const found = extractPageLinks(
+      'pawchive.pw/posts?q=cat pawchive.pw/posts?q=cat pawchive.pw/posts?o=50 ' +
+        'pawchive.pw/posts pawchive.pw/posts pawchive.pw/about kemono.cr/posts',
+    );
+    expect(found.map((f) => f.link)).toEqual([
+      'pawchive.pw/posts?q=cat',
+      'pawchive.pw/posts?o=50',
+      'pawchive.pw/posts',
+      'kemono.cr/posts',
+    ]);
+    expect(found.every((f) => f.ref.kind === 'listing')).toBe(true);
+  });
+
+  it('reads a stored file without extension', () => {
+    expect(hashFromPath(`/aa/bb/${HASH}`)).toEqual({ hash: HASH, ext: '' });
+    expect(canonicalPath(`/264/bb/${HASH}`)).toBe(`/64/bb/${HASH}`);
+  });
+
+  it('puts /data before a path once', () => {
+    const server = 'https://n1.pawchive.pw';
+    expect(fileUrl({ path: 'aa/b.png', server })).toBe(`${server}/data/aa/b.png`);
+    expect(fileUrl({ path: '/data/aa/b.png', server })).toBe(`${server}/data/aa/b.png`);
+  });
+
+  it('builds the listing pages of a site', () => {
+    expect(pageUrls.recent('kemono')).toBe('https://kemono.cr/posts');
+    expect(pageUrls.creators('pawchive')).toBe('https://pawchive.pw/artists');
+  });
+
+  it('knows the site of secure addresses only', () => {
+    expect(siteFromUrl('https://n1.kemono.su/data/x')).toBe('kemono');
+    expect(siteFromUrl('http://kemono.cr/')).toBeNull();
+    expect(siteFromUrl('kemono.cr')).toBeNull();
   });
 });

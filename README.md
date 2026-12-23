@@ -57,21 +57,21 @@ Pawchive Downloader adds a download panel to every post and creator page on Pawc
 
 **Downloading**
 
-| Feature                    | What it does                                                                                                                                                                                     |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Three sites                | Pawchive, Kemono and Coomer, with their old kemono.su, coomer.su and .party links. Each site gets its own folder.                                                                                |
-| Download panel             | A floating paw button on every page opens a side panel for the post, creator or list you are viewing.                                                                                            |
-| File picking               | Thumbnails of every file with category filters (images, videos, audio, archives, documents, text), select all, invert, and Shift-click ranges.                                                   |
-| Whole creators             | Load a creator's full post list, filter by title, date range and whether posts have files, and download any selection, or everything at once.                                                    |
-| Selection on lists         | Tick posts directly on the site's own post cards on creator pages and search results, with Shift-click ranges.                                                                                   |
-| ZIP archives               | Each post becomes one archive, streamed in the browser and split into numbered parts below the ZIP size limit. Videos and very large files are saved beside it.                                  |
-| Preview-only files         | When Pawchive only keeps a preview, the full file is fetched through the temporary link the post page offers.                                                                                    |
-| Post text and metadata     | Save the description as `content.txt` and/or `content.html`, plus a `post.json` with title, dates, tags and files.                                                                               |
-| Outside links              | Mega, Google Drive, Dropbox and other links a post shares, and its archive passwords, in a Links tab and in `links.txt`. The paired desktop app downloads them.                                  |
-| Comments and announcements | `comments.txt` with replies under their parent, and the creator's announcements once per download.                                                                                               |
-| Dead media servers         | Before a Kemono or Coomer download, the media server is checked; when it is down you choose: cancel, thumbnails instead, or queue the full files.                                                |
-| Skip what you have         | Files are recognised by their content hash across posts and creators, so nothing downloads twice, and files you deleted from disk are downloaded again. Posts you saved get a badge on the site. |
-| Context menu and shortcuts | Right-click any post or creator link to download or watch it. `Alt+Shift+D` toggles the panel, `Alt+Shift+A` downloads the open post.                                                            |
+| Feature                    | What it does                                                                                                                                                                                                                   |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Three sites                | Pawchive, Kemono and Coomer, with their old kemono.su, coomer.su and .party links. Each site gets its own folder.                                                                                                              |
+| Download panel             | A floating paw button on every page opens a side panel for the post, creator or list you are viewing.                                                                                                                          |
+| File picking               | Thumbnails of every file with category filters (images, videos, audio, archives, documents, text), select all, invert, and Shift-click ranges.                                                                                 |
+| Whole creators             | Load a creator's full post list, filter by title, date range and whether posts have files, and download any selection, or everything at once.                                                                                  |
+| Selection on lists         | Tick posts directly on the site's own post cards on creator pages and search results, with Shift-click ranges.                                                                                                                 |
+| ZIP archives               | Each post becomes one archive, streamed in the browser and split into numbered parts below the ZIP size limit. Videos and very large files are saved beside it, and files that could not be had are listed and can be retried. |
+| Preview-only files         | When Pawchive only keeps a preview, the full file is fetched through the temporary link the post page offers.                                                                                                                  |
+| Post text and metadata     | Save the description as `content.txt` and/or `content.html`, plus a `post.json` with title, dates, tags and files.                                                                                                             |
+| Outside links              | Mega, Google Drive, Dropbox and other links a post shares, and its archive passwords, in a Links tab and in `links.txt`. The paired desktop app downloads them.                                                                |
+| Comments and announcements | `comments.txt` with replies under their parent, and the creator's announcements once per download.                                                                                                                             |
+| Dead media servers         | Before a Kemono or Coomer download, the media server is checked; when it is down you choose: cancel, thumbnails instead, or queue the full files.                                                                              |
+| Skip what you have         | Files are recognised by their content hash across posts and creators, so nothing downloads twice, and files you deleted from disk are downloaded again. Posts you saved get a badge on the site.                               |
+| Context menu and shortcuts | Right-click any post or creator link to download or watch it. `Alt+Shift+D` toggles the panel, `Alt+Shift+A` downloads the open post.                                                                                          |
 
 **Managing**
 
@@ -89,14 +89,14 @@ Pawchive Downloader adds a download panel to every post and creator page on Pawc
 
 **Interface**
 
-| Feature          | What it does                                                                                                                                                                                                                                                                                                                     |
-| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Design           | JetBrains Mono Nerd Font throughout, icons drawn from the font's own outlines and centered on their shape, six themes (Midnight, Graphite, Plum, Forest, Ember, Light) plus Match system, and any accent color.                                                                                                                  |
-| Hand-drawn looks | Night ink, Sketchbook, Riso print, Blueprint, Neon and Sticker pack, the same as in the desktop app. Each redraws every icon in its own style and brings its own colors, paper, panels and buttons, on the dashboard, the popup and the panel on the sites; Standard keeps your theme and accent. [See them](#hand-drawn-looks). |
-| Motion           | Eased transitions, springy controls and virtualized lists that stay smooth with thousands of posts. Respects reduced motion.                                                                                                                                                                                                     |
-| Languages        | English, Japanese, Korean, Simplified Chinese, Spanish, Brazilian Portuguese, Russian, German and French, switchable live.                                                                                                                                                                                                       |
-| Dashboard        | Downloads, history, watchlist, favorites, logs, settings and an about page in a full tab. Settings sync across your browsers.                                                                                                                                                                                                    |
-| Privacy blur     | Thumbnails, avatars and banners stay blurred until you point at them; creator pictures that cannot load show initials.                                                                                                                                                                                                           |
+| Feature          | What it does                                                                                                                                                                                                                                                                                                                            |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Design           | Square edges, large buttons and JetBrains Mono throughout, icons drawn for the project, eleven themes (Midnight, Graphite, Plum, Forest, Ember, Ocean, Cherry, Pitch black, Light, Paper, Mint) plus Match system, and any accent color.                                                                                                |
+| Hand-drawn looks | Night ink, Sketchbook, Riso print, Blueprint, Neon and Sticker pack, the same as in the desktop app. Each redraws every icon in its own style and brings its own colors, paper and buttons, logo included, on the dashboard, the popup and the panel on the sites; Standard keeps your theme and accent. [See them](#hand-drawn-looks). |
+| Motion           | Eased transitions, springy controls and virtualized lists that stay smooth with thousands of posts. Respects reduced motion.                                                                                                                                                                                                            |
+| Languages        | English, Japanese, Korean, Simplified Chinese, Spanish, Brazilian Portuguese, Russian, German and French, switchable live.                                                                                                                                                                                                              |
+| Dashboard        | Downloads, history, watchlist, favorites, logs, settings and an about page in a full tab. Settings sync across your browsers.                                                                                                                                                                                                           |
+| Privacy blur     | Thumbnails, avatars and banners stay blurred until you point at them; creator pictures that cannot load show initials.                                                                                                                                                                                                                  |
 
 ## Screenshots
 
@@ -237,6 +237,7 @@ Requirements: Node.js 20 or newer and pnpm 10.
 | `pnpm check`                                           | Lint, format check, type check, translation check and unit tests               |
 | `pnpm test` / `pnpm test:coverage`                     | Vitest unit and component tests                                                |
 | `pnpm test:e2e`                                        | Playwright end-to-end tests against a mocked Pawchive (run `pnpm build` first) |
+| `pnpm test:e2e:coverage`                               | The same tests, measuring that all of the code runs                            |
 | `pnpm lint:locales`                                    | Verify every translation                                                       |
 | `pnpm lint:firefox`                                    | Mozilla's add-on linter on the Firefox build                                   |
 | `pnpm icons`                                           | Redraw the hand-drawn icon in Blender (headless) at every size                 |
@@ -265,7 +266,7 @@ src/
     download/            Path templates and file name sanitizing
     storage/             IndexedDB history and synced settings
     i18n/                Runtime translations and formatting
-  ui/                    Design tokens, hand-drawn looks, components, shared state, generated icon map
+  ui/                    Design tokens, hand-drawn looks, components, shared state, icons
 tests/
   unit/                  Vitest unit and component tests
   e2e/                   Playwright tests that load the built extension

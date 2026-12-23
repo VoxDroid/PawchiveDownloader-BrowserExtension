@@ -6,7 +6,7 @@
   import type { Item, Job } from '../../../lib/jobs/types';
   import { app, fmt, overallProgress, t } from '../../../ui/state/app.svelte';
   import { toast } from '../../../ui/state/toasts.svelte';
-  import type { IconName } from '../../../ui/icons.generated';
+  import type { IconName } from '../../../ui/icons';
   import Button from '../../../ui/components/Button.svelte';
   import Empty from '../../../ui/components/Empty.svelte';
   import Icon from '../../../ui/components/Icon.svelte';
@@ -43,6 +43,20 @@
     app.jobs.some(
       (j) => j.status === 'running' || j.status === 'queued' || j.status === 'resolving',
     ),
+  );
+  const facts = $derived(
+    app.jobs.length
+      ? [
+          ...(totals.active > 0
+            ? [
+                { value: String(totals.active), label: t('downloads.statActive') },
+                { value: `${Math.round(totals.ratio * 100)}%`, label: t('downloads.statProgress') },
+              ]
+            : []),
+          ...(totals.speed > 0 ? [{ value: `${fmt.bytes(totals.speed)}/s`, label: '' }] : []),
+          { value: String(finishedCount), label: t('downloads.statFinished') },
+        ]
+      : undefined,
   );
   const anyPaused = $derived(app.jobs.some((j) => j.status === 'paused'));
   const items = $derived(
@@ -108,7 +122,7 @@
   };
 </script>
 
-<PageHeader title={t('nav.downloads')} description={t('downloads.description')}>
+<PageHeader title={t('nav.downloads')} {facts}>
   {#snippet actions()}
     {#if anyRunning}<Button icon="pause" onclick={() => all('pause')}>
         {t('downloads.pauseAll')}
@@ -126,31 +140,6 @@
     </Button>
   {/snippet}
 </PageHeader>
-
-{#if showSupport}
-  <div class="support"><SupportCard ondismiss={dismissSupport} /></div>
-{/if}
-
-<div class="stats">
-  <div class="stat">
-    <span class="label">{t('downloads.statActive')}</span>
-    <span class="value mono-num">{totals.active}</span>
-  </div>
-  <div class="stat">
-    <span class="label">{t('downloads.statSpeed')}</span>
-    <span class="value mono-num">{totals.speed > 0 ? `${fmt.bytes(totals.speed)}/s` : '-'}</span>
-  </div>
-  <div class="stat">
-    <span class="label">{t('downloads.statProgress')}</span>
-    <span class="value mono-num">
-      {totals.active > 0 ? `${Math.round(totals.ratio * 100)}%` : '-'}
-    </span>
-  </div>
-  <div class="stat">
-    <span class="label">{t('downloads.statFinished')}</span>
-    <span class="value mono-num">{finishedCount}</span>
-  </div>
-</div>
 
 <div class="toolbar">
   <Segmented
@@ -172,20 +161,17 @@
     {#each jobs as job (job.id)}
       <div animate:flip={{ duration: 260, easing: cubicOut }}>
         <JobCard {job} onopen={() => toggle(job.id)}>
-          {#snippet details()}
+          {#snippet tools()}
             <div class="details-toggle">
-              <Button
-                size="sm"
-                variant="ghost"
-                iconRight={openId === job.id ? 'chevronUp' : 'chevronDown'}
-                onclick={() => toggle(job.id)}
-              >
+              {#if job.finishedAt}<span class="faint">{fmt.relative(job.finishedAt)}</span>{/if}
+              <Button size="sm" variant="ghost" onclick={() => toggle(job.id)}>
                 {openId === job.id
                   ? t('downloads.hideItems')
                   : t('downloads.showItems', { count: job.stats.total })}
               </Button>
-              {#if job.finishedAt}<span class="faint">{fmt.relative(job.finishedAt)}</span>{/if}
             </div>
+          {/snippet}
+          {#snippet details()}
             {#if openId === job.id}
               <div class="details" transition:slide={{ duration: 220 }}>
                 {#if !detail}
@@ -204,12 +190,12 @@
                   </div>
                   <div
                     class="items"
-                    style="height:{Math.min(360, Math.max(1, items.length) * 40)}px"
+                    style={`height:${Math.min(360, Math.max(1, items.length) * 40)}px`}
                   >
                     <VirtualList {items} rowHeight={40} key={(i) => i.id}>
                       {#snippet row(item)}
-                        <div class="item {item.status}">
-                          <Icon name={ITEM_ICON[item.status]} spin={false} />
+                        <div class={`item ${item.status}`}>
+                          <Icon name={ITEM_ICON[item.status]} />
                           <div class="item-main">
                             <span class="truncate" title={item.path}>{item.label}</span>
                             {#if item.error || item.skipReason}
@@ -247,76 +233,62 @@
   </div>
 {/if}
 
+{#if showSupport}
+  <div class="support"><SupportCard ondismiss={dismissSupport} /></div>
+{/if}
+
 <style>
   .support {
-    margin-bottom: 20px;
-  }
-  .stats {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-    gap: 12px;
-    margin-bottom: 20px;
-  }
-  .stat {
-    display: grid;
-    gap: 4px;
-    padding: 14px 16px;
-    border-radius: var(--radius-lg);
-    background: var(--bg-elev);
-    border: 1px solid var(--border);
-  }
-  .label {
-    font-size: var(--fs-xs);
-    color: var(--text-faint);
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    font-weight: 600;
-  }
-  .value {
-    font-size: var(--fs-xl);
-    font-weight: 700;
+    margin-top: 40px;
   }
   .toolbar {
     display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px 16px;
     margin-bottom: 14px;
   }
   .toolbar :global(.segmented) {
     width: 320px;
   }
+  @media (max-width: 760px) {
+    .toolbar :global(.segmented) {
+      width: 100%;
+    }
+  }
   .list {
     display: grid;
-    gap: 10px;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
   }
   .details-toggle {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    margin: -4px -6px -6px;
-    font-size: var(--fs-xs);
+    flex: none;
+    gap: 4px 12px;
   }
   .details {
     display: grid;
-    gap: 10px;
-    border-top: 1px solid var(--border);
-    padding-top: 10px;
+    gap: 12px;
   }
   .item-tools :global(.segmented) {
-    width: 220px;
+    width: max-content;
+    max-width: 100%;
+  }
+  @media (max-width: 760px) {
+    .item-tools :global(.segmented) {
+      width: 100%;
+    }
   }
   .items {
-    border-radius: var(--radius-md);
-    border: 1px solid var(--border);
     overflow: hidden;
-    background: var(--bg);
   }
   .item {
     display: flex;
     align-items: center;
     gap: 10px;
     height: 100%;
-    padding: 0 8px 0 12px;
-    border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
-    font-size: var(--fs-sm);
+    padding: 0;
   }
   .item > :global(.icon) {
     color: var(--text-faint);

@@ -9,6 +9,7 @@
   import { pageUrls } from '../../../lib/pawchive/urls';
   import { fmt, t } from '../../../ui/state/app.svelte';
   import { toast } from '../../../ui/state/toasts.svelte';
+  import Avatar from '../../../ui/components/Avatar.svelte';
   import Button from '../../../ui/components/Button.svelte';
   import Empty from '../../../ui/components/Empty.svelte';
   import IconButton from '../../../ui/components/IconButton.svelte';
@@ -22,8 +23,9 @@
   let kind = $state<'all' | 'post' | 'creator'>('all');
   let paste = $state('');
 
+  const all = $derived(list ?? []);
   const shown = $derived(
-    (list ?? []).filter((f) => {
+    all.filter((f) => {
       if (kind !== 'all' && f.kind !== kind) return false;
       const q = search.trim().toLowerCase();
       return !q || f.title.toLowerCase().includes(q) || f.note.toLowerCase().includes(q);
@@ -54,8 +56,8 @@
   }
 
   function exportList() {
-    saveTextFile(`pawchive-favorites-${stamp()}.txt`, favoritesText(list ?? []));
-    toast(t('favorites.exported', { count: list?.length ?? 0 }), 'success');
+    saveTextFile(`pawchive-favorites-${stamp()}.txt`, favoritesText(all));
+    toast(t('favorites.exported', { count: all.length }), 'success');
   }
 
   async function remove(f: Favorite) {
@@ -100,7 +102,7 @@
   onMount(() => void refresh());
 </script>
 
-<PageHeader title={t('nav.favorites')} description={t('favorites.description')}>
+<PageHeader title={t('nav.favorites')}>
   {#snippet actions()}
     <Button icon="import" onclick={importList}>{t('common.import')}</Button>
     <Button icon="export" disabled={!list?.length} onclick={exportList}>
@@ -150,20 +152,18 @@
   <ul class="list">
     {#each shown as f (f.key)}
       <li class="row" animate:flip={{ duration: 220, easing: cubicOut }}>
-        <img
-          class="avatar blurrable"
-          src={pageUrls.icon(f.service, f.creatorId)}
-          alt=""
-          loading="lazy"
-        />
+        <Avatar src={pageUrls.icon(f.service, f.creatorId)} name={f.title} size={84} radius="0" />
         <div class="info">
           <a class="title truncate" href={favoriteUrl(f)} target="_blank" rel="noreferrer">
             {f.title}
           </a>
           <span class="sub muted">
-            {f.kind === 'post' ? t('favorites.posts') : t('favorites.creator')} /
-            {siteName(siteOfService(f.service))} / {bareService(f.service)} /
-            {t('favorites.addedAt', { date: fmt.date(new Date(f.addedAt).toISOString()) })}
+            <span>{f.kind === 'post' ? t('favorites.posts') : t('favorites.creator')}</span>
+            <span>{siteName(siteOfService(f.service))}</span>
+            <span>{bareService(f.service)}</span>
+            <span>
+              {t('favorites.addedAt', { date: fmt.date(new Date(f.addedAt).toISOString()) })}
+            </span>
           </span>
           <TextInput
             label={t('favorites.notePlaceholder')}
@@ -173,11 +173,10 @@
           />
         </div>
         <div class="actions">
-          <Button size="sm" icon="download" onclick={() => download(f)}>
+          <Button icon="download" onclick={() => download(f)}>
             {t('favorites.download')}
           </Button>
           <IconButton
-            size="sm"
             icon="trash"
             label={t('favorites.remove')}
             tipSide="left"
@@ -196,7 +195,10 @@
     flex-wrap: wrap;
     gap: 10px;
     align-items: center;
-    margin-bottom: 14px;
+    margin-bottom: 18px;
+  }
+  .filters {
+    margin-bottom: 28px;
   }
   .filters > :global(.field) {
     min-width: 180px;
@@ -205,47 +207,55 @@
   .filters > :global(*:last-child) {
     flex: 1;
   }
+  .filters > :global(.segmented) {
+    width: 340px;
+    max-width: 100%;
+  }
   .list {
     display: grid;
-    gap: 8px;
-    margin: 0;
+    gap: 10px;
+    margin: 0 calc(-1 * var(--pad, 0px));
     padding: 0;
     list-style: none;
     container-type: inline-size;
   }
   .row {
     display: flex;
-    gap: 12px;
-    align-items: flex-start;
-    padding: 12px;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg, 12px);
-    background: var(--bg-elev);
+    gap: 20px;
+    align-items: center;
+    padding: 0 var(--pad, 0px);
   }
-  .avatar {
-    width: 44px;
-    height: 44px;
-    border-radius: 10px;
-    object-fit: cover;
-    background: var(--bg-elev-2, var(--border));
-    flex: none;
+  .row:hover {
+    background: var(--bg-elev);
   }
   .info {
     display: grid;
-    gap: 4px;
+    gap: 2px;
     flex: 1;
     min-width: 0;
   }
   .title {
-    font-weight: 600;
+    font-size: var(--fs-lg);
+    font-weight: 700;
     color: var(--text);
-    text-decoration: none;
   }
   .title:hover {
-    color: var(--accent);
+    color: var(--second);
   }
   .sub {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 18px;
     font-size: var(--fs-sm);
+  }
+  /* A note to write on, its line only there once it is pointed at. */
+  .info > :global(.field) {
+    height: 32px;
+    max-width: 520px;
+    font-size: var(--fs-sm);
+  }
+  .info > :global(.field:not(:hover, :focus-within)) {
+    border-color: transparent;
   }
   .actions {
     display: flex;
@@ -254,12 +264,13 @@
     flex: none;
   }
   /* Narrow: the buttons go under the text instead of squeezing it. */
-  @container (max-width: 520px) {
+  @container (max-width: 620px) {
     .row {
       flex-wrap: wrap;
+      gap: 6px 16px;
     }
     .info {
-      flex-basis: calc(100% - 56px);
+      flex-basis: calc(100% - 100px);
     }
     .actions {
       flex-basis: 100%;

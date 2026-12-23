@@ -166,10 +166,18 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Install Chromium
         run: pnpm exec playwright install --with-deps chromium
-      - name: Build
-        run: pnpm build
-      - name: Playwright
-        run: pnpm test:e2e
+      # A first look at the build that ships, which is minified.
+      - name: Playwright on the release build
+        run: pnpm build && pnpm test:e2e extension.spec.ts
+      - name: Playwright, and every line and branch of the pages and scripts
+        run: pnpm test:e2e:coverage --workers=2
+      - name: Upload the coverage report
+        if: always() && needs.config.outputs.coverage == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-e2e
+          path: coverage/e2e/
+          retention-days: 14
       - name: Upload report
         if: failure()
         uses: actions/upload-artifact@v7

@@ -27,8 +27,8 @@ export const LOOK_INFO: Record<HandLook, LookInfo> = {
   },
   riso: {
     dark: false,
-    accent: '#4636c4',
-    swatch: ['#f1eadc', '#ffd9cf', '#4636c4', '#ff6b57', '#ffb8ab'],
+    accent: '#33259c',
+    swatch: ['#f1eadc', '#ffd9cf', '#33259c', '#ff6b57', '#ffb8ab'],
   },
   blueprint: {
     dark: true,

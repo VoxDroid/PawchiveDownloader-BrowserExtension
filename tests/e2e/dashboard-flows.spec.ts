@@ -318,17 +318,16 @@ const textFile = (name: string, text: string) => ({
 // ---------------------------------------------------------------- downloads
 
 test.describe('dashboard: downloads', () => {
-  test('starts empty with zeroed stats and nothing to clear', async ({ context, extensionId }) => {
+  test('starts empty, without figures and with nothing to clear', async ({
+    context,
+    extensionId,
+  }) => {
     const page = await openDashboard(context, extensionId, 'downloads');
     await expect(page.getByRole('heading', { name: 'The queue is empty' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Clear finished' })).toBeDisabled();
     await expect(page.getByRole('button', { name: 'Pause all' })).toHaveCount(0);
-    const stat = (label: string) =>
-      page.locator('.stat').filter({ hasText: label }).locator('.value');
-    await expect(stat('Active')).toHaveText('0');
-    await expect(stat('Finished')).toHaveText('0');
-    await expect(stat('Speed')).toHaveText('-');
-    await expect(stat('Progress')).toHaveText('-');
+    // Figures come with the first download.
+    await expect(page.locator('.stat')).toHaveCount(0);
   });
 
   test('a finished job shows its items, and can be cleared', async ({
@@ -384,6 +383,32 @@ test.describe('dashboard: downloads', () => {
     await expect(card).toHaveCount(0);
     await expect(page.getByRole('heading', { name: 'The queue is empty' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Clear finished' })).toBeDisabled();
+  });
+
+  test('a job cancelled before anything was found can be tried again', async ({
+    context,
+    worker,
+    extensionId,
+  }) => {
+    await fakeDownloads(worker, { state: 'complete' });
+    const page = await openDashboard(context, extensionId, 'downloads');
+    // The site takes its time until the job is cancelled.
+    let answer = () => {};
+    const waiting = new Promise<void>((resolve) => (answer = resolve));
+    const slow = /^https:\/\/pawchive\.pw\/api\/v1\/patreon\/user\//;
+    await context.route(slow, async (route) => {
+      await waiting;
+      await route.fallback();
+    });
+    const { jobId } = await queuePost(page);
+    await waitForJob(page, jobId, 'resolving');
+    const card = page.locator('article.job');
+    await card.getByRole('button', { name: 'Cancel' }).click();
+    await waitForJob(page, jobId, 'cancelled');
+    answer();
+    await card.getByRole('button', { name: 'Retry' }).click();
+    await waitForJob(page, jobId, 'done');
+    await expect(card).toContainText('6 of 6 done');
   });
 
   test('pause, resume, cancel, retry and remove a running job', async ({
@@ -539,7 +564,7 @@ test.describe('dashboard: history', () => {
     await expect(partial.locator('details li')).toContainText('FILE_ACCESS_DENIED');
 
     const stat = (label: string) =>
-      page.locator('.summary div').filter({ hasText: label }).locator('span').first();
+      page.locator('.stat').filter({ hasText: label }).locator('.value');
     await expect(stat('Downloads')).toHaveText('2');
     await expect(stat('Posts saved')).toHaveText('2');
     expect(Number(await stat('Files remembered').textContent())).toBeGreaterThan(0);
@@ -751,7 +776,7 @@ test.describe('dashboard: watchlist', () => {
     await page.reload();
     await expect(card).toContainText(/checked/);
     await expect(card).not.toContainText('not checked yet');
-    await expect(card.locator('.new')).toHaveCount(0);
+    await expect(card.locator('.expander')).toHaveCount(0);
   });
 
   test('check now finds new posts: badges, list, mark seen, download new', async ({
@@ -775,7 +800,7 @@ test.describe('dashboard: watchlist', () => {
     histy.posts.push({ id: '180000002', title: 'Another one' });
     await card.getByRole('button', { name: 'Check now' }).click();
     await expect(toast(page, 'Found 2 new posts')).toBeVisible();
-    await expect(card.locator('.new')).toHaveText('2 new');
+    await expect(card.locator('.expander')).toContainText('2 new');
     const nav = page.getByRole('navigation', { name: 'Pawchive Downloader' });
     await expect(nav.getByRole('link', { name: /Watchlist/ }).locator('.badge')).toHaveText('2');
 
@@ -790,7 +815,7 @@ test.describe('dashboard: watchlist', () => {
 
     // Mark as seen clears the count everywhere.
     await card.getByRole('button', { name: 'Mark as seen' }).click();
-    await expect(card.locator('.new')).toHaveCount(0);
+    await expect(card.locator('.expander')).toHaveCount(0);
     await expect(nav.getByRole('link', { name: /Watchlist/ }).locator('.badge')).toHaveCount(0);
     await expect(card.getByRole('button', { name: /Download \d+ new post/ })).toHaveCount(0);
 
@@ -800,7 +825,7 @@ test.describe('dashboard: watchlist', () => {
     await expect(toast(page, 'Found 1 new post')).toBeVisible();
     await card.getByRole('button', { name: 'Download 1 new post' }).dblclick();
     await expect(toast(page, 'Added 1 post to the queue')).toBeVisible();
-    await expect(card.locator('.new')).toHaveCount(0);
+    await expect(card.locator('.expander')).toHaveCount(0);
     await expect.poll(async () => (await jobs(page)).length).toBe(1);
     await expect(nav.getByRole('link', { name: /Downloads/ }).locator('.badge')).toHaveText('1');
   });
@@ -825,7 +850,7 @@ test.describe('dashboard: watchlist', () => {
     await expect(toast(page, 'Found 1 new post')).toBeVisible();
     // Queued at once, so not left as new.
     await expect.poll(async () => (await jobs(page)).length).toBe(1);
-    await expect(card.locator('.new')).toHaveCount(0);
+    await expect(card.locator('.expander')).toHaveCount(0);
   });
 
   test('a failing creator shows its error while the others are still checked', async ({
@@ -849,7 +874,7 @@ test.describe('dashboard: watchlist', () => {
     const broken = page.locator('article.card').filter({ hasText: 'Other Artist' });
     await expect(broken.locator('.error')).toContainText('HTTP 403');
     const fine = page.locator('article.card').filter({ hasText: 'Histy' });
-    await expect(fine.locator('.new')).toHaveText('1 new');
+    await expect(fine.locator('.expander')).toContainText('1 new');
     await expect(fine.locator('.error')).toHaveCount(0);
     // Creators with new posts are listed first.
     await expect(page.locator('article.card').first()).toContainText('Histy');
@@ -859,7 +884,7 @@ test.describe('dashboard: watchlist', () => {
     await broken.getByRole('button', { name: 'Check now' }).click();
     await expect(toast(page, 'No new posts')).toBeVisible();
     await expect(broken.locator('.error')).toHaveCount(0);
-    await expect(broken.locator('.new')).toHaveCount(0);
+    await expect(broken.locator('.expander')).toHaveCount(0);
   });
 
   test('a creator that failed its first check gets a clean baseline later', async ({
@@ -883,7 +908,7 @@ test.describe('dashboard: watchlist', () => {
     await card.getByRole('button', { name: 'Check now' }).click();
     await expect(toast(page, 'No new posts')).toBeVisible();
     await expect(card.locator('.error')).toHaveCount(0);
-    await expect(card.locator('.new')).toHaveCount(0);
+    await expect(card.locator('.expander')).toHaveCount(0);
   });
 
   test('import a list file, export it, and remove creators', async ({ context, extensionId }) => {
@@ -982,8 +1007,8 @@ test.describe('dashboard: favorites', () => {
     await expect(input).toHaveValue('');
     const rows = page.locator('li.row');
     await expect(rows).toHaveCount(2);
-    await expect(rows.filter({ hasText: 'Posts / Pawchive / patreon' })).toBeVisible();
-    await expect(rows.filter({ hasText: 'Creator / Pawchive / patreon' })).toBeVisible();
+    await expect(rows.filter({ hasText: /Posts\s*Pawchive\s*patreon/ })).toBeVisible();
+    await expect(rows.filter({ hasText: /Creator\s*Pawchive\s*patreon/ })).toBeVisible();
     await expect(page.getByRole('link', { name: BASE_POST.id })).toHaveAttribute('href', POST_URL);
 
     // Already there: nothing added, and it says so.
@@ -996,7 +1021,7 @@ test.describe('dashboard: favorites', () => {
     await input.fill('https://kemono.cr/fanbox/user/9/post/77');
     await add.click();
     await expect(toast(page, 'Added 1 favorite')).toBeVisible();
-    await expect(rows.filter({ hasText: 'Posts / Kemono / fanbox' })).toBeVisible();
+    await expect(rows.filter({ hasText: /Posts\s*Kemono\s*fanbox/ })).toBeVisible();
 
     // Filter by kind.
     await page.getByRole('radio', { name: 'Creators' }).click();
@@ -1520,6 +1545,23 @@ test.describe('dashboard: settings', () => {
     await expect(dialog).toHaveCount(0);
     expect((await storedSettings(page)).theme).toBe('graphite');
 
+    // The keyboard goes round in the dialog, and back to the button after it.
+    await resetButton.press('Enter');
+    const confirm = dialog.getByRole('button', { name: 'Reset settings' });
+    const cancel = dialog.getByRole('button', { name: 'Cancel' });
+    await expect(cancel).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(confirm).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(cancel).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(confirm).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(cancel).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await expect(resetButton).toBeFocused();
+
     // A click on the backdrop cancels too.
     await resetButton.click();
     await page.locator('.scrim').click({ position: { x: 5, y: 5 } });
@@ -1662,7 +1704,15 @@ test.describe('dashboard: settings', () => {
     await expect(section.getByText('Download the post you are viewing')).toBeVisible();
     // The panel's shortcut is set; the other may be taken by the browser and
     // then shows as not set.
-    await expect(section.locator('.keys').first().locator('kbd')).toHaveText(['Alt', 'Shift', 'D']);
+    // (A browser just started may still be setting them: coming back to the
+    // page reads them again.)
+    await expect(async () => {
+      await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+      await expect(section.locator('.keys').first().locator('kbd')).toHaveText(
+        ['Alt', 'Shift', 'D'],
+        { timeout: 500 },
+      );
+    }).toPass({ timeout: 10_000 });
     await expect(section).toContainText(/Download the post you are viewing\s*(AltShiftA|Not set)/);
     const opened = context.waitForEvent('page');
     await section.getByRole('button', { name: 'Open browser settings' }).click();
@@ -1778,7 +1828,13 @@ test.describe('popup', () => {
     const openFrom = async (name: string, route: string) => {
       const popup = await context.newPage();
       await popup.goto(`chrome-extension://${extensionId}/popup.html`);
-      await popup.getByRole('button', { name, exact: true }).click();
+      // The popup closes itself, sometimes before the click is reported back.
+      await popup
+        .getByRole('button', { name, exact: true })
+        .click()
+        .catch((error: unknown) => {
+          if (!popup.isClosed()) throw error;
+        });
       // The open dashboard tab is reused and switched to the page.
       await expect
         .poll(() =>
@@ -1829,8 +1885,8 @@ test.describe('popup', () => {
     const dashboard = context.pages().find((p) => p.url().endsWith('/options.html#watchlist'))!;
     await expect(dashboard.getByRole('heading', { level: 1, name: 'Watchlist' })).toBeVisible();
     await expect(
-      dashboard.locator('article.card').filter({ hasText: 'Histy' }).locator('.new'),
-    ).toHaveText('3 new');
+      dashboard.locator('article.card').filter({ hasText: 'Histy' }).locator('.expander'),
+    ).toContainText('3 new');
 
     // Seen in the dashboard: the popup's note goes away.
     const fresh = await context.newPage();

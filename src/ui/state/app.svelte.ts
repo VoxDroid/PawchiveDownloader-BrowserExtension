@@ -32,6 +32,8 @@ export const app = $state({
   locale: 'en' as Locale,
   ready: false,
   jobs: [] as JobSummary[],
+  /** Goes up when a finished download was recorded: read the history again. */
+  saved: 0,
   watchNew: 0,
   connected: false,
   systemDark: true,
@@ -59,7 +61,7 @@ let latestSave = 0;
 let savesRunning = 0;
 let started: Promise<void> | null = null;
 
-export function startApp(options: { live?: boolean } = {}): Promise<void> {
+export function startApp(): Promise<void> {
   started ??= (async () => {
     applySettings(await loadSettings());
     // While this page's own saves run, their writes echo back here one by
@@ -74,7 +76,7 @@ export function startApp(options: { live?: boolean } = {}): Promise<void> {
     app.forcedColors = forced.matches;
     forced.addEventListener('change', (e) => (app.forcedColors = e.matches));
     app.ready = true;
-    if (options.live !== false) connectLive();
+    connectLive();
   })();
   return started;
 }
@@ -117,6 +119,24 @@ export function activeLook(): Look {
   return app.forcedColors ? 'standard' : app.settings.look;
 }
 
+/**
+ * What a theme uses in place of the default purple, so that its menu and
+ * title bar belong to it. A color picked by hand is used as it is.
+ */
+const THEME_ACCENT: Partial<Record<string, string>> = {
+  paper: '#a8743a',
+  mint: '#1f9a76',
+  plum: '#b45cf0',
+  forest: '#2fae78',
+  ember: '#d9582c',
+  ocean: '#2f8fe0',
+  cherry: '#e0416e',
+};
+
+export function themeAccent(theme: string, accent: string): string {
+  return (accent === DEFAULT_SETTINGS.accent && THEME_ACCENT[theme]) || accent;
+}
+
 export function themeAttributes(): {
   theme: string;
   look: string;
@@ -141,7 +161,7 @@ export function themeAttributes(): {
   const reduce =
     s.reduceMotion === 'on' ||
     (s.reduceMotion === 'auto' && matchMedia('(prefers-reduced-motion: reduce)').matches);
-  const accent = look?.accent ?? s.accent;
+  const accent = look?.accent ?? themeAccent(theme, s.accent);
   return {
     theme,
     look: look ? chosen : 'standard',
@@ -169,9 +189,8 @@ export function themed(node: HTMLElement): void {
 export function themeDocument(): void {
   $effect(() => {
     const attrs = themeAttributes();
-    for (const el of [document.documentElement, document.getElementById('app')]) {
-      if (el) applyTheme(el, attrs);
-    }
+    applyTheme(document.documentElement, attrs);
+    applyTheme(document.getElementById('app')!, attrs);
     document.documentElement.lang = BCP47[app.locale];
   });
 }
@@ -193,6 +212,7 @@ function connectLive(): void {
     retry = 0;
     const event = message as LiveEvent;
     if (event.type === 'jobs') app.jobs = event.jobs;
+    else if (event.type === 'saved') app.saved += 1;
     else if (event.type === 'watch') app.watchNew = event.newCount;
     else if (event.type === 'log') for (const listener of logListeners) listener(event.entry);
   });
@@ -211,6 +231,8 @@ function scheduleReconnect(): void {
     () => {
       if (!browser.runtime?.id) return;
       connectLive();
+      // One may have been recorded while nobody listened.
+      app.saved += 1;
     },
     250 * 2 ** retry,
   );

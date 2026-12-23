@@ -75,41 +75,36 @@
     align-items: center;
   }
   .tokens-toggle {
+    padding: 8px 0;
     border: 0;
-    background: transparent;
-    color: var(--accent-strong);
-    font-size: var(--fs-xs);
-    font-weight: 600;
+    background: none;
+    font-weight: 700;
     margin-left: auto;
+  }
+  .tokens-toggle:hover {
+    color: var(--second);
   }
   .tokens {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-    gap: 6px;
-    padding: 10px;
-    border-radius: var(--radius-md);
-    background: var(--bg);
-    border: 1px solid var(--border);
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    gap: 3px;
   }
   .token {
-    display: flex;
-    gap: 8px;
-    align-items: baseline;
+    display: grid;
+    gap: 2px;
     border: 0;
-    background: transparent;
+    background: var(--bg-elev);
     text-align: left;
-    padding: 4px 6px;
-    border-radius: var(--radius-sm);
-    color: var(--accent-strong);
-    font-size: var(--fs-sm);
-    font-weight: 600;
+    padding: 10px 12px;
+    color: var(--second);
+    font-weight: 700;
   }
   .token:hover {
-    background: var(--bg-hover);
+    background: var(--bg-elev-3);
   }
   .token span {
     color: var(--text-dim);
     font-weight: 400;
-    font-size: var(--fs-xs);
+    font-size: var(--fs-sm);
   }
 </style>

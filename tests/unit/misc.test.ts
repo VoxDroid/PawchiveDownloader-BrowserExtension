@@ -8,6 +8,7 @@ import {
   SEEN_LIMIT,
 } from '../../src/lib/watch';
 import { formatLog, LogBook } from '../../src/lib/log';
+import { LINKS, SUPPORT_PROMPT_AFTER } from '../../src/lib/links';
 import {
   DICTIONARIES,
   formatBytes,
@@ -180,5 +181,34 @@ describe('i18n', () => {
     expect(formatDate(null)).toBe('');
     expect(formatDate('garbage')).toBe('');
     expect(formatDate(Date.UTC(2026, 0, 2, 12), 'en', true)).toMatch(/^Jan 2, 2026/);
+  });
+});
+
+describe('log and date corners', () => {
+  it('describes an error without a stack, and prints an error without details', () => {
+    const printed = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const book = new LogBook(5, 'debug');
+    const error = new TypeError('boom');
+    error.stack = undefined;
+    book.logger('x').warn('m', error);
+    book.logger('x').error('broke');
+    expect(book.list()[0]!.detail).toBe('TypeError: boom');
+    expect(book.list()[1]!.detail).toBeUndefined();
+    expect(printed).toHaveBeenCalledWith('[x] broke', '');
+  });
+
+  it('reads a timestamp that names its zone', () => {
+    expect(formatDate('2026-11-17T23:00:00Z')).toBe(formatDate(Date.UTC(2026, 10, 17, 23)));
+    expect(formatDate('2026-11-17T12:00:00+02:00', 'en', true)).toBe(
+      formatDate(Date.UTC(2026, 10, 17, 10), 'en', true),
+    );
+  });
+});
+
+describe('outside links of the interface', () => {
+  it('points to secure pages, and asks for support only after a few downloads', () => {
+    for (const link of Object.values(LINKS)) expect(new URL(link).protocol).toBe('https:');
+    expect(LINKS.issues.startsWith(`${LINKS.repo}/issues`)).toBe(true);
+    expect(SUPPORT_PROMPT_AFTER).toBeGreaterThan(1);
   });
 });

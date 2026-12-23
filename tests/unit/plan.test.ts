@@ -3,6 +3,8 @@ import full from '../fixtures/post-full.json';
 import previewOnly from '../fixtures/post-preview-only.json';
 import { normalizePost } from '../../src/lib/pawchive/normalize';
 import {
+  announcementsItem,
+  commentsText,
   computeStats,
   DEFAULT_JOB_OPTIONS,
   hashesOf,
@@ -220,5 +222,91 @@ describe('computeStats', () => {
       totalBytes: 150,
       partial: 0.1,
     });
+  });
+});
+
+describe('planning posts with little in them', () => {
+  const file = post.files[0]!;
+  const bare = {
+    ...post,
+    title: '',
+    published: null,
+    files: [{ ...file, name: 'scan', ext: '' }],
+  };
+  const texts = (items: ReturnType<typeof planPost>) =>
+    Object.fromEntries(
+      items.filter((i): i is TextItem => i.kind === 'text').map((t) => [t.label, t]),
+    );
+
+  it('saves thumbnails only, naming them previews', () => {
+    const items = planPost(
+      { ...bare, files: [bare.files[0]!, post.files[3]!] },
+      creator,
+      opts({ thumbnailsOnly: true, saveContent: 'none' }),
+      undefined,
+      new Set(),
+      now,
+    ) as FileItem[];
+    expect(items[0]).toMatchObject({
+      label: 'scan_preview.jpg',
+      status: 'pending',
+      source: { url: file.thumbnailUrl },
+      thumbnail: null,
+    });
+    // An archive has no thumbnail to stand in for it.
+    expect(items[1]).toMatchObject({ status: 'skipped', skipReason: 'preview-only' });
+  });
+
+  it('manages without a creator name, a title or a date', () => {
+    const items = planPost(
+      bare,
+      null,
+      opts({ saveMetadata: true, saveComments: true }),
+      [1],
+      new Set(),
+      now,
+    );
+    const saved = texts(items);
+    expect(JSON.parse(saved['post.json']!.text).creator).toEqual({
+      id: post.creatorId,
+      name: null,
+    });
+    expect(saved['content.txt']!.text.startsWith(`${post.url}\n\n`)).toBe(true);
+    expect(saved['comments.txt']!.meta).toEqual({ title: post.id, url: post.url, name: '' });
+  });
+
+  it('saves to the top of the downloads folder when the folder template is empty', () => {
+    const flat = opts({ folderTemplate: '', saveComments: true });
+    const items = planPost(post, creator, flat, [], new Set(), now);
+    expect(items.map((i) => i.path)).toEqual(['content.txt', 'comments.txt']);
+    expect(announcementsItem(flat, creator, now).path).toBe('announcements.txt');
+  });
+
+  it('cuts off a reply chain that goes too deep', () => {
+    const chain = Array.from({ length: 30 }, (_, i) => ({
+      id: String(i),
+      parentId: i ? String(i - 1) : null,
+      author: `reader${i}`,
+      content: 'and then',
+      published: null,
+    }));
+    const text = commentsText('T', 'u', chain);
+    expect(text).toContain(`${'    '.repeat(20)}reader20`);
+    expect(text).not.toContain('reader21');
+  });
+});
+
+describe('the saved post page', () => {
+  it('shows a title with markup characters as text', () => {
+    const items = planPost(
+      { ...post, title: '<b> & co' },
+      creator,
+      opts({ saveContent: 'html' }),
+      [],
+      new Set(),
+      now,
+    ) as TextItem[];
+    expect(items[0]!.text).toContain('<h1>&lt;b&gt; &amp; co</h1>');
+    expect(items[0]!.text).not.toContain('<b> & co');
   });
 });

@@ -10,6 +10,32 @@ export default defineConfig({
   modules: ['@wxt-dev/module-svelte'],
   imports: false,
   manifestVersion: 3,
+  // For `pnpm test:e2e:coverage` only (`wxt build --mode coverage`, which goes
+  // to .output/chrome-mv3-coverage): readable code with its source maps, so
+  // what ran can be traced back to the sources. The shipped build stays as is.
+  vite: ({ mode }) => {
+    if (mode !== 'coverage') return {};
+    // The code is compiled as for release: a development build has checks of
+    // its own, whose branches would be counted as ours.
+    process.env.NODE_ENV = 'production';
+    return {
+      build: {
+        sourcemap: 'inline' as const,
+        minify: false,
+        // The test browser starts the service worker before the profiler is on
+        // it. The first file the worker runs waits a moment, so that what it
+        // runs is counted.
+        rollupOptions: {
+          output: {
+            banner:
+              'if (globalThis.ServiceWorkerGlobalScope && !globalThis.pdlWaited) {' +
+              ' globalThis.pdlWaited = true;' +
+              ' for (const until = Date.now() + 1000; Date.now() < until; ); }',
+          },
+        },
+      },
+    };
+  },
   targetBrowsers: ['chrome', 'firefox', 'edge'],
   zip: {
     artifactTemplate: 'pawchive-downloader-{{version}}-{{browser}}.zip',

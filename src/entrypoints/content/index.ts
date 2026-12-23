@@ -3,6 +3,7 @@ import { browser } from 'wxt/browser';
 import { defineContentScript } from 'wxt/utils/define-content-script';
 import { createShadowRootUi } from 'wxt/utils/content-script-ui/shadow-root';
 import type { TabMessage } from '../../lib/messages';
+import { HOST } from '../../lib/shield';
 import { installFonts } from '../../ui/styles/fonts';
 import { startApp } from '../../ui/state/app.svelte';
 import { page, setUrl } from './page.svelte';
@@ -10,6 +11,7 @@ import { panel } from './panel';
 import App from './App.svelte';
 import '../../ui/styles/theme.css';
 import '../../ui/styles/base.css';
+import '../../ui/styles/sharp.css';
 import '../../ui/styles/looks.css';
 
 export default defineContentScript({
@@ -38,7 +40,7 @@ export default defineContentScript({
     await startApp();
 
     const ui = await createShadowRootUi(ctx, {
-      name: 'pawchive-downloader',
+      name: HOST,
       position: 'inline',
       anchor: 'body',
       append: 'last',
@@ -48,13 +50,19 @@ export default defineContentScript({
         return mount(App, { target: container });
       },
       onRemove(app) {
-        if (app) void unmount(app);
+        void unmount(app!);
       },
     });
     ui.mount();
 
     // The site is mostly server rendered, but follow history changes too.
-    ctx.addEventListener(window, 'wxt:locationchange', ({ newUrl }) => setUrl(newUrl.href));
+    // The event also tells of links that only download a file, and comes before
+    // the address changes: look at the address once it has.
+    ctx.addEventListener(window, 'wxt:locationchange', () => {
+      ctx.setTimeout(() => setUrl(location.href));
+    });
+    // It may have changed while the content script was still starting.
+    setUrl(location.href);
 
     browser.runtime.onMessage.addListener((message: unknown) => {
       const msg = message as TabMessage;
@@ -62,7 +70,9 @@ export default defineContentScript({
       else if (msg.type === 'panel:open') page.panelOpen = true;
       else if (msg.type === 'panel:quick-download') {
         page.panelOpen = true;
-        panel.quickDownload?.();
+        if (panel.quickDownload) panel.quickDownload();
+        // The panel was closed: the view does it once it is there.
+        else panel.wanted = page.url;
       }
       return undefined;
     });

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fitText } from '../../ui/actions/fitText';
   import { onMount } from 'svelte';
   import { fade } from 'svelte/transition';
   import { browser } from 'wxt/browser';
@@ -35,7 +36,6 @@
     () => undefined,
   );
 
-  const version = browser.runtime.getManifest().version;
   const jobs = $derived(
     [...app.jobs]
       .sort((a, b) => Number(isLive(b)) - Number(isLive(a)) || b.createdAt - a.createdAt)
@@ -101,12 +101,9 @@
 </script>
 
 <div class="popup" class:phone>
-  <header>
-    <Logo size={30} />
-    <div class="brand">
-      <strong>{t('app.name')}</strong>
-      <span class="faint mono-num">v{version}</span>
-    </div>
+  <header class="frame">
+    <Logo size={40} />
+    <strong class="brand">{t('app.name')}</strong>
     <IconButton
       icon="queue"
       label={t('nav.downloads')}
@@ -127,7 +124,7 @@
     />
   </header>
 
-  <section class="context">
+  <section>
     {#if !tab}
       <div class="ctx-skeleton"></div>
     {:else if !onSite}
@@ -142,22 +139,16 @@
       </Empty>
     {:else}
       <div class="ctx" in:fade={{ duration: 160 }}>
-        <div class="ctx-head">
-          <span class="ctx-icon">
-            <Icon
-              name={ref.kind === 'post' ? 'file' : ref.kind === 'creator' ? 'account' : 'web'}
-            />
-          </span>
-          <div class="ctx-text">
-            <span class="eyebrow">{t(`popup.kind.${ref.kind}`)}</span>
-            <span class="ctx-title truncate" title={tab.title}>{cleanTitle(tab.title)}</span>
-          </div>
+        <div class="ctx-text light">
+          <span>{t(`popup.kind.${ref.kind}`)}</span>
+          <span class="ctx-title truncate" title={tab.title}>{cleanTitle(tab.title)}</span>
         </div>
         <div class="ctx-actions">
           {#if ref.kind === 'post'}
             {@const r = ref}
             <Button
               variant="primary"
+              size="lg"
               icon="download"
               block
               loading={busy === 'post'}
@@ -180,6 +171,7 @@
             {@const r = ref}
             <Button
               variant="primary"
+              size="lg"
               icon="downloadMultiple"
               block
               loading={busy === 'creator'}
@@ -190,7 +182,7 @@
                     call('jobs:create', {
                       request: { kind: 'creator', service: r.service, creatorId: r.creatorId },
                     }),
-                  t('toast.queuedCreator', { name: cleanTitle(tab?.title ?? '') }),
+                  t('toast.queuedCreator', { name: cleanTitle(tab!.title) }),
                 )}
             >
               {t('popup.downloadCreator')}
@@ -215,7 +207,7 @@
                         creatorId: r.creatorId,
                         name:
                           ref.kind === 'creator'
-                            ? cleanTitle(tab?.title ?? '')
+                            ? cleanTitle(tab!.title)
                                 .replace(/^Posts of\s+/i, '')
                                 .replace(/\s+from\s+\w+$/i, '')
                             : r.creatorId,
@@ -234,7 +226,6 @@
 
   {#if app.watchNew > 0}
     <button type="button" class="news" onclick={() => dashboard('watchlist')} in:fade>
-      <Icon name="bellRing" />
       <span>{t('popup.newPosts', { count: app.watchNew })}</span>
       <Icon name="chevronRight" class="chev" />
     </button>
@@ -247,8 +238,9 @@
       <h2>{t('nav.downloads')}</h2>
       {#if totals.active > 0}
         <span class="mono-num muted">
-          {t('popup.active', { count: totals.active })}{#if totals.speed > 0}
-            / {fmt.bytes(totals.speed)}/s{/if}
+          {t('popup.active', {
+            count: totals.active,
+          })}{#if totals.speed > 0}{`, ${fmt.bytes(totals.speed)}/s`}{/if}
         </span>
       {/if}
     </div>
@@ -263,21 +255,16 @@
     {/if}
   </section>
 
-  <footer>
-    <Button variant="ghost" size="sm" icon="history" onclick={() => dashboard('history')}>
-      {t('nav.history')}
-    </Button>
-    <Button variant="ghost" size="sm" icon="eye" onclick={() => dashboard('watchlist')}>
-      {t('nav.watchlist')}
-    </Button>
-    <Button
-      variant="ghost"
-      size="sm"
-      icon="folderOpen"
-      onclick={() => call('app:open-downloads-folder')}
-    >
-      {t('popup.folder')}
-    </Button>
+  <footer use:fitText={t('popup.folder')}>
+    <button type="button" onclick={() => dashboard('history')}>
+      <Icon name="history" /><span data-fit>{t('nav.history')}</span>
+    </button>
+    <button type="button" onclick={() => dashboard('watchlist')}>
+      <Icon name="eye" /><span data-fit>{t('nav.watchlist')}</span>
+    </button>
+    <button type="button" onclick={() => call('app:open-downloads-folder')}>
+      <Icon name="folderOpen" /><span data-fit>{t('popup.folder')}</span>
+    </button>
   </footer>
 </div>
 <Toaster position="top" />
@@ -285,7 +272,8 @@
 
 <style>
   .popup {
-    width: 380px;
+    --pad: 18px;
+    width: 400px;
     max-height: 600px;
     display: flex;
     flex-direction: column;
@@ -299,97 +287,64 @@
   header {
     display: flex;
     align-items: center;
-    gap: 10px;
-    padding: 14px 12px 12px 14px;
-    background: linear-gradient(180deg, var(--accent-softer), transparent);
-    border-bottom: 1px solid var(--border);
+    padding: 9px 8px 9px var(--pad);
+    background: var(--frame);
   }
   .brand {
     flex: 1;
-    display: grid;
-    line-height: 1.25;
     min-width: 0;
-  }
-  .brand strong {
-    font-size: var(--fs-md);
-  }
-  .brand span {
-    font-size: var(--fs-xs);
-  }
-  .context {
-    padding: 12px;
+    margin-left: 12px;
+    font-size: 17px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    line-height: 1.15;
   }
   .ctx-skeleton {
-    height: 132px;
-    border-radius: var(--radius-lg);
+    height: 176px;
     background: var(--bg-elev);
     animation: pdl-pulse 1.4s var(--ease) infinite;
   }
-  .ctx {
-    display: grid;
-    gap: 12px;
-    padding: 14px;
-    border-radius: var(--radius-lg);
-    background: var(--bg-elev);
-    border: 1px solid var(--border);
-  }
-  .ctx-head {
-    display: flex;
-    gap: 10px;
-    align-items: center;
-    min-width: 0;
-  }
-  .ctx-icon {
-    display: grid;
-    place-items: center;
-    width: 34px;
-    height: 34px;
-    border-radius: 10px;
-    background: var(--accent-soft);
-    color: var(--accent-strong);
-    flex: none;
-  }
   .ctx-text {
     display: grid;
-    min-width: 0;
-  }
-  .eyebrow {
-    font-size: var(--fs-xs);
-    color: var(--text-faint);
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    font-weight: 600;
+    padding: 14px var(--pad) 16px;
   }
   .ctx-title {
-    font-weight: 700;
+    font-size: 22px;
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    line-height: 1.3;
   }
+  .ctx,
   .ctx-actions {
     display: grid;
-    gap: 8px;
+    gap: 3px;
   }
   .row {
     display: flex;
-    gap: 8px;
+    gap: 3px;
+  }
+  .row > :global(.btn) {
+    min-width: 0;
+  }
+  .row > :global(.btn > .label) {
+    white-space: normal;
+    line-height: 1.15;
   }
   .news {
     display: flex;
     align-items: center;
     gap: 10px;
-    margin: 0 12px 12px;
-    padding: 10px 12px;
-    border-radius: var(--radius-md);
-    border: 1px solid color-mix(in srgb, var(--success) 30%, transparent);
-    background: color-mix(in srgb, var(--success) 10%, transparent);
-    color: var(--text);
-    font-weight: 600;
+    margin-top: 3px;
+    padding: 13px 12px 13px var(--pad);
+    border: 0;
+    background: var(--success);
+    color: var(--bg);
+    font-weight: 700;
     text-align: left;
-    transition: background-color var(--dur-fast) var(--ease);
   }
   .news:hover {
-    background: color-mix(in srgb, var(--success) 16%, transparent);
-  }
-  .news :global(.icon:first-child) {
-    color: var(--success);
+    background: var(--text);
+    color: var(--bg);
   }
   .news span {
     flex: 1;
@@ -399,54 +354,54 @@
     min-height: 0;
     display: flex;
     flex-direction: column;
-    padding: 0 12px 8px;
+    padding: 0 var(--pad) 8px;
   }
   .jobs-head {
     display: flex;
     justify-content: space-between;
     align-items: baseline;
-    padding: 4px 2px 8px;
-    font-size: var(--fs-xs);
+    padding: 18px 0 4px;
+    font-size: var(--fs-sm);
   }
   h2 {
-    font-size: var(--fs-sm);
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    color: var(--text-dim);
+    font-size: 20px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
   }
   .job-list {
     display: grid;
-    gap: 6px;
     overflow-y: auto;
     max-height: 260px;
   }
   .empty {
-    padding: 18px 4px;
-    font-size: var(--fs-sm);
-    text-align: center;
-    border: 1px dashed var(--border);
-    border-radius: var(--radius-md);
+    padding: 4px 0 16px;
   }
   footer {
     display: flex;
-    justify-content: space-around;
-    gap: 4px;
-    padding: 8px;
-    border-top: 1px solid var(--border);
-    background: var(--bg-elev);
+    background: var(--bg-elev-2);
   }
-  footer > :global(.btn) {
-    min-width: 0;
-  }
-  /* On a phone the footer is a tab bar: icons over their names, which then
-     fit even a long word ("Beobachtungsliste") on a narrow screen. */
-  .phone footer > :global(.btn) {
+  footer button {
     flex: 1 1 0;
-    flex-direction: column;
-    gap: 3px;
-    height: auto;
-    padding: 6px 4px;
+    min-width: 0;
+    display: grid;
+    justify-items: center;
+    gap: 2px;
+    padding: 9px 4px 8px;
+    border: 0;
+    background: none;
     font-size: var(--fs-xs);
+    font-weight: 700;
+  }
+  footer button > :global(.icon) {
+    font-size: 24px;
+  }
+  footer button:hover {
+    background: var(--text);
+    color: var(--bg);
+  }
+  footer span {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 </style>

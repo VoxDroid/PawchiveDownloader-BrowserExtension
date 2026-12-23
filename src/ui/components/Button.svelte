@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import type { IconName } from '../icons.generated';
+  import type { IconName } from '../icons';
   import Icon from './Icon.svelte';
   import Spinner from './Spinner.svelte';
 
@@ -8,7 +8,6 @@
     variant?: 'primary' | 'secondary' | 'ghost' | 'danger' | 'subtle';
     size?: 'sm' | 'md' | 'lg';
     icon?: IconName;
-    iconRight?: IconName;
     loading?: boolean;
     disabled?: boolean;
     block?: boolean;
@@ -22,7 +21,6 @@
     variant = 'secondary',
     size = 'md',
     icon,
-    iconRight,
     loading = false,
     disabled = false,
     block = false,
@@ -35,7 +33,7 @@
 
 <button
   {type}
-  class="btn {variant} {size}"
+  class={`btn ${variant} ${size}`}
   class:block
   class:loading
   disabled={disabled || loading}
@@ -49,7 +47,6 @@
     <Icon name={icon} />
   {/if}
   {#if children}<span class="label">{@render children()}</span>{/if}
-  {#if iconRight}<Icon name={iconRight} />{/if}
 </button>
 
 <style>
@@ -73,11 +70,12 @@
       border-color var(--dur-fast) var(--ease),
       color var(--dur-fast) var(--ease),
       box-shadow var(--dur-fast) var(--ease),
-      transform var(--dur-fast) var(--ease),
+      transform var(--dur) var(--spring),
       opacity var(--dur-fast) var(--ease);
   }
   .btn:active:not(:disabled) {
-    transform: scale(0.97);
+    transform: scale(0.94);
+    transition-duration: 70ms;
   }
   .btn:disabled {
     opacity: 0.5;
@@ -105,6 +103,22 @@
   .label {
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+  /* A width of its own: a long label takes a second line. */
+  .block .label {
+    white-space: normal;
+    line-height: 1.15;
+    text-align: center;
+  }
+  /* Nor does one in a narrow window have more room than that window. */
+  @media (max-width: 480px) {
+    .btn {
+      max-width: 100%;
+    }
+    .label {
+      white-space: normal;
+      line-height: 1.15;
+    }
   }
   .primary {
     background: var(--accent);

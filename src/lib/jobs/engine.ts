@@ -6,7 +6,8 @@ import type { Post } from '../pawchive/types';
 import type { FileRecord, HistoryEntry, PostRecord } from '../storage/db';
 import { postKey } from '../storage/db';
 import type { Settings } from '../settings';
-import type { ZipResult, ZipSpec } from '../zip/builder';
+import { isWebPageFor, NOT_A_FILE } from '../net/answer';
+import { uniqueNames, type ZipResult, type ZipSpec } from '../zip/builder';
 import {
   announcementsItem,
   announcementsText,
@@ -20,6 +21,8 @@ import type {
   CreatorInfo,
   TextItem,
   FileItem,
+  FileSource,
+  ZipEntry,
   Item,
   Job,
   JobRequest,
@@ -43,6 +46,8 @@ export interface DownloadSnapshot {
   bytesReceived: number;
   totalBytes: number;
   error?: string;
+  /** What the server said the file is. */
+  mime?: string;
 }
 
 export interface DownloadsPort {
@@ -53,6 +58,8 @@ export interface DownloadsPort {
   }): Promise<number>;
   cancel(id: number): Promise<void>;
   erase(id: number): Promise<void>;
+  /** Deletes the finished download's file from the disk. */
+  removeFile(id: number): Promise<void>;
   get(id: number): Promise<DownloadSnapshot | null>;
 }
 
@@ -104,15 +111,22 @@ const FATAL_ERRORS = new Set([
   'FILE_BLOCKED',
   'FILE_SECURITY_CHECK_FAILED',
   'SERVER_BAD_CONTENT',
+  // The builder tried every file as often as it may.
+  'ZIP_EMPTY',
 ]);
+
+/** Why a file could not be fetched: the server does not have it (any more). */
+const GONE = /^HTTP 4(04|10)$/;
 
 interface Active {
   jobId: string;
   itemId: string;
   abort: AbortController;
   release?: Release;
-  /** Set while the engine itself cancels the browser download. */
-  stopping?: 'pause' | 'cancel';
+  /** The browser download it waits for, once there is one. */
+  downloadId?: number;
+  /** The engine itself stopped it: its job was paused, cancelled or removed. */
+  stopping?: boolean;
 }
 
 interface Waiter {
@@ -128,7 +142,7 @@ function stable(value: unknown): string {
   if (value && typeof value === 'object') {
     const entries = Object.entries(value as Record<string, unknown>)
       .filter(([, v]) => v !== undefined)
-      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+      .sort(([a], [b]) => (a < b ? -1 : 1));
     return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${stable(v)}`).join(',')}}`;
   }
   return JSON.stringify(value ?? null);
@@ -205,13 +219,9 @@ export class DownloadEngine {
         if (item.status !== 'active') continue;
         if (item.kind === 'file' && item.downloadId !== undefined) {
           const snapshot = await this.deps.downloads.get(item.downloadId).catch(() => null);
-          if (snapshot?.state === 'complete') {
-            item.status = 'done';
-            item.bytes = item.totalBytes = snapshot.totalBytes || snapshot.bytesReceived;
-            continue;
-          }
-          if (snapshot?.state === 'in_progress') {
-            this.adopt(job, item, item.downloadId);
+          // Finished meanwhile, it still has to be looked at and recorded.
+          if (snapshot && snapshot.state !== 'interrupted') {
+            this.adopt(job, item, snapshot);
             continue;
           }
         }
@@ -386,15 +396,19 @@ export class DownloadEngine {
   private async planPosts(
     job: Job,
     posts: Array<{ post: Post; fileIndexes?: number[] }>,
+    signal?: AbortSignal,
   ): Promise<void> {
     const known = job.options.skipDownloaded
       ? await this.deps.history
           .knownHashes(hashesOf(posts.map((p) => p.post)))
           .catch(() => new Set<string>())
       : new Set<string>();
+    // Paused or cancelled meanwhile: nothing of this look-up may count.
+    signal?.throwIfAborted();
     const now = new Date(this.now());
     const planned = new Set(job.refs.map((r) => `${r.service}:${r.creatorId}:${r.postId}`));
     const ids = new Set(job.items.map((i) => i.id));
+    const taken = pathsOf(job);
     for (const { post, fileIndexes } of posts) {
       // A post asked for twice is saved once.
       const ref = `${post.service}:${post.creatorId}:${post.id}`;
@@ -405,6 +419,7 @@ export class DownloadEngine {
       for (const item of items) {
         if (ids.has(item.id)) item.id = `${post.service}:${post.creatorId}:${item.id}`;
         ids.add(item.id);
+        item.path = freePath(job, item.path, taken);
       }
       // The same file often appears in several posts: fetch it once per job.
       if (job.options.skipDownloaded) {
@@ -492,7 +507,7 @@ export class DownloadEngine {
             job.scan = {
               pages: progress.pages,
               posts: progress.posts,
-              matched: job.scan?.matched ?? 0,
+              matched: 0,
             };
             this.deps.onChange();
           },
@@ -518,6 +533,7 @@ export class DownloadEngine {
       await this.planPosts(
         job,
         posts.map((post) => ({ post })),
+        controller.signal,
       );
       delete job.request;
       if (posts.length === 0) {
@@ -533,7 +549,8 @@ export class DownloadEngine {
       log.error(`Could not look up "${job.title}"`, error);
       this.deps.onJobFinished(job);
     } finally {
-      this.resolving.delete(job.id);
+      // Resumed since: the entry is the new look-up's.
+      if (this.resolving.get(job.id) === controller) this.resolving.delete(job.id);
     }
     this.checkFinished(job);
     this.changed();
@@ -592,20 +609,50 @@ export class DownloadEngine {
   }
 
   /** Re-attaches to a browser download that survived a restart. */
-  private adopt(job: Job, item: Item, downloadId: number): void {
-    const active: Active = { jobId: job.id, itemId: item.id, abort: new AbortController() };
+  private adopt(job: Job, item: Item, { id: downloadId, state: was }: DownloadSnapshot): void {
+    const active: Active = {
+      jobId: job.id,
+      itemId: item.id,
+      abort: new AbortController(),
+      downloadId,
+    };
     this.active.set(item.id + job.id, active);
     void (async () => {
-      active.release = await this.deps.limiter.acquire(siteUrlOf(item), active.abort.signal);
+      if (was === 'in_progress')
+        active.release = await this.deps.limiter.acquire(siteUrlOf(item), active.abort.signal);
       const state = await this.waitFor(downloadId, item);
-      this.finishDownload(item, state);
+      await this.finishDownload(item, state);
     })()
       .then(() => this.settle(job, item, active, null))
       .catch((error: unknown) => this.settle(job, item, active, error));
   }
 
+  /**
+   * Hands a file to the browser, unless the job was stopped before or while
+   * the browser was starting it: then the download is taken back.
+   */
+  private async startDownload(
+    active: Active,
+    options: Parameters<DownloadsPort['start']>[0],
+  ): Promise<number> {
+    const { signal } = active.abort;
+    if (signal.aborted) throw abortError(signal);
+    const id = await this.deps.downloads.start(options);
+    if (signal.aborted) {
+      await this.deps.downloads.cancel(id).catch(() => undefined);
+      const state = await this.deps.downloads.get(id).catch(() => null);
+      // A small file may be on the disk already: then it counts as saved.
+      if (state?.state !== 'complete') {
+        void this.deps.downloads.erase(id).catch(() => undefined);
+        throw abortError(signal);
+      }
+    }
+    active.downloadId = id;
+    return id;
+  }
+
   private async runSingle(job: Job, item: Exclude<Item, ZipItem>, active: Active): Promise<void> {
-    const { downloads, limiter } = this.deps;
+    const { limiter } = this.deps;
     if (item.kind === 'text') {
       if (item.fetch) {
         const text = await this.fetchText(item, active.abort.signal);
@@ -618,13 +665,13 @@ export class DownloadEngine {
       }
       const object = await this.deps.textUrl(item.text, item.mime);
       try {
-        const id = await downloads.start({
+        const id = await this.startDownload(active, {
           url: object.url,
           filename: item.path,
           conflictAction: job.options.conflictAction,
         });
         item.downloadId = id;
-        this.finishDownload(item, await this.waitFor(id, item));
+        await this.finishDownload(item, await this.waitFor(id, item));
       } finally {
         object.revoke();
       }
@@ -642,14 +689,14 @@ export class DownloadEngine {
     }
     if (!url) throw new Error('No download link');
     active.release = await limiter.acquire(url, active.abort.signal);
-    const id = await downloads.start({
+    const id = await this.startDownload(active, {
       url,
       filename: item.path,
       conflictAction: job.options.conflictAction,
     });
     item.downloadId = id;
     this.persist(true);
-    this.finishDownload(item, await this.waitFor(id, item));
+    await this.finishDownload(item, await this.waitFor(id, item));
   }
 
   /** The text of a comments or announcements item, or null when there is none. */
@@ -712,10 +759,11 @@ export class DownloadEngine {
    * Switches a file to its thumbnail when the full file cannot be had (its
    * media server is down or the file is gone), as the desktop app does.
    */
-  private fallBackToThumbnail(job: Job, item: Item, reason: string): boolean {
+  private fallBackToThumbnail(job: Job, item: Item, reason: string, taken = pathsOf(job)): boolean {
     if (item.kind !== 'file' || item.fallback || !item.thumbnail) return false;
     if (!job.options.thumbnailFallback) return false;
     item.fallback = true;
+    item.full = { source: item.source, hash: item.hash, path: item.path, label: item.label };
     item.source = { url: item.thumbnail, relay: false, path: item.source.path, name: item.label };
     item.hash = null;
     item.attempts = 0;
@@ -726,14 +774,19 @@ export class DownloadEngine {
     const slash = item.path.lastIndexOf('/');
     const ext = item.thumbnail.match(/\.([a-z0-9]{2,5})(?:$|\?)/i)?.[1]?.toLowerCase() ?? 'jpg';
     const stem = dot > slash ? item.path.slice(0, dot) : item.path;
-    item.path = `${stem}_preview.${ext}`;
+    item.path = freePath(job, `${stem}_preview.${ext}`, taken);
     item.label = item.path.slice(item.path.lastIndexOf('/') + 1);
     this.deps.log.warn(`Saving the thumbnail of ${item.label} instead`, reason);
     return true;
   }
 
-  private finishDownload(item: Item, state: DownloadSnapshot): void {
+  private async finishDownload(item: Item, state: DownloadSnapshot): Promise<void> {
     if (state.state === 'complete') {
+      if (item.kind === 'file' && isWebPageFor(item.path, state.mime)) {
+        await this.deps.downloads.removeFile(state.id).catch(() => undefined);
+        item.bytes = 0;
+        throw Object.assign(new Error(NOT_A_FILE), { code: 'SERVER_FAILED' });
+      }
       item.bytes = item.totalBytes = Math.max(state.totalBytes, state.bytesReceived, item.bytes);
       return;
     }
@@ -743,18 +796,26 @@ export class DownloadEngine {
   }
 
   private async runZip(job: Job, item: ZipItem, active: Active): Promise<void> {
-    const { limiter, downloads, log } = this.deps;
+    const { limiter, log } = this.deps;
     const signal = active.abort.signal;
     active.release = await limiter.acquire(siteUrlOf(item), signal);
 
+    // The names the archive will use, so its report can be matched to them.
+    const names = uniqueNames(item.entries.map((e) => e.name));
+    item.entries.forEach((entry, i) => (entry.name = names[i] as string));
+
     const entries: ZipSpec['entries'] = [];
+    const noRelay = new Set<string>();
     for (const entry of item.entries) {
       if (entry.text !== undefined) {
         entries.push({ name: entry.name, text: entry.text, category: entry.category });
         continue;
       }
       let url = entry.source?.url ?? null;
-      if (entry.source?.relay) url = await this.relayUrl(item.post, entry.source, signal);
+      if (entry.source?.relay) {
+        url = await this.relayUrl(item.post, entry.source, signal);
+        if (!url) noRelay.add(entry.name);
+      }
       entries.push({ name: entry.name, url: url ?? undefined, category: entry.category });
     }
 
@@ -776,47 +837,90 @@ export class DownloadEngine {
     );
 
     try {
+      if (signal.aborted) throw abortError(signal);
       const total = result.parts.length;
       item.parts = total;
       for (let i = 0; i < total; i++) {
         const part = result.parts[i] as ObjectUrl & { size: number };
         const filename =
           total > 1 ? item.path.replace(/\.zip$/i, ` (part ${i + 1} of ${total}).zip`) : item.path;
-        const id = await downloads.start({
+        const id = await this.startDownload(active, {
           url: part.url,
           filename,
           conflictAction: job.options.conflictAction,
         });
-        this.finishDownload(item, await this.waitFor(id, item));
+        await this.finishDownload(item, await this.waitFor(id, item));
       }
     } finally {
       for (const part of result.parts) part.revoke();
     }
     item.totalBytes = item.bytes = result.parts.reduce((sum, p) => sum + p.size, 0);
-    item.failedEntries = result.failed.map((f) => `${f.name}: ${f.error}`);
+    item.missing = [...result.failed, ...result.deferred].map((f) => f.name);
     if (result.failed.length)
-      log.warn(`${result.failed.length} files missing from ${item.label}`, item.failedEntries);
+      log.warn(
+        `${result.failed.length} files missing from ${item.label}`,
+        result.failed.map((f) => `${f.name}: ${f.error}`),
+      );
 
-    // Files too large for the archive are saved next to it.
+    // Files too large for the archive are saved next to it, and those that
+    // could not be fetched are listed there: to be seen, and tried again.
     const folder = item.path.includes('/') ? item.path.slice(0, item.path.lastIndexOf('/')) : '';
-    const archiveStem = (item.path.split('/').pop() ?? '').replace(/\.zip$/i, '');
-    for (const deferred of result.deferred) {
-      const extra: FileItem = {
-        id: `${item.id}:${deferred.name}`,
+    const archiveStem = (item.path.split('/').pop() as string).replace(/\.zip$/i, '');
+    const beside = (name: string, source: FileSource, totalBytes: number): FileItem => {
+      const entry = item.entries.find((e) => e.name === name) as ZipEntry;
+      return {
+        id: `${item.id}:${name}`,
         kind: 'file',
         post: item.post,
-        label: deferred.name,
-        path: `${folder ? `${folder}/` : ''}${archiveStem}/${deferred.name}`,
+        label: name,
+        path: `${folder ? `${folder}/` : ''}${archiveStem}/${name}`,
         status: 'pending',
         attempts: 0,
         bytes: 0,
-        totalBytes: deferred.size,
-        source: { url: deferred.url, relay: false, path: '', name: deferred.name },
-        hash: null,
-        category: 'other',
+        totalBytes,
+        source,
+        hash: entry.hash,
+        category: entry.category,
+        thumbnail: entry.thumbnail,
       };
-      job.items.push(extra);
+    };
+    const extras = result.deferred.map(({ name, url, size }) =>
+      beside(name, { url, relay: false, path: '', name }, size),
+    );
+    // Nothing at all came, and not because the files are gone (the server or the
+    // connection is down): trying again builds the archive, not single files.
+    const down = result.failed.find((f) => !noRelay.has(f.name) && !GONE.test(f.error));
+    if (down && result.parts.length === 0 && extras.length === 0)
+      throw Object.assign(new Error(down.error), { code: 'ZIP_EMPTY' });
+    for (const { name } of result.failed) {
+      const source = item.entries.find((e) => e.name === name)?.source;
+      extras.push(beside(name, source ?? { url: null, relay: false, path: '', name }, 0));
     }
+    // A thumbnail must not take the name of any other file beside the archive.
+    const taken = pathsOf({ items: [...job.items, ...extras] });
+    for (const [i, { name, error }] of result.failed.entries()) {
+      const extra = extras[result.deferred.length + i] as FileItem;
+      if (noRelay.has(name)) {
+        extra.status = 'skipped';
+        extra.skipReason = 'no-relay';
+      } else if (!this.fallBackToThumbnail(job, extra, error, taken)) {
+        extra.status = 'failed';
+        extra.error = error;
+        extra.failedAt = this.now();
+      }
+    }
+    if (result.parts.length === 0) {
+      if (
+        extras.some((e) => e.status === 'failed') &&
+        !extras.some((e) => e.status === 'pending')
+      ) {
+        const reason = (result.failed[0] as { error: string }).error;
+        throw Object.assign(new Error(reason), { code: 'ZIP_EMPTY' });
+      }
+      item.status = 'skipped';
+      item.skipReason = 'empty';
+    }
+    job.items.push(...extras);
   }
 
   private waitFor(downloadId: number, item: Item): Promise<DownloadSnapshot> {
@@ -890,11 +994,10 @@ export class DownloadEngine {
     if (error === null) {
       if (item.status === 'active') item.status = 'done';
       if (item.status === 'done') this.recordDone(job, item);
-    } else if (active.stopping === 'pause') {
-      item.status = 'pending';
-    } else if (active.stopping === 'cancel' || job.status === 'cancelled') {
+    } else if (job.status === 'cancelled') {
       item.status = 'cancelled';
-    } else if (isAbortError(error)) {
+    } else if (active.stopping || isAbortError(error)) {
+      // Paused; or cancelled and tried again before this came to an end.
       item.status = 'pending';
     } else {
       const code = (error as { code?: string }).code ?? '';
@@ -912,6 +1015,7 @@ export class DownloadEngine {
         // thumbnail is better than nothing. Disk errors are not the server's.
         const serverSide = !code.startsWith('FILE_') && !/invalid filename/i.test(message);
         if (!(serverSide && this.fallBackToThumbnail(job, item, message))) {
+          backToFullFile(item);
           item.status = 'failed';
           item.error = message;
           item.failedAt = this.now();
@@ -949,9 +1053,9 @@ export class DownloadEngine {
     if (item.kind === 'file' && item.hash)
       files.push({ hash: item.hash, post: postKey(item.post), path: item.path, at, downloadId });
     if (item.kind === 'zip') {
-      const failed = new Set((item.failedEntries ?? []).map((f) => f.split(': ')[0]));
+      const missing = new Set(item.missing);
       for (const entry of item.entries) {
-        if (entry.hash && !failed.has(entry.name))
+        if (entry.hash && !missing.has(entry.name))
           files.push({
             hash: entry.hash,
             post: postKey(item.post),
@@ -961,9 +1065,8 @@ export class DownloadEngine {
           });
       }
     }
-    const title = job.items.length ? job.title : '';
     void this.deps.history
-      .record(files, [{ key: postKey(item.post), title, at }])
+      .record(files, [{ key: postKey(item.post), title: job.title, at }])
       .catch((error) => this.deps.log.warn('Could not record download', error));
   }
 
@@ -993,7 +1096,7 @@ export class DownloadEngine {
         status: job.status as HistoryEntry['status'],
         createdAt: job.createdAt,
         startedAt: job.startedAt ?? null,
-        finishedAt: job.finishedAt ?? this.now(),
+        finishedAt: job.finishedAt as number,
         postCount: job.postCount,
         files: { done: stats.done, failed: stats.failed, skipped: stats.skipped },
         bytes: stats.bytes,
@@ -1044,20 +1147,22 @@ export class DownloadEngine {
       case 'pause':
         if (FINISHED.has(job.status)) return;
         job.status = 'paused';
-        this.stopActive(job, 'pause');
+        this.stopActive(job);
         this.resolving.get(job.id)?.abort();
         break;
       case 'resume':
         if (job.status !== 'paused') return;
         job.status = job.request ? 'resolving' : 'queued';
         if (job.request) void this.resolve(job);
+        // The last file may have been settled while the job was paused.
+        else this.checkFinished(job);
         break;
       case 'cancel':
         if (FINISHED.has(job.status)) return;
         this.resolving.get(job.id)?.abort();
         job.status = 'cancelled';
         for (const item of job.items) if (item.status === 'pending') item.status = 'cancelled';
-        this.stopActive(job, 'cancel');
+        this.stopActive(job);
         job.finishedAt = this.now();
         this.finalize(job);
         break;
@@ -1071,6 +1176,7 @@ export class DownloadEngine {
         }
         for (const item of job.items) {
           if (item.status === 'failed' || item.status === 'cancelled') {
+            backToFullFile(item);
             item.status = 'pending';
             item.attempts = 0;
             item.error = undefined;
@@ -1085,7 +1191,7 @@ export class DownloadEngine {
         if (!FINISHED.has(job.status)) {
           this.resolving.get(job.id)?.abort();
           job.status = 'cancelled';
-          this.stopActive(job, 'cancel');
+          this.stopActive(job);
         }
         this.jobs = this.jobs.filter((j) => j.id !== jobId);
         break;
@@ -1105,14 +1211,13 @@ export class DownloadEngine {
     this.persist(true);
   }
 
-  private stopActive(job: Job, how: 'pause' | 'cancel'): void {
+  private stopActive(job: Job): void {
     for (const active of this.active.values()) {
       if (active.jobId !== job.id) continue;
-      active.stopping = how;
+      active.stopping = true;
       active.abort.abort(abortError());
-      const item = job.items.find((i) => i.id === active.itemId);
-      if (item?.downloadId !== undefined) {
-        const id = item.downloadId;
+      const id = active.downloadId;
+      if (id !== undefined) {
         void this.deps.downloads.cancel(id).catch(() => undefined);
         this.waiters.get(id)?.resolve({
           id,
@@ -1124,6 +1229,38 @@ export class DownloadEngine {
       }
     }
   }
+}
+
+/** Gives up a thumbnail that was not saved: trying again starts from the full file. */
+function backToFullFile(item: Item): void {
+  if (item.kind !== 'file' || !item.full) return;
+  Object.assign(item, item.full);
+  item.full = undefined;
+  item.fallback = false;
+}
+
+/** The paths the items use, or go back to when a thumbnail is given up. */
+const pathsOf = ({ items }: Pick<Job, 'items'>) =>
+  new Set(
+    items
+      .flatMap((i) => (i.kind === 'file' && i.full ? [i.path, i.full.path] : [i.path]))
+      .map((path) => path.toLowerCase()),
+  );
+
+/**
+ * The path, numbered when another file of the job has it. Only where files
+ * replace what is there: else the browser keeps both by itself.
+ */
+function freePath(job: Job, path: string, taken = pathsOf(job)): string {
+  if (job.options.conflictAction !== 'overwrite') return path;
+  const start = path.lastIndexOf('/') + 1;
+  const dot = path.lastIndexOf('.');
+  const end = dot > start ? dot : path.length;
+  let free = path;
+  for (let n = 2; taken.has(free.toLowerCase()); n++)
+    free = `${path.slice(0, end)} (${n})${path.slice(end)}`;
+  taken.add(free.toLowerCase());
+  return free;
 }
 
 /** The deepest folder shared by every path, for "open folder" hints. */

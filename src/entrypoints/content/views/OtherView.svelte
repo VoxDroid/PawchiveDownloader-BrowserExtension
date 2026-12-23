@@ -9,7 +9,7 @@
   import SelectionBar from './SelectionBar.svelte';
 
   let { cards }: { cards: CardController | null } = $props();
-  const site = siteFromHost(location.hostname) ?? 'pawchive';
+  const site = siteFromHost(location.hostname)!;
 </script>
 
 <div class="view">
@@ -32,10 +32,10 @@
 
 <style>
   .view {
-    padding: 14px;
+    padding: 0 var(--pad) 20px;
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: 18px;
     overflow-y: auto;
   }
 </style>

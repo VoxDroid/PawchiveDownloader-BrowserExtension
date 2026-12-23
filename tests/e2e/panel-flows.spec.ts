@@ -218,9 +218,7 @@ function jobCard(panel: Locator, title: string | RegExp): Locator {
 }
 
 async function expectStatus(card: Locator, status: string): Promise<void> {
-  await expect(card.locator('.status-dot')).toHaveAttribute('data-tip', status, {
-    timeout: 30_000,
-  });
+  await expect(card.locator('.status')).toHaveText(status, { timeout: 30_000 });
 }
 
 // -------------------------------------------------------------- post page
@@ -314,8 +312,8 @@ test.describe('post page', () => {
       'This mod replaces Leon with Elyms from Neverness to Everness.',
     );
     await expect(text).toContainText('Mod by me (Histy).');
-    await expect(panel.locator('.tag', { hasText: 'mod' })).toBeVisible();
-    await expect(panel.locator('.tag', { hasText: 're4' })).toBeVisible();
+    await expect(panel.locator('.tags span', { hasText: 'mod' })).toBeVisible();
+    await expect(panel.locator('.tags span', { hasText: 're4' })).toBeVisible();
 
     await panel.getByRole('button', { name: 'Copy' }).click();
     await expect(ui.getByText('Copied to clipboard')).toBeVisible();
@@ -587,6 +585,7 @@ test.describe('post page', () => {
 
     // The saved folder name is shortened to something a disk accepts.
     await button.click();
+    await panel.getByRole('button', { name: /^Activity/ }).click();
     const card = jobCard(panel, /An extraordinarily long post title/);
     await expectStatus(card, 'Completed');
     const cardBox = (await card.boundingBox())!;
@@ -1093,6 +1092,41 @@ test.describe('cards on the site', () => {
 
 // ------------------------------------------------- floating button and keys
 
+test.describe('low windows', () => {
+  test('the choices and the activity fold away, and say what is in them', async ({
+    context,
+    worker,
+  }) => {
+    await fakeDownloads(worker);
+    await setFake(worker, { hold: true });
+    const { page, panel } = await openPost(context);
+    // With room, both are open.
+    await expect(panel.getByRole('checkbox', { name: 'Skip files I already have' })).toBeVisible();
+    await page.setViewportSize({ width: 1366, height: 650 });
+    const choices = panel.getByRole('button', { name: /^Separate files/ });
+    await expect(choices).toHaveText('Separate files, Save post text, Skip files I already have');
+    await expect(choices).toHaveAttribute('aria-expanded', 'false');
+    await choices.click();
+    await panel.getByRole('radio', { name: 'ZIP archive' }).click();
+    await panel.getByRole('checkbox', { name: 'Save post text' }).click();
+    const zip = panel.getByRole('button', { name: /^ZIP archive/ });
+    await expect(zip).toHaveText('ZIP archive, Skip files I already have');
+    await zip.click();
+    await expect(panel.getByRole('radio', { name: 'ZIP archive' })).toHaveCount(0);
+
+    // Opened in a low window, the activity is one line with the progress.
+    await page.reload();
+    await page.locator('pawchive-downloader').locator('button.fab').click();
+    await panel.getByRole('button', { name: /^Download \d+ files/ }).click();
+    const activity = panel.getByRole('button', { name: /^Activity/ });
+    await expect(activity).toHaveText(/^Activity\s*1\s*\d+%\s*$/);
+    await expect(panel.locator('article.job')).toHaveCount(0);
+    await activity.click();
+    await expect(panel.locator('article.job')).toHaveCount(1);
+    await expect(activity).toHaveText(/^Activity\s*1\s*$/);
+  });
+});
+
 test.describe('floating button and keyboard', () => {
   test('the button opens and closes the panel, and Escape closes it', async ({ context }) => {
     const page = await context.newPage();
@@ -1110,6 +1144,35 @@ test.describe('floating button and keyboard', () => {
     await page.keyboard.press('Escape');
     await expect(panel).toHaveCount(0);
     await expect(fab).toBeVisible();
+  });
+
+  test('the keyboard goes along between the button and the panel', async ({ context }) => {
+    const page = await context.newPage();
+    await page.goto(POST_URL);
+    const { ui, panel } = panelOf(page);
+    const fab = ui.locator('button.fab');
+    await fab.focus();
+    await page.keyboard.press('Enter');
+    await expect(panel).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(panel.getByRole('button', { name: 'Downloads', exact: true })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(panel).toHaveCount(0);
+    await expect(fab).toBeFocused();
+  });
+
+  test('Escape closes the panel after a click inside it', async ({ context }) => {
+    const { page, panel } = await openCreator(context);
+    await panel.getByRole('heading', { name: 'Histy' }).click();
+    const toggle = panel.getByRole('switch', { name: 'Select posts on the page' });
+    await toggle.click();
+    await expect(toggle).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(toggle).toHaveAttribute('aria-checked', 'false');
+    await expect(panel).toBeVisible();
+    await toggle.focus();
+    await page.keyboard.press('Escape');
+    await expect(panel).toHaveCount(0);
   });
 
   test('Escape leaves select mode before it closes the panel', async ({ context }) => {
@@ -1239,11 +1302,9 @@ test.describe('background settings', () => {
     await panel.getByRole('checkbox', { name: /Save post text/ }).click();
     await panel.getByRole('button', { name: 'Download 1 file' }).click();
     // With no retries the job fails at once; the default would take a minute.
-    await expect(jobCard(panel, POST_TITLE).locator('.status-dot')).toHaveAttribute(
-      'data-tip',
-      'Failed',
-      { timeout: 5_000 },
-    );
+    await expect(jobCard(panel, POST_TITLE).locator('.status')).toHaveText('Failed', {
+      timeout: 5_000,
+    });
     expect(await recordedDownloads(worker)).toHaveLength(1);
   });
 });

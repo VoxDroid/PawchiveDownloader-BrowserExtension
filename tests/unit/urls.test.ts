@@ -140,6 +140,15 @@ describe('storage paths', () => {
     ).toBe(`https://n1.pawchive.pw/data/264/bb/${HASH}.png?f=A%20(1).png`);
   });
 
+  it('builds a url for a name that was cut off inside a character', () => {
+    const file = {
+      name: 'art \ud83d',
+      path: `/264/bb/${HASH}.png`,
+      server: 'https://n1.pawchive.pw',
+    };
+    expect(fileUrl(file)).toBe(`https://n1.pawchive.pw/data/264/bb/${HASH}.png?f=art%20%EF%BF%BD`);
+  });
+
   it('refuses preview-only, server-less and foreign files', () => {
     const path = `/64/bb/${HASH}.png`;
     expect(fileUrl({ path, preview_only: true, server: 'https://n1.pawchive.pw' })).toBeNull();

@@ -239,7 +239,9 @@ export function buildArchivePath(
   // The archive replaces the post's own folder, so drop the last folder level
   // when it is the per-post one (it contains a post-specific token).
   const segments = folderTemplate.split('/');
-  const postLevel = /\{(post_id|title|published|added)/i.test(segments[segments.length - 1] ?? '');
+  const postLevel = /\{(post_id|title|published|added)/i.test(
+    segments[segments.length - 1] as string,
+  );
   const parent = postLevel ? segments.slice(0, -1).join('/') : folderTemplate;
   const folder = renderTemplate(parent, ctx);
   const name =

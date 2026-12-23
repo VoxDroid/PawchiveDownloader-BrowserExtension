@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { IconName } from '../icons.generated';
+  import type { IconName } from '../icons';
   import Icon from './Icon.svelte';
 
   interface Props {
@@ -27,7 +27,7 @@
 
 <button
   type="button"
-  class="icon-btn {size} {variant}"
+  class={`icon-btn ${size} ${variant}`}
   class:active
   {disabled}
   aria-label={label}

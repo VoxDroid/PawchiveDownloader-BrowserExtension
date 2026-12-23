@@ -10,7 +10,7 @@
 
 <svg
   class="mascot"
-  viewBox="{x} {y} {w} {h}"
+  viewBox={`${x} ${y} ${w} ${h}`}
   width={size}
   height={(size * h) / w}
   aria-hidden="true"

@@ -197,6 +197,17 @@ let [sw] = context.serviceWorkers();
 sw ??= await context.waitForEvent('serviceworker');
 const id = new URL(sw.url()).host;
 
+// The welcome page of a fresh install opens in front and would keep the tabs
+// photographed behind it, where the browser draws them once a second.
+for (let tries = 0; tries < 60; tries++) {
+  const welcome = context.pages().find((p) => p.url().endsWith('/options.html#about'));
+  if (welcome) {
+    await welcome.close();
+    break;
+  }
+  await new Promise((r) => setTimeout(r, 250));
+}
+
 if (THEME || LOOK) {
   await sw.evaluate(
     async (patch) => {
@@ -301,7 +312,7 @@ const routes = [
   'history',
   'watchlist',
   'settings',
-  ...(process.env.PDL_SHOTS_DIR ? ['about', 'logs'] : []),
+  ...(process.env.PDL_SHOTS_DIR ? ['about', 'logs', 'favorites'] : []),
 ];
 for (const route of routes) {
   await dash.goto(`chrome-extension://${id}/options.html#${route}`);
@@ -311,7 +322,13 @@ for (const route of routes) {
 }
 
 const popup = await context.newPage();
-await popup.setViewportSize({ width: 380, height: 560 });
+await popup.setViewportSize({ width: 400, height: 600 });
+// As if opened on a creator's page.
+await popup.addInitScript(() => {
+  chrome.tabs.query = async () => [
+    { id: 1, url: 'https://pawchive.pw/patreon/user/880001', title: 'Aster Vale | Pawchive' },
+  ];
+});
 await popup.goto(`chrome-extension://${id}/popup.html`);
 await popup.waitForTimeout(1200);
 await popup.screenshot({ path: join(OUT, 'popup.png') });

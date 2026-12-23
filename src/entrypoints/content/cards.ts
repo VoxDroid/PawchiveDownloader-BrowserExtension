@@ -22,18 +22,21 @@ const OWN = [CHECK, MARK, READ];
 const CARD = 'article.post-card[data-id]';
 
 const CSS = `
-.post-card.pdl-card { position: relative; transition: transform 160ms cubic-bezier(.2,.8,.2,1), box-shadow 160ms cubic-bezier(.2,.8,.2,1); }
+.post-card.pdl-card { position: relative; }
 .pdl-selecting .post-card.pdl-card { cursor: pointer; }
-.pdl-selecting .post-card.pdl-card:hover { transform: translateY(-2px); }
-.post-card.pdl-card.pdl-selected { box-shadow: 0 0 0 3px var(--pdl-accent, #8b7cf6), 0 10px 28px -10px var(--pdl-accent, #8b7cf6); border-radius: 10px; }
-.${CHECK} { position: absolute; top: 8px; left: 8px; z-index: 5; width: 26px; height: 26px; border-radius: 8px; border: 2px solid rgba(255,255,255,.85); background: rgba(10,12,18,.55); backdrop-filter: blur(4px); display: none; place-items: center; padding: 0; cursor: pointer; box-shadow: 0 2px 8px rgba(0,0,0,.4); transition: background-color 140ms ease, border-color 140ms ease, transform 160ms cubic-bezier(.34,1.56,.64,1); }
-.${CHECK}:hover { transform: scale(1.08); }
-.${CHECK} svg { width: 15px; height: 15px; fill: none; stroke: #fff; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 16; stroke-dashoffset: 16; transition: stroke-dashoffset 200ms cubic-bezier(.16,1,.3,1); }
+.pdl-selecting .post-card.pdl-card:hover { box-shadow: 0 0 0 3px #fff; }
+.post-card.pdl-card.pdl-selected { box-shadow: 0 0 0 5px var(--pdl-act, #ff6b35); }
+.${CHECK} { position: absolute; top: 0; left: 0; z-index: 5; width: 38px; height: 38px; border: 0; border-radius: 0; background: rgba(14,12,19,.78); display: none; place-items: center; padding: 0; cursor: pointer; transition: background-color 140ms linear; }
+.${CHECK}::before { content: ''; grid-area: 1 / 1; width: 16px; height: 16px; border: 2px solid #fff; }
+.${CHECK}:hover { background: #0e0c13; }
+.${CHECK} svg { grid-area: 1 / 1; width: 26px; height: 26px; fill: none; stroke: var(--pdl-act-text, #1b0a02); stroke-width: 2.6; stroke-dasharray: 17; stroke-dashoffset: 17; transition: stroke-dashoffset 200ms cubic-bezier(.16,1,.3,1); }
 .pdl-selecting .${CHECK} { display: grid; }
-.pdl-selected .${CHECK} { background: var(--pdl-accent, #8b7cf6); border-color: var(--pdl-accent, #8b7cf6); }
+.pdl-selected .${CHECK} { background: var(--pdl-act, #ff6b35); }
+.pdl-selected .${CHECK}::before { display: none; }
 .pdl-selected .${CHECK} svg { stroke-dashoffset: 0; }
-.${MARK} { position: absolute; top: 8px; right: 8px; z-index: 5; padding: 2px 8px; border-radius: 99px; font: 600 11px/18px 'PDL JetBrains Mono', ui-monospace, monospace; letter-spacing: .02em; color: #fff; background: rgba(18,164,107,.92); box-shadow: 0 2px 8px rgba(0,0,0,.35); pointer-events: none; }
-.${READ} { position: absolute; bottom: 8px; right: 8px; z-index: 5; padding: 2px 8px; border-radius: 99px; font: 600 11px/18px 'PDL JetBrains Mono', ui-monospace, monospace; letter-spacing: .02em; color: #fff; background: rgba(70,76,104,.9); box-shadow: 0 2px 8px rgba(0,0,0,.35); pointer-events: none; }
+.${MARK}, .${READ} { position: absolute; right: 0; z-index: 5; padding: 0 10px; border-radius: 0; font: 700 13px/26px 'PDL JetBrains Mono', ui-monospace, monospace; color: #fff; pointer-events: none; }
+.${MARK} { top: 0; background: #0b6b41; }
+.${READ} { bottom: 0; background: #3a3550; }
 `;
 
 function cardRef(card: HTMLElement): (PostRef & { title: string }) | null {
@@ -41,7 +44,7 @@ function cardRef(card: HTMLElement): (PostRef & { title: string }) | null {
   if (!id || !service || !user) return null;
   const title = card.querySelector('.post-card__header')?.textContent?.trim() ?? '';
   // Kemono and Coomer cards name the bare service; keys carry the site.
-  const site = siteFromHost(location.hostname) ?? 'pawchive';
+  const site = siteFromHost(location.hostname)!;
   return { service: qualify(site, service), creatorId: user, postId: id, title };
 }
 
@@ -50,7 +53,7 @@ function checkSvg(): SVGSVGElement {
   svg.setAttribute('viewBox', '0 0 16 16');
   svg.setAttribute('aria-hidden', 'true');
   const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-  path.setAttribute('d', 'M3.5 8.5l3 3 6-7');
+  path.setAttribute('d', 'M3 8.500l3.500 3.500L13 4.500');
   svg.append(path);
   return svg;
 }

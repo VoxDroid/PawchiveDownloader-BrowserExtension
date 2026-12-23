@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import {
   addHistory,
@@ -9,6 +9,7 @@ import {
   knownHashes,
   knownPosts,
   listHistory,
+  openDb,
   postKey,
   presenceFrom,
   recordDownloads,
@@ -23,6 +24,7 @@ import {
   saveSettings,
   watchSettings,
 } from '../../src/lib/storage/settings-store';
+import { supportCardDismissed } from '../../src/lib/storage/prefs';
 import { DEFAULT_SETTINGS } from '../../src/lib/settings';
 
 function entry(id: string, finishedAt: number, extra: Partial<HistoryEntry> = {}): HistoryEntry {
@@ -172,6 +174,138 @@ describe('settings storage', () => {
     expect(parseSettingsFile('{"theme":"light"}', current)).toMatchObject({
       theme: 'light',
       concurrency: 5,
+    });
+  });
+});
+
+describe('a database that fails', () => {
+  const drop = () =>
+    new Promise<void>((resolve) => {
+      const request = indexedDB.deleteDatabase('pawchive-downloader');
+      request.onsuccess = request.onerror = request.onblocked = () => resolve();
+    });
+
+  beforeEach(async () => {
+    await closeDb();
+    await drop();
+  });
+
+  /** A request that fails without the browser naming a reason. */
+  function failing<T extends IDBRequest>(): T {
+    const request = { error: null } as unknown as T;
+    queueMicrotask(() => request.onerror?.(new Event('error')));
+    return request;
+  }
+
+  const file = { hash: 'h', post: 'p', path: 'f', at: 1 };
+
+  it('steps aside for a newer version, then says it cannot open it', async () => {
+    await openDb();
+    // Blocked for good if the old connection stayed open.
+    const newer = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open('pawchive-downloader', 2);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    newer.close();
+    await expect(openDb()).rejects.toMatchObject({ name: 'VersionError' });
+    // The failed try is forgotten: the next one starts afresh.
+    await drop();
+    await expect(openDb()).resolves.toBeTruthy();
+  });
+
+  it('gives a reason when the browser gives none', async () => {
+    vi.spyOn(indexedDB, 'open').mockImplementationOnce(() => failing<IDBOpenDBRequest>());
+    await expect(openDb()).rejects.toThrow('Could not open the database');
+    vi.spyOn(IDBObjectStore.prototype, 'getKey').mockImplementationOnce(() => failing());
+    await expect(knownPosts(['k'])).rejects.toThrow('Request failed');
+  });
+
+  it('closes without complaint while an open is failing', async () => {
+    vi.spyOn(indexedDB, 'open').mockImplementationOnce(() => failing<IDBOpenDBRequest>());
+    const opened = expect(openDb()).rejects.toThrow();
+    await expect(closeDb()).resolves.toBeUndefined();
+    await opened;
+  });
+
+  it('reports a count the browser breaks off', async () => {
+    const count = IDBObjectStore.prototype.count;
+    let asked = 0;
+    vi.spyOn(IDBObjectStore.prototype, 'count').mockImplementation(function (this: IDBObjectStore) {
+      const request = count.call(this);
+      // After the last of the three: none can be asked once it is broken off.
+      if (++asked === 3) this.transaction.abort();
+      return request;
+    });
+    await expect(countKnown()).rejects.toMatchObject({ name: 'AbortError' });
+  });
+
+  it.each([
+    ['while it is being written', false, 'Transaction failed'],
+    ['just before it is kept', true, 'Transaction aborted'],
+  ])('keeps nothing of a write broken off %s', async (_name, late, message) => {
+    const put = IDBObjectStore.prototype.put;
+    vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementationOnce(function (
+      this: IDBObjectStore,
+      value: unknown,
+    ) {
+      const request = put.call(this, value);
+      const transaction = this.transaction;
+      if (late) request.onsuccess = () => transaction.abort();
+      else transaction.abort();
+      return request;
+    });
+    await expect(recordDownloads([file], [])).rejects.toThrow(message);
+    expect((await countKnown()).files).toBe(0);
+  });
+
+  it('reports a write the database refuses', async () => {
+    const files = [file, { ...file, hash: 'i' }];
+    await recordDownloads(files, []);
+    // Adding what is already there is refused.
+    vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (
+      this: IDBObjectStore,
+      value: unknown,
+    ) {
+      return this.add(value);
+    });
+    await expect(recordDownloads(files, [])).rejects.toThrow('Transaction failed');
+  });
+});
+
+describe('history rows of jobs without a creator', () => {
+  it('leaves the creator columns empty', () => {
+    const csv = historyToCsv([entry('a', 0, { creator: null, title: 'Two\nlines' })]);
+    expect(csv).toContain('1970-01-01T00:00:00.000Z,"Two\nlines",,,done');
+  });
+});
+
+describe('settings storage when a save fails', () => {
+  beforeEach(() => {
+    fakeBrowser.reset();
+  });
+
+  it('reports the failure and still takes the next change', async () => {
+    vi.spyOn(fakeBrowser.storage.sync, 'set').mockRejectedValueOnce(new Error('quota'));
+    const first = saveSettings({ theme: 'plum' });
+    const second = saveSettings({ concurrency: 4 });
+    await expect(first).rejects.toThrow('quota');
+    expect(await second).toMatchObject({ concurrency: 4 });
+    expect((await loadSettings()).concurrency).toBe(4);
+  });
+});
+
+describe('interface state', () => {
+  beforeEach(() => {
+    fakeBrowser.reset();
+  });
+
+  it('shows the support card until it is dismissed', async () => {
+    expect(await supportCardDismissed.getValue()).toBe(false);
+    await supportCardDismissed.setValue(true);
+    expect(await supportCardDismissed.getValue()).toBe(true);
+    expect(await fakeBrowser.storage.local.get('supportCardDismissed')).toEqual({
+      supportCardDismissed: true,
     });
   });
 });

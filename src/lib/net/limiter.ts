@@ -226,7 +226,6 @@ export class SiteLimiter {
 
   private waitForSlot(signal?: AbortSignal): Promise<void> {
     return new Promise<void>((resolve, reject) => {
-      if (signal?.aborted) return reject(abortError(signal));
       const wake = () => {
         signal?.removeEventListener('abort', onAbort);
         resolve();

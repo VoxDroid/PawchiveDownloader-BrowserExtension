@@ -2,7 +2,7 @@
   import { fly, slide } from 'svelte/transition';
   import { cubicOut } from 'svelte/easing';
   import { call } from '../../lib/messages';
-  import { app, t } from '../../ui/state/app.svelte';
+  import { app, overallProgress, t } from '../../ui/state/app.svelte';
   import IconButton from '../../ui/components/IconButton.svelte';
   import Icon from '../../ui/components/Icon.svelte';
   import JobCard from '../../ui/components/JobCard.svelte';
@@ -30,7 +30,9 @@
       .reverse(),
   );
   const shown = $derived([...live, ...recent].slice(0, 3));
-  let jobsOpen = $state(true);
+  // In a low window the files to pick need the room more.
+  let jobsOpen = $state(window.innerHeight >= 860);
+  const progress = $derived(overallProgress(app.jobs));
 
   const heading = $derived(
     page.ref.kind === 'post'
@@ -44,16 +46,14 @@
 </script>
 
 <aside
-  class="panel {side}"
+  class={`panel ${side}`}
   aria-label={t('app.name')}
-  transition:fly={{ x: side === 'right' ? 460 : -460, duration: 320, easing: cubicOut, opacity: 1 }}
+  tabindex="-1"
+  transition:fly={{ x: side === 'right' ? 480 : -480, duration: 320, easing: cubicOut, opacity: 1 }}
 >
-  <header>
-    <Logo size={30} />
-    <div class="titles">
-      <span class="eyebrow">{t('app.name')}</span>
-      <h1 class="truncate">{heading}</h1>
-    </div>
+  <header class="frame">
+    <Logo size={40} />
+    <h1>{heading}</h1>
     <IconButton
       icon="queue"
       label={t('nav.downloads')}
@@ -96,9 +96,11 @@
         onclick={() => (jobsOpen = !jobsOpen)}
         aria-expanded={jobsOpen}
       >
-        <Icon name="queue" />
         <span>{t('panel.activity')}</span>
         {#if live.length}<span class="count mono-num">{live.length}</span>{/if}
+        {#if live.length && !jobsOpen}
+          <span class="mono-num">{`${Math.round(progress.ratio * 100)}%`}</span>
+        {/if}
         <Icon name={jobsOpen ? 'chevronDown' : 'chevronUp'} class="chev" />
       </button>
       {#if jobsOpen}
@@ -114,50 +116,43 @@
 </aside>
 
 <style>
+  /* A sheet as tall as the window, at its edge. */
   .panel {
+    outline: none;
+    --pad: 20px;
     position: fixed;
-    top: 12px;
-    bottom: 12px;
-    width: min(460px, calc(100vw - 24px));
+    top: 0;
+    bottom: 0;
+    width: min(480px, 100vw);
     display: flex;
     flex-direction: column;
     background: var(--bg);
-    border: 1px solid var(--border-strong);
-    border-radius: var(--radius-xl);
     box-shadow: var(--shadow-lg);
     overflow: hidden;
     font-size: var(--fs-md);
   }
   .right {
-    right: 12px;
+    right: 0;
   }
   .left {
-    left: 12px;
+    left: 0;
   }
   header {
     display: flex;
     align-items: center;
-    gap: 10px;
-    padding: 14px 12px 12px 16px;
-    border-bottom: 1px solid var(--border);
-    background: linear-gradient(180deg, var(--accent-softer), transparent);
-  }
-  .titles {
-    flex: 1;
-    min-width: 0;
-    display: grid;
-  }
-  .eyebrow {
-    font-size: var(--fs-xs);
-    color: var(--text-faint);
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-    font-weight: 600;
+    gap: 4px;
+    min-height: 66px;
+    padding: 8px 10px 8px var(--pad);
+    background: var(--frame);
   }
   h1 {
-    font-size: var(--fs-lg);
-    font-weight: 700;
-    line-height: 1.25;
+    flex: 1;
+    min-width: 0;
+    margin-left: 10px;
+    font-size: 19px;
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    line-height: 1.15;
   }
   .body {
     flex: 1;
@@ -170,40 +165,35 @@
     min-height: 0;
   }
   .jobs {
-    border-top: 1px solid var(--border);
-    background: var(--bg-elev);
-    padding: 6px 10px 10px;
+    flex: none;
+    background: var(--bg-elev-2);
+    padding: 0 var(--pad);
   }
   .jobs-toggle {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 12px;
     width: 100%;
+    height: 48px;
     border: 0;
-    background: transparent;
-    color: var(--text-dim);
-    font-weight: 600;
-    font-size: var(--fs-sm);
-    padding: 6px 4px;
-    border-radius: var(--radius-sm);
+    background: none;
+    color: var(--text);
+    font-weight: 700;
+    padding: 0;
   }
   .jobs-toggle:hover {
-    color: var(--text);
+    color: var(--second);
   }
   .jobs-toggle :global(.chev) {
     margin-left: auto;
   }
   .count {
-    padding: 0 7px;
-    border-radius: 99px;
-    background: var(--accent-soft);
-    color: var(--text);
-    font-size: var(--fs-xs);
+    color: var(--second);
   }
   .job-list {
     display: grid;
-    gap: 6px;
-    max-height: 220px;
+    max-height: min(240px, 24vh);
+    padding-bottom: 6px;
     overflow-y: auto;
   }
 </style>

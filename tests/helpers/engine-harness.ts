@@ -16,6 +16,7 @@ export interface FakeDownload {
   state: DownloadSnapshot['state'];
   error?: string;
   bytes: number;
+  mime?: string;
 }
 
 /** Stands in for browser.downloads; tests decide when transfers end. */
@@ -23,6 +24,7 @@ export class FakeDownloads {
   readonly all: FakeDownload[] = [];
   erased: number[] = [];
   cancelled: number[] = [];
+  removedFiles: number[] = [];
   failStart: string | null = null;
   engine!: DownloadEngine;
   private nextId = 1;
@@ -51,10 +53,20 @@ export class FakeDownloads {
     erase: async (id: number) => {
       this.erased.push(id);
     },
+    removeFile: async (id: number) => {
+      this.removedFiles.push(id);
+    },
     get: async (id: number): Promise<DownloadSnapshot | null> => {
       const d = this.find(id);
       return d
-        ? { id, state: d.state, bytesReceived: d.bytes, totalBytes: d.bytes, error: d.error }
+        ? {
+            id,
+            state: d.state,
+            bytesReceived: d.bytes,
+            totalBytes: d.bytes,
+            error: d.error,
+            mime: d.mime,
+          }
         : null;
     },
   };
@@ -104,6 +116,10 @@ export interface HarnessOptions {
   creatorName?: string;
   comments?: Comment[];
   announcements?: Announcement[];
+  /** False: what is saved is not kept, which takes long with thousands of files. */
+  keepSaved?: boolean;
+  /** Replaces single dependencies, for example a store that cannot be read. */
+  deps?: Partial<EngineDeps>;
 }
 
 export function createHarness(options: HarnessOptions = {}) {
@@ -161,13 +177,14 @@ export function createHarness(options: HarnessOptions = {}) {
   };
 
   const onFinished = vi.fn();
+  const limiter = new SiteLimiter({
+    maxActive: 5,
+    minIntervalMs: 0,
+    policy: { resumeSpreadMs: 0, minCooldownMs: 10, backoffBaseMs: 10, backoffCapMs: 40 },
+  });
   const deps: EngineDeps = {
     client: client as unknown as PawchiveClient,
-    limiter: new SiteLimiter({
-      maxActive: 5,
-      minIntervalMs: 0,
-      policy: { resumeSpreadMs: 0, minCooldownMs: 10, backoffBaseMs: 10, backoffCapMs: 40 },
-    }),
+    limiter,
     downloads: downloads.port,
     zip: zip as unknown as EngineDeps['zip'],
     textUrl: async (text: string) => ({
@@ -178,7 +195,7 @@ export function createHarness(options: HarnessOptions = {}) {
     store: {
       load: async () => structuredClone(saved),
       save: async (jobs) => {
-        saved = structuredClone(jobs);
+        if (options.keepSaved !== false) saved = structuredClone(jobs);
       },
     },
     history: {
@@ -203,6 +220,7 @@ export function createHarness(options: HarnessOptions = {}) {
     onChange: () => undefined,
     onJobFinished: onFinished,
     newId: () => `job-${ids++}`,
+    ...options.deps,
   };
   const engine = new DownloadEngine(deps);
   downloads.engine = engine;
@@ -215,6 +233,7 @@ export function createHarness(options: HarnessOptions = {}) {
     recorded,
     records,
     revoked,
+    limiter,
     settings,
     onFinished,
     saved: () => saved,

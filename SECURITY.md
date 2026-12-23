@@ -29,16 +29,18 @@ notes.
 
 ## Scope
 
-In scope: the extension's code, its handling of data from Pawchive (file
+In scope: the extension's code, its handling of data from the sites (file
 names, HTML, JSON), the permissions it requests, and the build and release
 pipeline.
 
-Out of scope: Pawchive itself, and issues that need a compromised browser or
+Out of scope: the sites themselves, and issues that need a compromised browser or
 operating system.
 
 ## Design notes
 
-- The extension only talks to `pawchive.pw` and its subdomains.
+- The extension only talks to Pawchive, Kemono and Coomer (current and old
+  domains, and their file servers) and, once you pair it, to the desktop app on
+  `127.0.0.1`.
 - Every file name from the site is sanitized; `..` and absolute paths can
   never leave the downloads folder.
 - Post HTML is never injected into extension pages; text is converted to

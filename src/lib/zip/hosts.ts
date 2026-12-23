@@ -73,13 +73,17 @@ declare const chrome: {
 
 let creating: Promise<void> | null = null;
 
+/** Asks the way this Chrome can: older ones have no list of contexts. */
+async function hasOffscreenDocument(offscreen: OffscreenApi): Promise<boolean | undefined> {
+  if (!chrome.runtime.getContexts) return offscreen.hasDocument?.();
+  const open = await chrome.runtime.getContexts({ contextTypes: ['OFFSCREEN_DOCUMENT'] });
+  return open.length > 0;
+}
+
 async function ensureOffscreen(): Promise<void> {
   const offscreen = chrome.offscreen;
   if (!offscreen) throw new Error('Offscreen documents are not supported');
-  const existing = chrome.runtime.getContexts
-    ? (await chrome.runtime.getContexts({ contextTypes: ['OFFSCREEN_DOCUMENT'] })).length > 0
-    : await offscreen.hasDocument?.();
-  if (existing) return;
+  if (await hasOffscreenDocument(offscreen)) return;
   creating ??= offscreen
     .createDocument({
       url: 'offscreen.html',

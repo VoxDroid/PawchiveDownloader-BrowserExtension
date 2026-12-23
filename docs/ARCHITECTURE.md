@@ -60,7 +60,10 @@ Chrome, Edge and Firefox packages.
 4. `downloads.onChanged` settles items (and `downloads.onErased`, when a
    download is removed from the browser's list). Network and server errors
    retry with jittered backoff and slow the whole site down; fatal errors fail
-   at once.
+   at once. A web page sent in place of a file is deleted and counts as failed.
+   Files that did not make it into a ZIP archive become items of their own, so
+   they show up as failed and can be tried again; an archive with nothing in it
+   fails as a whole.
 5. When nothing is pending, the job is finished, recorded in IndexedDB
    history, and a notification is shown.
 
@@ -93,12 +96,15 @@ uses the same cooldowns.
 - Design tokens live in `src/ui/styles/theme.css`; themes switch with
   `data-theme`, the accent with `--accent`, and `data-motion="reduced"` turns
   animations off.
-- Icons are drawn as SVG from the JetBrains Mono Nerd Font's own outlines,
-  each centered on its shape (`scripts/icon-paths.py` writes
-  `src/ui/icon-paths.generated.ts`); as font text they sat unevenly in
-  badges. The font itself is subset to Latin, Greek, Cyrillic and exactly the
-  icons named in `src/ui/icon-names.json` by `scripts/subset-font.py`, which
-  also generates `src/ui/icons.generated.ts`.
+- `src/ui/styles/sharp.css` is the design every look starts from: square
+  edges, solid blocks instead of outlined boxes, large text and buttons. The
+  frame (menu, title bars) uses `--frame`, title blocks `--hello`, and the
+  main action `--act`.
+- Icons are the project's own drawings on a 32 by 32 grid (`src/ui/icons.ts`):
+  a tone `t`, strokes `s` and fills `f`. `src/ui/logo.ts` recolors the logo
+  for the theme and look in use with a color matrix. The bundled font is
+  JetBrains Mono, subset to Latin, Greek and Cyrillic by
+  `scripts/subset-font.py`.
 - The hand-drawn looks (`src/ui/looks/`, shared with the desktop app) set
   `data-look` next to `data-theme`: `sketch.ts` turns the same icon outlines
   into each look's marks, seeded by the icon's name so an icon is drawn the
@@ -128,4 +134,6 @@ extension name and descriptions for the stores. See
   ZIP tests unzip what the builder writes.
 - `tests/e2e`: Playwright loads the built Chrome extension against a mocked
   Pawchive served with `context.route`, and records downloads instead of
-  writing files.
+  writing files. `pnpm test:e2e:coverage` also measures which code runs.
+  `scripts/coverage-files.mjs` says which files the unit tests cover and which
+  the end-to-end tests do; both must reach 100%.

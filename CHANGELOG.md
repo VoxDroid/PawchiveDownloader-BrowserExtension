@@ -6,6 +6,79 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Five more themes, the same as in the desktop app: Ocean, Cherry, Pitch
+  black, Paper and Mint.
+
+### Changed
+
+- **A new design**, the same as the desktop app's: square edges, strong
+  colors, larger buttons and text that is easier to read, without boxes
+  inside boxes. The dashboard, the popup, the panel, the paw button and the
+  marks on post cards were all made again, with nothing taken away.
+- **New icons**, drawn for the project in two tones, larger and easier to
+  tell apart. The logo takes the colors of the theme and the look.
+- All themes and the six hand-drawn looks were done again for the new design.
+  Your theme, accent and look stay as they are.
+- The panel fills the height of the window, with its download button always
+  in view at the bottom.
+- Settings lists its parts beside the page and marks the one you are reading.
+- Dropdowns and tooltips are drawn by the extension, in the colors in use.
+- In a low window and on phones, the panel's choices and its activity fold
+  into one line each, so the files have the room.
+
+### Fixed
+
+- The first press on the paw button, or in the panel, could be taken by an ad
+  of the site: a tab opened and the panel did not. Presses on the extension
+  no longer reach the page.
+- Escape closes the panel on Pawchive pages, or leaves the selection, also
+  after a click inside the panel.
+- **Pause and Cancel always stop a job**, also while it is still looking up
+  its posts, at the moment the browser starts a file, and between the parts
+  of a split archive. Before, such a download could go on.
+- Cancelling a job and trying it again right away could leave out the file that
+  was just being fetched, and resuming a job with nothing left to do never ended
+  it.
+- A job cancelled before any post was found can be tried again too.
+- **Skip files I already have** no longer counts a file as saved because its
+  archive was, when it was too large for the archive or failed under a name used
+  twice.
+- The shortcuts in Settings show a change made in the browser's own page
+  without loading the dashboard again.
+- The download shortcut also works while the panel is closed, or while the
+  post is still loading.
+- Downloading a file from the page, or following a link to a place within it,
+  no longer resets the panel or what was picked in it.
+- A post with a file name cut off inside a character loads again.
+- The panel shows the right page also when the site changes it while the
+  extension is still starting.
+- The history always shows a download that just finished, also when it was
+  cleared from the list right away.
+- The log page no longer misses a line written while it loads.
+- In a narrow window, the watchlist and the settings are no longer wider than
+  the window.
+- The list of downloads in the popup no longer moves sideways, and a name that
+  is cut off shows whole on hover.
+- A ZIP archive with files missing is no longer called complete: the missing
+  files are listed with the reason, tried again later, and can be retried. If
+  no file could be had, the download counts as failed and the post is not marked
+  as saved. Where a thumbnail exists, it is saved beside the archive.
+- A web page the server sends in place of a file is no longer saved as that
+  file; it counts as a failed file and is tried again.
+- When a file and its thumbnail both fail, trying again asks for the full file
+  instead of only the thumbnail.
+- A file that finished while the browser had put the extension to sleep is
+  remembered as downloaded, too.
+- With "Replace it", two files of the same name in one download are numbered
+  instead of one replacing the other.
+- The keyboard stays inside an open question, and goes back to the button it
+  came from when a question or the panel closes.
+- An empty file chosen under Import settings says that it holds no settings, and
+  a post without comments no longer shows a code name in the list of files.
+- The filter of the history keeps its text size in languages with longer words.
+
 ## [1.2.0] - 2026-12-06
 
 Six hand-drawn looks, the same as in desktop app 2.3.0, and a long list of

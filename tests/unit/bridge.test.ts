@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   AppBridge,
   BRIDGE_PORTS,
@@ -271,5 +271,168 @@ describe('the app request', () => {
       since: null,
       options: {},
     });
+  });
+});
+
+describe('answers the bridge cannot use', () => {
+  const paired: BridgeState = { ...EMPTY_BRIDGE, token: 't', port: 49517 };
+  const hello = () => Response.json({ app: 'Pawchive Downloader', version: '2.0.0', paired: true });
+
+  /** An app that says hello properly and answers everything else with `answer`. */
+  function answering(
+    answer: (path: string) => Response | Error,
+    initial: BridgeState = paired,
+    greet: () => Response = hello,
+  ) {
+    let state = { ...initial };
+    const paths: string[] = [];
+    const bridge = new AppBridge({
+      fetch: (async (input: RequestInfo | URL) => {
+        const url = new URL(String(input));
+        paths.push(`${url.port}${url.pathname}`);
+        const result = url.pathname === '/v1/hello' ? greet() : answer(url.pathname);
+        if (result instanceof Error) throw result;
+        return result;
+      }) as typeof fetch,
+      load: async () => state,
+      save: async (next) => {
+        state = next;
+      },
+    });
+    return { bridge, paths, state: () => state, set: (next: BridgeState) => (state = next) };
+  }
+
+  const status = (code: number) => () => new Response(null, { status: code });
+
+  it('does not take a failing hello for the app', async () => {
+    const { bridge } = answering(status(204), paired, () => new Response(null, { status: 500 }));
+    expect((await bridge.status()).running).toBe(false);
+  });
+
+  it('copes with an app that names no version', async () => {
+    const { bridge } = answering(status(204), paired, () =>
+      Response.json({ app: 'Pawchive Downloader' }),
+    );
+    expect(await bridge.status()).toMatchObject({ running: true, version: '', paired: false });
+  });
+
+  it('says why the app would not pair', async () => {
+    const pair = (answer: () => Response) =>
+      answering(answer, { ...EMPTY_BRIDGE }).bridge.pair('123456', 'Firefox');
+    await expect(pair(status(403))).rejects.toMatchObject({ code: 'forbidden' });
+    await expect(pair(status(500))).rejects.toMatchObject({ code: 'http', message: 'HTTP 500' });
+    await expect(pair(() => Response.json({}))).rejects.toMatchObject({
+      message: 'No token in the answer',
+    });
+  });
+
+  it('has nothing to tell the app when unpairing without a pairing', async () => {
+    const { bridge, paths, state } = answering(status(204), { ...EMPTY_BRIDGE, port: 49517 });
+    await bridge.unpair();
+    expect(paths).toEqual([]);
+    expect(state()).toEqual(EMPTY_BRIDGE);
+  });
+
+  it('looks for the app first when no port is remembered', async () => {
+    const { bridge, paths } = answering(() => Response.json([]), { ...EMPTY_BRIDGE, token: 't' });
+    await bridge.jobs();
+    expect(paths).toEqual(['49517/v1/hello', '49517/v1/jobs']);
+  });
+
+  it('reports a network failure when the app says hello but nothing more', async () => {
+    const { bridge } = answering(() => new TypeError('reset'));
+    await expect(bridge.jobs()).rejects.toMatchObject({ code: 'network' });
+  });
+
+  it('says what the app refused', async () => {
+    const refused = (code: number) => answering(status(code)).bridge.jobs();
+    await expect(refused(403)).rejects.toMatchObject({ code: 'forbidden' });
+    await expect(refused(500)).rejects.toMatchObject({ code: 'http', message: 'HTTP 500' });
+  });
+
+  it('keeps a newer pairing when an old token is refused', async () => {
+    const app = answering(() => {
+      app.set({ ...paired, token: 'newer' });
+      return new Response(null, { status: 401 });
+    });
+    await expect(app.bridge.jobs()).rejects.toMatchObject({ code: 'not-paired' });
+    expect(app.state().token).toBe('newer');
+  });
+
+  it('rejects a queued download without an id, and reads a strange queue as empty', async () => {
+    const { bridge } = answering(() => Response.json({}));
+    await expect(bridge.send({ kind: 'refs', refs: [] })).rejects.toMatchObject({
+      message: 'No job id in the answer',
+    });
+    expect(await bridge.jobs()).toEqual([]);
+  });
+});
+
+describe('requests with and without the optional fields', () => {
+  const post = { id: '1' } as never;
+
+  it('sends chosen files of posts, and nothing where a title or creator is missing', () => {
+    expect(toAppRequest({ kind: 'posts', posts: [{ post, fileIndexes: [2] }, { post }] })).toEqual({
+      kind: 'posts',
+      title: null,
+      creator: null,
+      posts: [{ post, fileIndexes: [2] }, { post }],
+      options: {},
+    });
+    const creator = { service: 'patreon', id: '1', name: 'Histy' };
+    expect(toAppRequest({ kind: 'posts', title: 'Set', creator, posts: [] })).toMatchObject({
+      title: 'Set',
+      creator,
+    });
+  });
+
+  it('asks for all of a creator when no posts are named', () => {
+    expect(toAppRequest({ kind: 'creator', service: 'patreon', creatorId: '1' })).toEqual({
+      kind: 'creator',
+      service: 'patreon',
+      creatorId: '1',
+      query: null,
+      since: null,
+      options: {},
+    });
+  });
+});
+
+describe('an app that does not answer', () => {
+  it('is given up on after the time limit', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const bridge = new AppBridge({
+        fetch: ((_: unknown, init?: RequestInit) =>
+          new Promise((_resolve, reject) =>
+            init?.signal?.addEventListener('abort', () => reject(new Error('aborted'))),
+          )) as typeof fetch,
+        load: async () => ({ ...EMPTY_BRIDGE }),
+        save: async () => undefined,
+        timeoutMs: 200,
+      });
+      let running: boolean | undefined;
+      void bridge.status().then((s) => (running = s.running));
+      await vi.advanceTimersByTimeAsync(3 * 200 - 1);
+      expect(running).toBeUndefined();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(running).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('never makes checking in fail', async () => {
+    const save = vi.fn(async () => {
+      throw new Error('storage full');
+    });
+    const bridge = new AppBridge({
+      fetch: (async () =>
+        Response.json({ app: 'Pawchive Downloader', version: '2.0.0' })) as typeof fetch,
+      load: async () => ({ ...EMPTY_BRIDGE, token: 't' }),
+      save,
+    });
+    await expect(bridge.checkIn()).resolves.toBeUndefined();
+    expect(save).toHaveBeenCalledOnce();
   });
 });
