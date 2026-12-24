@@ -105,9 +105,12 @@ describe.skipIf(!dir)('bridge contract with the real desktop app', () => {
     await bridge.act(sentCreator.jobId, 'pause');
     await bridge.act(sentCreator.jobId, 'resume');
 
-    // Watching a creator from the extension adds it to the app.
+    // Watching a creator from the extension adds it to the app, and a tag of
+    // the creator beside it.
     expect(await bridge.watch('patreon', '7', 'Aster Vale')).toBe(true);
     expect(await bridge.watch('patreon', '7', 'Aster Vale')).toBe(false);
+    expect(await bridge.watch('patreon', '7', 'Aster Vale', 'ink wash')).toBe(true);
+    expect(await bridge.watch('patreon', '7', 'Aster Vale', 'ink wash')).toBe(false);
 
     writeFileSync(join(dir!, 'done.json'), JSON.stringify({ jobIds: ids }));
     const verified = JSON.parse(await waitForFile(join(dir!, 'verified.json'), 120_000)) as {
@@ -119,6 +122,7 @@ describe.skipIf(!dir)('bridge contract with the real desktop app', () => {
     };
     expect(verified.jobs.every((j) => j.status === 'done' && j.failed === 0)).toBe(true);
     expect(verified.pairings).toContain('Contract test');
+    expect(verified.watched).toEqual(['Aster Vale', 'Aster Vale #ink wash']);
     // The video embedded in the first post came along; the tag left it out.
     expect(verified.texts.some((t) => t.includes('https://vimeo.com/1 (Film)'))).toBe(true);
     const tagged = verified.jobs[3]!;
