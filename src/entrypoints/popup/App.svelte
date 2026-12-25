@@ -73,8 +73,9 @@
     try {
       const result = await action();
       // The same download still in the queue is not added again.
-      if ((result as { duplicate?: boolean } | null)?.duplicate)
-        toast(t('toast.alreadyQueued'), 'info');
+      const made = result as { duplicate?: boolean; inApp?: boolean } | null;
+      if (made?.inApp) toast(t(made.duplicate ? 'bridge.sentDuplicate' : 'bridge.sent'), 'success');
+      else if (made?.duplicate) toast(t('toast.alreadyQueued'), 'info');
       else if (message) toast(message, 'success');
     } catch (error) {
       toast(error instanceof Error ? error.message : String(error), 'error');
@@ -101,8 +102,13 @@
     }
   }
 
-  function cleanTitle(title: string) {
-    return title.replace(/\s*\|\s*Pawchive\s*$/i, '');
+  const cleanTitle = (title: string) => title.replace(/\s*\|\s*(Pawchive|Kemono|Coomer)\s*$/i, '');
+
+  /** The creator in the title of their page, as each site writes it. */
+  function creatorIn(title: string) {
+    const clean = cleanTitle(title);
+    const found = /^Posts of\s+(.+?)(?:\s+from\s+\w+.*)?$|^"(.+)" from "/i.exec(clean);
+    return found?.[1] ?? found?.[2] ?? clean;
   }
 
   function dashboard(target = 'downloads') {
@@ -170,7 +176,7 @@
                 run(
                   'post',
                   () =>
-                    call('jobs:create', {
+                    call('jobs:start', {
                       request: {
                         kind: 'refs',
                         refs: [{ service: r.service, creatorId: r.creatorId, postId: r.postId }],
@@ -193,7 +199,7 @@
                 run(
                   'creator',
                   () =>
-                    call('jobs:create', {
+                    call('jobs:start', {
                       request: {
                         kind: 'creator',
                         service: r.service,
@@ -202,7 +208,7 @@
                       },
                     }),
                   t('toast.queuedCreator', {
-                    name: r.tag ? `${cleanTitle(tab!.title)} #${r.tag}` : cleanTitle(tab!.title),
+                    name: r.tag ? `${creatorIn(tab!.title)} #${r.tag}` : creatorIn(tab!.title),
                   }),
                 )}
             >
@@ -226,12 +232,6 @@
                         service: r.service,
                         creatorId: r.creatorId,
                         ...(tag ? { tag } : {}),
-                        name:
-                          ref.kind === 'creator'
-                            ? cleanTitle(tab!.title)
-                                .replace(/^Posts of\s+/i, '')
-                                .replace(/\s+from\s+\w+$/i, '')
-                            : r.creatorId,
                       });
                     watched = await call('watch:list');
                   })}

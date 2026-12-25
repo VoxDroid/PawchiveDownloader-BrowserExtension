@@ -111,30 +111,30 @@ export function sanitizePath(input: string): string {
 }
 
 /**
- * Shortens the longest folder names first until the whole path fits. A name by
- * itself always does.
+ * So much of the path is for the file name. The folders share the rest,
+ * whatever the file is called: all files of a post are in one.
  */
+const FILE_ROOM = 60;
+
+/** Shortens the longest folder names until they fit, then the file name. */
 function fitPathLength(segments: string[]): string {
-  const total = () => segments.reduce((sum, s) => sum + s.length, 0) + segments.length - 1;
-  while (total() > MAX_PATH_LENGTH) {
-    let longest = 0;
-    for (let i = 1; i < segments.length - 1; i++) {
-      if ((segments[i] as string).length > (segments[longest] as string).length) longest = i;
-    }
-    const current = segments[longest] as string;
-    const excess = total() - MAX_PATH_LENGTH;
-    const target = Math.max(8, current.length - excess);
-    if (target >= current.length) {
-      // Folders are already minimal: shorten the file name itself.
-      const last = segments.length - 1;
-      segments[last] = truncateKeepingExtension(
-        segments[last] as string,
-        Math.max(16, (segments[last] as string).length - excess),
-      );
-      break;
-    }
+  const folders = segments.slice(0, -1);
+  const room = MAX_PATH_LENGTH - FILE_ROOM;
+  // (With the slash after each.)
+  const total = () => folders.reduce((sum, s) => sum + s.length + 1, 0);
+  while (total() > room) {
+    const lengths = folders.map((f) => f.length);
+    const most = Math.max(...lengths);
+    const longest = lengths.indexOf(most);
+    const target = Math.max(8, most - (total() - room));
+    // All of them are that short: those in the middle go.
+    if (target >= most) folders.splice(1, 1);
     // A shortened name must not end in a dot or space, nor in half an emoji.
-    segments[longest] = takeWithin(current, target, MAX_SEGMENT_BYTES - 1);
+    else
+      folders[longest] = trimEnd(
+        takeWithin(folders[longest] as string, target, MAX_SEGMENT_BYTES - 1),
+      );
   }
-  return segments.map(guard).join('/');
+  const file = truncateKeepingExtension(segments.at(-1) as string, MAX_PATH_LENGTH - total());
+  return [...folders, file].map(guard).join('/');
 }

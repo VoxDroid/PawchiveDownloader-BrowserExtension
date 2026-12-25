@@ -38,6 +38,14 @@ All notable changes to this project are documented here. The format follows
 
 - Tags are read from a creator's post list, where Pawchive writes them as one
   piece of text, so `post.json` of posts downloaded from a list has them.
+- **Send downloads to the app** counts everywhere: the popup, the right-click
+  menu, favorites and new posts of the watchlist went to the browser before,
+  whatever the setting said.
+- Watching from the popup keeps the creator's name. On Kemono and Coomer it
+  took the title of the page, and from a post the creator's number.
+- All files of a post go into one folder. A post with a long title and a file
+  with a long name got a second, shortened folder.
+- The watchlist shows names whole where there is room for them.
 - The watchlist finds posts the site adds late, under an older date than posts
   already there. When a creator with more than one page of posts changes, up to
   four further pages are read, at most once a day. With automatic downloads

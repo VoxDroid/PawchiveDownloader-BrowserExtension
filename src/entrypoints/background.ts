@@ -4,7 +4,7 @@ import { storage } from 'wxt/utils/storage';
 import { translate, type MessageKey, type Params } from '../lib/i18n';
 import { creatorPosts } from '../lib/jobs/creator';
 import { DownloadEngine, type DownloadState } from '../lib/jobs/engine';
-import type { Job } from '../lib/jobs/types';
+import type { Job, JobRequest } from '../lib/jobs/types';
 import { computeStats } from '../lib/jobs/plan';
 import { LogBook, type LogEntry } from '../lib/log';
 import {
@@ -191,6 +191,21 @@ export default defineBackground({
         if (error instanceof BridgeError) return { ok: false, code: error.code };
         return { ok: false, code: 'network' };
       }
+    }
+
+    /**
+     * Starts a download where the settings want it: in the desktop app when
+     * downloads go to it and it runs, else here.
+     */
+    async function startDownload(
+      request: JobRequest,
+    ): Promise<{ duplicate: boolean; inApp: boolean }> {
+      if (settings.sendToApp) {
+        const sent = await viaBridge(() => bridge.send(request));
+        if (sent.ok) return { duplicate: sent.duplicate, inApp: true };
+        log.info(`The desktop app did not take a download (${sent.code})`);
+      }
+      return { duplicate: (await engine.createChecked(request)).duplicate, inApp: false };
     }
 
     /** What a file's server answers, asking for its first byte only. */
@@ -427,7 +442,7 @@ export default defineBackground({
           fresh.push(watchName(checked));
           log.info(`${newIds.length} new posts from ${watchName(checked)}`);
           if (autoIds.length > 0) {
-            await engine.create({
+            await startDownload({
               kind: 'creator',
               service: checked.service,
               creatorId: checked.creatorId,
@@ -469,11 +484,14 @@ export default defineBackground({
     async function addWatch(
       service: string,
       creatorId: string,
-      name: string,
+      name?: string,
       tag?: string | null,
     ): Promise<WatchEntry> {
       let existing: WatchEntry | undefined;
-      const entry = createWatchEntry(service, creatorId, name, Date.now(), tag);
+      const found = name ? null : await client.getCreator(service, creatorId).catch(() => null);
+      // (One the site cannot describe goes by its id.)
+      const known = name ?? found?.name ?? creatorId;
+      const entry = createWatchEntry(service, creatorId, known, Date.now(), tag);
       await editWatchlist((entries) => {
         existing = findWatch(entries, service, creatorId, tag);
         return existing ? entries : [...entries, entry];
@@ -602,7 +620,7 @@ export default defineBackground({
           return;
         }
         if (target.kind === 'post' && info.menuItemId === 'download-post-link') {
-          await engine.create({
+          await startDownload({
             kind: 'refs',
             refs: [{ service: target.service, creatorId: target.creatorId, postId: target.postId }],
           });
@@ -610,22 +628,14 @@ export default defineBackground({
         }
         if (target.kind !== 'creator') return;
         if (info.menuItemId === 'download-creator-link') {
-          await engine.create({
+          await startDownload({
             kind: 'creator',
             service: target.service,
             creatorId: target.creatorId,
             ...(target.tag ? { tag: target.tag } : {}),
           });
         } else if (info.menuItemId === 'watch-creator-link') {
-          const creator = await client
-            .getCreator(target.service, target.creatorId)
-            .catch(() => null);
-          await addWatch(
-            target.service,
-            target.creatorId,
-            creator?.name ?? target.creatorId,
-            target.tag,
-          );
+          await addWatch(target.service, target.creatorId, undefined, target.tag);
         }
       })().catch((error) => log.error('Context menu action failed', error));
     });
@@ -651,6 +661,7 @@ export default defineBackground({
     ) => Promise<BackgroundApi[K]['res']>;
     const handlers: { [K in keyof BackgroundApi]: Handler<K> } = {
       'jobs:create': ({ request }) => engine.createChecked(request),
+      'jobs:start': ({ request }) => startDownload(request),
       'jobs:action': async ({ jobId, action }) => {
         await engine.act(jobId, action);
         return null;
@@ -729,14 +740,13 @@ export default defineBackground({
         });
         const claimed = entry as WatchEntry | undefined;
         if (!claimed || queued.length === 0) return null;
-        const jobId = await engine.create({
+        return startDownload({
           kind: 'creator',
           service: claimed.service,
           creatorId: claimed.creatorId,
           ...(claimed.tag ? { tag: claimed.tag } : {}),
           postIds: queued,
         });
-        return { jobId };
       },
       'watch:mark-seen': async ({ key, ids }) => {
         const entries = await watchItem.getValue();

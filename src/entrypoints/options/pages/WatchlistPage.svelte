@@ -364,6 +364,19 @@
     display: flex;
     gap: 2px;
   }
+  /* Something to download takes more of the line than is left. */
+  @media (max-width: 1500px) {
+    .fresh {
+      grid-template-columns: auto minmax(0, 1fr);
+      padding-bottom: 14px;
+    }
+    .fresh > .bottom {
+      grid-column: 2 / -1;
+      flex-direction: row-reverse;
+      justify-content: flex-end;
+      padding: 0;
+    }
+  }
   /* No room beside: what can be done goes under who it is. */
   @media (max-width: 1179px) {
     .card {
@@ -381,7 +394,7 @@
   }
   /* Narrow windows: the buttons get the picture's room, too. */
   @media (max-width: 560px) {
-    .bottom {
+    .card > .bottom {
       grid-column: 1 / -1;
     }
   }

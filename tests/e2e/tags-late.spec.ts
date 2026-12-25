@@ -191,7 +191,7 @@ test.describe('a tag page', () => {
     await popup.reload();
     await expect(popup.getByText('Only posts tagged wip')).toBeVisible();
     await popup.getByRole('button', { name: 'Download tagged posts' }).click();
-    await expect(toast(popup, 'Queued every post from Posts of Histy #wip')).toBeVisible();
+    await expect(toast(popup, 'Queued every post from Histy #wip')).toBeVisible();
     await expect.poll(() => titles(popup)).toEqual(['Histy #wip']);
   });
 
@@ -372,6 +372,55 @@ test.describe('a tag page with the desktop app', () => {
         ],
       }),
     ]);
+  });
+
+  test('gets what is started anywhere, while it runs', async ({ context, worker, extensionId }) => {
+    await serveTags(context);
+    const { app, sent } = await withApp(context, worker);
+    app.version = '2.5.0';
+    const site = await context.newPage();
+    await site.goto(POST_URL);
+    const popup = await context.newPage();
+    await popup.goto(`chrome-extension://${extensionId}/popup.html`);
+    await site.bringToFront();
+    await popup.reload();
+    await popup.getByRole('button', { name: 'Download this post' }).click();
+    await expect(toast(popup, 'Sent to Pawchive Downloader')).toBeVisible();
+    app.duplicate = true;
+    await popup.getByRole('button', { name: 'Download this post' }).click();
+    await expect(toast(popup, 'already has this download')).toBeVisible();
+    app.duplicate = false;
+
+    const favorites = await context.newPage();
+    await favorites.goto(`chrome-extension://${extensionId}/options.html#favorites`);
+    await send(favorites, 'favorites:import', { text: TAG_URL });
+    await favorites.reload();
+    await favorites.getByRole('button', { name: 'Download', exact: true }).click();
+    await expect(toast(favorites, 'Sent to Pawchive Downloader')).toBeVisible();
+    app.duplicate = true;
+    await favorites.getByRole('button', { name: 'Download', exact: true }).click();
+    await expect(toast(favorites, 'already has this download')).toBeVisible();
+
+    const link = (url: string) =>
+      worker.evaluate(
+        (linkUrl) =>
+          chrome.contextMenus.onClicked.dispatch(
+            { menuItemId: 'download-creator-link', linkUrl },
+            undefined,
+          ),
+        url,
+      );
+    await link(CREATOR_URL);
+    await expect.poll(() => sent().length).toBe(5);
+    expect(sent().at(-1)).toMatchObject({ kind: 'creator', creatorId: '2581747' });
+    expect(await send(favorites, 'jobs:list')).toEqual([]);
+
+    // Closed, the extension does it itself.
+    app.running = false;
+    await link(CREATOR_URL);
+    await expect
+      .poll(async () => ((await send(favorites, 'jobs:list')) as object[]).length)
+      .toBe(1);
   });
 
   test('downloads itself when the tag has nothing to name', async ({ context, worker }) => {

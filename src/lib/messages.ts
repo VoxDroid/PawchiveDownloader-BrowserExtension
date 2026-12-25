@@ -15,6 +15,8 @@ import type { ZipSpec } from './zip/builder';
  */
 export interface BackgroundApi {
   'jobs:create': { req: { request: JobRequest }; res: { jobId: string; duplicate: boolean } };
+  /** In the desktop app when downloads go to it and it runs, else here. */
+  'jobs:start': { req: { request: JobRequest }; res: { duplicate: boolean; inApp: boolean } };
   'jobs:action': { req: { jobId: string; action: JobAction }; res: null };
   'jobs:all': { req: { action: 'pause' | 'resume' }; res: null };
   'jobs:clear-finished': { req: Record<string, never>; res: null };
@@ -35,8 +37,9 @@ export interface BackgroundApi {
   };
   'links:save': { req: { name: string; text: string }; res: null };
   'watch:list': { req: Record<string, never>; res: WatchEntry[] };
+  /** Without a name the site is asked for it. */
   'watch:add': {
-    req: { service: string; creatorId: string; name: string; tag?: string };
+    req: { service: string; creatorId: string; name?: string; tag?: string };
     res: WatchEntry;
   };
   'watch:remove': { req: { key: string }; res: null };
@@ -45,7 +48,10 @@ export interface BackgroundApi {
     res: null;
   };
   'watch:check': { req: { key?: string }; res: { found: number } };
-  'watch:download-new': { req: { key: string }; res: { jobId: string } | null };
+  'watch:download-new': {
+    req: { key: string };
+    res: { duplicate: boolean; inApp: boolean } | null;
+  };
   'watch:mark-seen': { req: { key?: string; ids?: string[] }; res: null };
   'watch:import': { req: { lines: string[] }; res: { added: number } };
   'media:check': { req: { url: string }; res: { reachable: boolean; host: string } };

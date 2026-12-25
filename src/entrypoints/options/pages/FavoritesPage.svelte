@@ -99,8 +99,9 @@
             creatorId: f.creatorId,
             ...(f.tag ? { tag: f.tag } : {}),
           };
-    const { duplicate } = await call('jobs:create', { request });
-    if (duplicate) toast(t('toast.alreadyQueued'), 'info');
+    const { duplicate, inApp } = await call('jobs:start', { request });
+    if (inApp) toast(t(duplicate ? 'bridge.sentDuplicate' : 'bridge.sent'), 'success');
+    else if (duplicate) toast(t('toast.alreadyQueued'), 'info');
     else toast(t('favorites.queued', { count: 1 }), 'success');
   }
 

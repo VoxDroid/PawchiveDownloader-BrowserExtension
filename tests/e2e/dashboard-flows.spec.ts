@@ -1842,7 +1842,7 @@ test.describe('popup', () => {
     await expect(popup.getByText('Creator', { exact: true })).toBeVisible();
     await expect(popup.locator('.ctx-title')).toHaveText('Posts of Histy');
     await popup.getByRole('button', { name: 'Download all posts' }).click();
-    await expect(toast(popup, 'Queued every post from Posts of Histy')).toBeVisible();
+    await expect(toast(popup, 'Queued every post from Histy')).toBeVisible();
     await expect.poll(async () => (await jobs(popup)).length).toBe(1);
   });
 

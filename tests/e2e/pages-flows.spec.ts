@@ -650,12 +650,12 @@ test.describe('favorites page', () => {
     const page = await openDashboard(context, extensionId, 'favorites', interceptMessages);
     await send(page, 'favorites:import', { text: CREATOR_URL });
     await page.reload();
-    await setRules(page, { 'jobs:create': { data: { jobId: 'j', duplicate: false } } });
+    await setRules(page, { 'jobs:start': { data: { duplicate: false, inApp: false } } });
     await page.getByRole('button', { name: 'Download', exact: true }).click();
     await expect(toast(page, 'Queued 1 download')).toBeVisible();
-    expect(await sent(page, 'jobs:create')).toEqual([
+    expect(await sent(page, 'jobs:start')).toEqual([
       {
-        type: 'jobs:create',
+        type: 'jobs:start',
         request: { kind: 'creator', service: 'patreon', creatorId: BASE_POST.user },
       },
     ]);
@@ -1161,9 +1161,42 @@ test.describe('popup', () => {
     await expect(popup.getByRole('button', { name: 'Watching', exact: true })).toBeVisible();
     const list = await send<Array<{ name: string }>>(popup, 'watch:list');
     expect(list.map((e) => e.name)).toEqual(['Histy']);
+    // From a post, whose page has the title of the post, as well.
+    await send(popup, 'watch:remove', { key: 'patreon:2581747' });
+    const other = await popupOver(context, extensionId, POST_URL);
+    await other.popup.getByRole('button', { name: 'Watch', exact: true }).click();
+    await expect(other.popup.getByRole('button', { name: 'Watching', exact: true })).toBeVisible();
+    const again = await send<Array<{ name: string }>>(popup, 'watch:list');
+    expect(again.map((e) => e.name)).toEqual(['Histy']);
     // Opened again, it knows the creator is watched.
     await popup.reload();
     await expect(popup.getByRole('button', { name: 'Watching', exact: true })).toBeVisible();
+  });
+
+  test('names the creator as the site at hand titles its pages', async ({
+    context,
+    extensionId,
+  }) => {
+    let title = '';
+    await context.route(/^https:\/\/(kemono\.cr|pawchive\.pw)\/patreon\/user\/77$/, (route) =>
+      route.fulfill({ contentType: 'text/html', body: `<title>${title}</title>` }),
+    );
+    for (const [site, written, heading, name] of [
+      ['kemono.cr', '"Teo C" from "Patreon" | Kemono', '"Teo C" from "Patreon"', 'Teo C'],
+      ['pawchive.pw', 'Posts of Teo from Patreon #art', 'Posts of Teo from Patreon #art', 'Teo'],
+      ['pawchive.pw', 'Something else', 'Something else', 'Something else'],
+    ] as const) {
+      title = written;
+      const { popup } = await popupOver(
+        context,
+        extensionId,
+        `https://${site}/patreon/user/77`,
+        (p) => interceptMessages(p, { 'jobs:start': { data: { duplicate: false, inApp: false } } }),
+      );
+      await expect(popup.locator('.ctx-title')).toHaveText(heading);
+      await popup.getByRole('button', { name: 'Download all posts' }).click();
+      await expect(toast(popup, `Queued every post from ${name}`)).toBeVisible();
+    }
   });
 
   test('a second click before the button is busy asks only once', async ({
@@ -1171,26 +1204,26 @@ test.describe('popup', () => {
     extensionId,
   }) => {
     const { popup } = await popupOver(context, extensionId, POST_URL, (p) =>
-      interceptMessages(p, { 'jobs:create': { hold: true } }),
+      interceptMessages(p, { 'jobs:start': { hold: true } }),
     );
     const button = popup.getByRole('button', { name: 'Download this post' });
     await button.evaluate((b: HTMLButtonElement) => {
       b.click();
       b.click();
     });
-    expect(await sent(popup, 'jobs:create')).toHaveLength(1);
+    expect(await sent(popup, 'jobs:start')).toHaveLength(1);
     await release(popup);
     await expect(toast(popup, 'Added the post to the queue')).toBeVisible();
   });
 
   test('shows why a download could not be queued', async ({ context, extensionId }) => {
     const { popup } = await popupOver(context, extensionId, POST_URL, (p) =>
-      interceptMessages(p, { 'jobs:create': { fail: 'The queue is full' } }),
+      interceptMessages(p, { 'jobs:start': { fail: 'The queue is full' } }),
     );
     const button = popup.getByRole('button', { name: 'Download this post' });
     await button.click();
     await expect(toast(popup, 'The queue is full')).toBeVisible();
-    await setRules(popup, { 'jobs:create': { throws: 'Extension context invalidated' } });
+    await setRules(popup, { 'jobs:start': { throws: 'Extension context invalidated' } });
     await button.click();
     await expect(toast(popup, 'Extension context invalidated')).toBeVisible();
   });
