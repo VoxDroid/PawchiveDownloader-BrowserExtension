@@ -120,7 +120,7 @@
   {#if !finished || !compact}
     <Progress
       value={progress}
-      indeterminate={job.status === 'resolving' || (job.status === 'queued' && settled === 0)}
+      indeterminate={job.status === 'resolving'}
       {tone}
       height={compact ? 6 : 8}
       label={job.title}

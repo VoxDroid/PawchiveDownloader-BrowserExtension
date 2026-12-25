@@ -128,7 +128,7 @@
 
 /* These shrink to their place (see fitText), and never break within a word. */
 [data-fit] {
-  white-space: nowrap;
+  overflow-wrap: normal;
 }
 /* Labels that did not fit even at their smallest size. */
 [data-narrow] [data-fit] {
