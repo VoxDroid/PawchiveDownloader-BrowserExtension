@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-31
+
 ### Added
 
 - **Tag links.** A creator's address with `?tag=` means only the posts with
@@ -476,7 +478,8 @@ history start fresh.
 - Request pacing that follows Pawchive's rules: at most five downloads at
   once, one new request per second, and shared cooldowns on rate limits.
 
-[Unreleased]: https://github.com/VoxDroid/PawchiveDownloader-BrowserExtension/compare/v1.3.0...HEAD
+[Unreleased]: https://github.com/VoxDroid/PawchiveDownloader-BrowserExtension/compare/v1.4.0...HEAD
+[1.4.0]: https://github.com/VoxDroid/PawchiveDownloader-BrowserExtension/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/VoxDroid/PawchiveDownloader-BrowserExtension/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/VoxDroid/PawchiveDownloader-BrowserExtension/compare/v1.1.2...v1.2.0
 [1.1.2]: https://github.com/VoxDroid/PawchiveDownloader-BrowserExtension/compare/v1.1.1...v1.1.2

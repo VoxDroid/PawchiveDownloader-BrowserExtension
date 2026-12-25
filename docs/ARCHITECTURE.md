@@ -51,9 +51,12 @@ Chrome, Edge and Firefox packages.
 2. The engine resolves references and creators through `PawchiveClient`,
    then `planPost` (`src/lib/jobs/plan.ts`) turns each post into items: one per
    file, a ZIP item, and text items for `content.txt`, `content.html` and
-   `post.json`. Files already downloaded (by content hash) are skipped. When
-   none of the posts can be loaded (offline, the site down), the job fails and
-   keeps its request, so Retry looks them up again.
+   `post.json`. Files already downloaded (by content hash) are skipped. Posts
+   a list has only in part are read one by one (`readPosts`) and planned 25 at
+   a time; `job.request` is what is left to read, so a pause or a restart goes
+   on from there. A post that cannot be read becomes a failed item, which Retry
+   reads; after five in a row the rest are not asked for. When none can be
+   loaded, the job fails and keeps its request.
 3. `pump()` starts pending items up to the concurrency setting, preview-only
    files first, since they are only there for a limited time. Each file
    waits for a `SiteLimiter` slot, then goes to `browser.downloads`. Preview-
@@ -108,6 +111,15 @@ client and limiter, and the background saves the text with the downloads API
   When the profile's `updated` moves, the watchlist reads a few further pages
   and takes what was `added` since (`lookForLatePosts`, `src/lib/watch.ts`).
   More than 25 of those at once are listed but not downloaded by themselves.
+
+## Presses in the panel
+
+The panel lives in an open shadow root on the site's page, so the site's own
+scripts can reach into it. `src/lib/shield.ts` takes real presses before the
+page hears of them and sends a copy into the panel; `entrypoints/content` drops
+every click, key, input and change there that is neither real nor one of those
+copies (`byHand`). Components must therefore change their state directly, not
+by sending events to themselves.
 
 ## Politeness
 
