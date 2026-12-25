@@ -996,6 +996,30 @@ test.describe('errors on a post page', () => {
   }
 });
 
+test("the site's own scripts cannot press anything in the panel", async ({ context, worker }) => {
+  await fakeDownloads(worker);
+  const { page, panel } = await openPost(context);
+  const button = panel.getByRole('button', { name: 'Download 5 files' });
+  await expect(button).toBeVisible();
+  await page.evaluate(() => {
+    // In the page's own world, as any script there runs.
+    const script = document.createElement('script');
+    script.textContent = `
+      const root = document.querySelector('pawchive-downloader').shadowRoot;
+      for (const b of root.querySelectorAll('button')) b.click();`;
+    document.body.append(script);
+  });
+  await page.waitForTimeout(500);
+  await expect(button).toBeEnabled();
+  expect(await recordedDownloads(worker)).toHaveLength(0);
+  await expect(panel.locator('section.jobs')).toHaveCount(0);
+  // The person at the screen can. A double press on the links saves one list.
+  await panel.getByRole('button', { name: 'Save file links' }).dblclick();
+  await expect.poll(async () => (await recordedDownloads(worker)).length).toBe(1);
+  await page.waitForTimeout(500);
+  expect(await recordedDownloads(worker)).toHaveLength(1);
+});
+
 test.describe('errors on a creator page', () => {
   test('a list that cannot be loaded anew stays, and it is said why', async ({ context }) => {
     let broken = false;

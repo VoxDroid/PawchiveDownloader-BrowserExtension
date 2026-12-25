@@ -318,7 +318,7 @@ describe('DownloadEngine: looking up posts', () => {
       error: 'HTTP 404 gone',
     });
     expect(job.postCount).toBe(2);
-    expect(job.scan).toMatchObject({ posts: 2, matched: 1 });
+    expect(job.scan).toMatchObject({ read: 2, toRead: 2 });
   });
 
   it('fails and can be retried when none of the posts could be loaded', async () => {

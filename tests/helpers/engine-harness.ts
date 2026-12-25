@@ -8,7 +8,8 @@ import type { Announcement, Comment } from '../../src/lib/pawchive/types';
 import type { RelayIndex } from '../../src/lib/pawchive/relay';
 import type { Post } from '../../src/lib/pawchive/types';
 import { DEFAULT_SETTINGS, type Settings } from '../../src/lib/settings';
-import type { FileRecord, HistoryEntry, PostRecord } from '../../src/lib/storage/db';
+import { FILE_CATEGORIES } from '../../src/lib/pawchive/normalize';
+import type { FileRecord, HistoryEntry, PostRecord, Whole } from '../../src/lib/storage/db';
 
 export interface FakeDownload {
   id: number;
@@ -108,11 +109,14 @@ export class FakeDownloads {
   }
 }
 
+const ALL = [...FILE_CATEGORIES, 'text', 'html', 'metadata', 'links', 'comments'];
+
 export interface HarnessOptions {
   settings?: Partial<Settings>;
   known?: string[];
-  /** Keys of the posts saved from the post read in full. */
+  /** Keys of the posts read in full, of which everything was taken, or what. */
   whole?: string[];
+  took?: Partial<Whole>;
   saved?: Job[];
   posts?: Post[];
   relay?: RelayIndex;
@@ -214,7 +218,12 @@ export function createHarness(options: HarnessOptions = {}) {
     },
     history: {
       knownHashes: async (hashes) => new Set(hashes.filter((h) => options.known?.includes(h))),
-      wholePosts: async (keys) => new Set(keys.filter((k) => options.whole?.includes(k))),
+      wholePosts: async (keys) =>
+        new Map(
+          keys
+            .filter((k) => options.whole?.includes(k))
+            .map((k) => [k, { hashes: [], took: ALL, ...options.took }]),
+        ),
       record: async (files, posts) => {
         recorded.push(...files.map((f) => f.hash));
         records.push(...files);

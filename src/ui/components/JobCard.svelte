@@ -129,7 +129,9 @@
 
   <div class="under">
     <div class="meta mono-num">
-      {#if job.status === 'resolving' && job.scan}
+      {#if job.status === 'resolving' && job.scan?.toRead}
+        <span>{t('jobs.reading', { n: job.scan.read!, total: job.scan.toRead })}</span>
+      {:else if job.status === 'resolving' && job.scan}
         <span>{t('jobs.scanning', { pages: job.scan.pages, posts: job.scan.posts })}</span>
       {:else}
         <span>{t('jobs.progress', { done: s.done, total: s.total })}</span>

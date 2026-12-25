@@ -184,7 +184,10 @@ export function coerceFavorites(input: unknown): Favorite[] {
 /** The options a download may be asked with; no names or folders from a file. */
 const ASKED: { [K in keyof JobOptions]?: (v: unknown) => boolean } = {
   mode: (v) => v === 'zip' || v === 'individual',
-  categories: (v) => Array.isArray(v) && v.every((c) => FILE_CATEGORIES.includes(c)),
+  categories: (v) =>
+    Array.isArray(v) &&
+    v.length <= FILE_CATEGORIES.length &&
+    v.every((c) => FILE_CATEGORIES.includes(c)),
   saveContent: (v) => v === 'none' || v === 'txt' || v === 'html' || v === 'both',
   previewOnly: (v) => v === 'relay' || v === 'thumbnail' || v === 'skip',
   saveMetadata: isBoolean,
@@ -201,8 +204,9 @@ function isBoolean(v: unknown): boolean {
 }
 
 function asked(v: unknown): Pick<HistoryEntry, 'asked'> {
-  const kept = Object.entries(record(v) ?? {}).filter(([key, value]) =>
-    ASKED[key as keyof JobOptions]?.(value),
+  const kept = Object.entries(record(v) ?? {}).filter(
+    // (Its own only: a file can name what every object has.)
+    ([key, value]) => Object.hasOwn(ASKED, key) && ASKED[key as keyof JobOptions]!(value),
   );
   return kept.length > 0 ? { asked: Object.fromEntries(kept) } : {};
 }
@@ -214,7 +218,9 @@ function picks(v: unknown): Pick<HistoryEntry, 'picks'> {
     const indexes = list(value, 10_000).filter(
       (n): n is number => Number.isInteger(n) && (n as number) > 0,
     );
-    if (key.length <= 400 && indexes.length > 0) kept.push([key, indexes]);
+    // (None at all is a pick, too: only the text.)
+    const none = Array.isArray(value) && value.length === 0;
+    if (key.length <= 400 && (indexes.length > 0 || none)) kept.push([key, indexes]);
   }
   return kept.length > 0 ? { picks: Object.fromEntries(kept) } : {};
 }

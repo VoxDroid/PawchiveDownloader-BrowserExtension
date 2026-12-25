@@ -53,6 +53,7 @@
   "jobs.skipped_other": "{count} 件スキップ",
   "jobs.eta": "残り {time}",
   "jobs.scanning": "{pages} ページ、{posts} 件の投稿",
+  "jobs.reading": "投稿を読み込み中: {n} / {total}",
   "error.nothingFound": "該当する投稿がないため、何もダウンロードされませんでした。",
   "fab.label": "Pawchive Downloader",
   "fab.tooltip": "ダウンローダーを開く (Alt+Shift+D)",
@@ -546,5 +547,6 @@
   "watch.checkFailed_other": "{count} 人のクリエイターを確認できませんでした。接続を確認してください。",
   "links.notAdded_other": "{count} 件のリンクを追加できませんでした。最初の問題: {error}",
   "downloads.nothingHere": "該当するダウンロードはありません",
-  "posts.none": "投稿がありません"
+  "posts.none": "投稿がありません",
+  "common.undo": "元に戻す"
 }

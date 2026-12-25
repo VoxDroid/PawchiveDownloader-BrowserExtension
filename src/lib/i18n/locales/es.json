@@ -59,6 +59,7 @@
   "jobs.skipped_many": "{count} omitidos",
   "jobs.eta": "quedan {time}",
   "jobs.scanning": "Páginas: {pages}, publicaciones encontradas: {posts}",
+  "jobs.reading": "Leyendo publicación {n} de {total}",
   "error.nothingFound": "Ninguna publicación coincidió, así que no se descargó nada.",
   "fab.label": "Pawchive Downloader",
   "fab.tooltip": "Abrir el descargador (Alt+Shift+D)",
@@ -622,5 +623,6 @@
   "watch.checkFailed_other": "No se pudieron comprobar {count} creadores. Revisa la conexión.",
   "links.notAdded_other": "No se pudieron añadir {count} enlaces. Primer problema: {error}",
   "downloads.nothingHere": "No hay descargas de este tipo",
-  "posts.none": "No hay publicaciones aquí"
+  "posts.none": "No hay publicaciones aquí",
+  "common.undo": "Deshacer"
 }

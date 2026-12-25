@@ -1122,6 +1122,20 @@ test.describe('dashboard: favorites', () => {
       .click();
     await expect(toast(page, 'Removed from favorites')).toBeVisible();
     await expect(rows).toHaveCount(1);
+    // A slip of the finger is no loss: it comes back as it was, where it was.
+    const undo = page.getByRole('button', { name: 'Undo' });
+    await undo.click();
+    await expect(rows).toHaveCount(2);
+    await expect(rows.first()).toContainText('Elyms mod');
+    await rows
+      .filter({ hasText: 'Histy the modder' })
+      .getByRole('button', { name: 'Remove from favorites' })
+      .click();
+    await expect(rows).toHaveCount(1);
+    await undo.last().click();
+    await expect(rows.last()).toContainText('Histy the modder');
+    await rows.first().getByRole('button', { name: 'Remove from favorites' }).click();
+    await expect(rows).toHaveCount(1);
     await rows.first().getByRole('button', { name: 'Remove from favorites' }).click();
     await expect(page.getByRole('heading', { name: 'No favorites yet' })).toBeVisible();
   });

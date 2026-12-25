@@ -97,12 +97,17 @@ export async function queueJob(
  * Saves the addresses of these files as a text file, and says what was left
  * out. `unread` counts posts whose full file list could not be read.
  */
+/** The list saved last, and when: a double press saves it once. */
+let last = { text: '', at: 0 };
+
 export async function saveFileLinks(
   name: string,
   files: readonly PostFile[],
   unread = 0,
 ): Promise<void> {
   const { text, count, previewOnly } = fileLinks(files);
+  if (last.text === text && Date.now() - last.at < 700) return;
+  last = { text, at: Date.now() };
   const notes = [
     ...(previewOnly ? [t('links.previewLeft', { count: previewOnly })] : []),
     ...(unread ? [t('links.unread', { count: unread })] : []),

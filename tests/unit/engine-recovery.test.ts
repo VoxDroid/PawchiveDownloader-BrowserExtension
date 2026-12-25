@@ -144,6 +144,47 @@ describe('saved state after a restart', () => {
     expect(h.downloads.running).toHaveLength(1);
   });
 
+  it('reads a queue again that could not be read, before it saves a new one', async () => {
+    let tries = 0;
+    const saves: Job[][] = [];
+    const old = savedJob('old', [], { status: 'paused' });
+    const h = createHarness({
+      settings: { saveContent: 'none' },
+      deps: {
+        log: spyLog(),
+        store: {
+          load: async () => {
+            tries += 1;
+            if (tries < 3) throw new Error('busy');
+            return [old];
+          },
+          save: async (jobs) => void saves.push([...jobs]),
+        },
+      },
+    });
+    await h.engine.init();
+    await h.engine.create({ kind: 'posts', posts: [{ post, fileIndexes: [1] }] });
+    await vi.waitFor(() => expect(saves.length).toBeGreaterThan(0), { timeout: 5000 });
+    // Nothing was written over the old jobs, and the new one is beside them.
+    for (const jobs of saves) expect(jobs.map((j) => j.id)).toContain('old');
+    expect(saves[0]).toHaveLength(2);
+  });
+
+  it('gives a queue up that stays unreadable, not the new jobs', async () => {
+    const save = vi.fn(async () => undefined);
+    const load = vi.fn(async () => {
+      throw new Error('corrupt');
+    });
+    const h = createHarness({
+      settings: { saveContent: 'none' },
+      deps: { log: spyLog(), store: { load, save } },
+    });
+    await h.engine.init();
+    await h.engine.create({ kind: 'posts', posts: [{ post, fileIndexes: [1] }] });
+    await vi.waitFor(() => expect(save).toHaveBeenCalled(), { timeout: 9000 });
+    expect(load).toHaveBeenCalledTimes(5);
+  }, 12_000);
+
   it('looks up the posts of a job that was still doing so', async () => {
     const job = savedJob('saved', [], {
       status: 'resolving',
@@ -457,7 +498,7 @@ describe('looking up posts when something goes wrong', () => {
           knownHashes: async () => {
             throw new Error('database closed');
           },
-          wholePosts: async () => new Set<string>(),
+          wholePosts: async () => new Map(),
           record: async () => undefined,
           add: async () => undefined,
         },
@@ -996,7 +1037,7 @@ describe('history', () => {
     };
     const history: EngineDeps['history'] = {
       knownHashes: async () => new Set(),
-      wholePosts: async () => new Set(),
+      wholePosts: async () => new Map(),
       record: fail,
       add: fail,
     };
@@ -1056,7 +1097,7 @@ describe('stopping at an awkward moment', () => {
       deps: {
         history: {
           ...history,
-          wholePosts: async () => new Set<string>(),
+          wholePosts: async () => new Map(),
           record: async () => undefined,
           add: async () => undefined,
         } as unknown as EngineDeps['history'],

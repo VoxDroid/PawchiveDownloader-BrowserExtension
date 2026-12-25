@@ -33,7 +33,7 @@ export interface BackgroundApi {
   };
   'history:requeue': {
     req: { id: string };
-    res: { jobId: string; duplicate: boolean } | null;
+    res: { duplicate: boolean; inApp: boolean } | null;
   };
   'links:save': { req: { name: string; text: string }; res: null };
   'watch:list': { req: Record<string, never>; res: WatchEntry[] };
@@ -71,6 +71,8 @@ export interface BackgroundApi {
     res: { favorite: boolean };
   };
   'favorites:remove': { req: { keys: string[] }; res: null };
+  /** Puts one back that was removed, as it was. */
+  'favorites:restore': { req: { favorite: Favorite }; res: null };
   'favorites:update': { req: { key: string; title?: string; note?: string }; res: null };
   'favorites:import': { req: { text: string }; res: { added: number; found: number } };
   'reads:known': { req: { keys: string[] }; res: string[] };

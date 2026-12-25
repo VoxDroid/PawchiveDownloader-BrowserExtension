@@ -253,7 +253,7 @@ export class AppBridge {
     const { proofs } = body;
     if (!Array.isArray(proofs)) return { ...app, proves: false, paired: false };
     const paired =
-      token !== null && proofs.includes(await sha256(`${nonce}:${await sha256(token)}`));
+      token !== null && proofs.includes(await sha256(`${nonce}:${port}:${await sha256(token)}`));
     return { ...app, proves: true, paired };
   }
 
@@ -265,12 +265,14 @@ export class AppBridge {
   private async find(state: BridgeState): Promise<FoundApp | null> {
     const { token } = state;
     const last = state.port;
+    // One that gave proofs, or is new enough for them, always gives them.
+    const proofs = state.proofs || (token !== null && appReadsTags(state.appVersion ?? ''));
     const rounds = last ? [[last], BRIDGE_PORTS.filter((p) => p !== last)] : [[...BRIDGE_PORTS]];
     const answered: FoundApp[] = [];
     for (const ports of rounds) {
       const apps = (await Promise.all(ports.map((port) => this.probe(port, token)))).filter(
         // Once proofs came, an app without them is not the one paired with.
-        (app): app is FoundApp => app !== null && (app.proves || !state.proofs),
+        (app): app is FoundApp => app !== null && (app.proves || !proofs),
       );
       answered.push(...apps);
       if (!token) {
@@ -279,11 +281,12 @@ export class AppBridge {
       }
       const proven = apps.find((app) => app.paired);
       if (proven) return proven;
-      // An app older than 2.5.0 only says when it is shown the token.
-      for (const app of apps.filter((a) => !a.proves)) {
-        const body = await this.hello(app.port, '/v1/hello', token);
-        if (body?.paired === true) return { ...app, paired: true };
-      }
+    }
+    // An app older than 2.5.0 only says when it is shown the token: asked
+    // last, when none on any port could prove itself.
+    for (const app of token ? answered.filter((a) => !a.proves) : []) {
+      const body = await this.hello(app.port, '/v1/hello', token);
+      if (body?.paired === true) return { ...app, paired: true };
     }
     return answered[0] ?? null;
   }
@@ -374,14 +377,17 @@ export class AppBridge {
     path: string,
     init: { method?: 'GET' | 'POST'; body?: unknown } = {},
   ): Promise<Response> {
-    const state = await this.deps.load();
-    if (!state.token) throw new BridgeError('not-paired');
+    /** The token shown last: the pairing may change while the app is asked. */
+    let shown: string | null = null;
     const call = async () => {
-      const app = await this.locate(await this.deps.load());
+      const state = await this.deps.load();
+      if (!state.token) throw new BridgeError('not-paired');
+      const app = await this.locate(state);
       if (!app) throw new BridgeError('not-running');
       // The token stays here: this may be another program, or another's app.
       if (!app.paired) throw new BridgeError('not-paired');
-      return this.request(app.port, path, { ...init, token: state.token });
+      shown = state.token;
+      return this.request(app.port, path, { ...init, token: shown });
     };
     // Once more when the line breaks: the app may have started on another port.
     const response = await call().catch((error: unknown) => {
@@ -394,7 +400,8 @@ export class AppBridge {
       // The app forgot this browser (removed in its Settings): forget the
       // pairing here too, so the options page offers to pair again.
       const now = await this.deps.load();
-      if (now.token === state.token) await this.deps.save({ ...now, token: null, pairedAt: null });
+      if (now.token === shown)
+        await this.deps.save({ ...now, token: null, pairedAt: null, proofs: false });
       throw new BridgeError('not-paired');
     }
     if (response.status === 403) throw new BridgeError('forbidden');
@@ -409,6 +416,7 @@ export class AppBridge {
     if (request.kind === 'creator' && request.tag) {
       const status = await this.status();
       if (!status.running) throw new BridgeError('not-running');
+      if (!status.paired) throw new BridgeError('not-paired');
       if (!appReadsTags(status.version)) return this.sendByPost(request);
     }
     return this.queue(request);

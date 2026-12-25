@@ -208,6 +208,15 @@ describe('restoring over what is set', () => {
     expect(junk).not.toHaveProperty('asked');
   });
 
+  it('is not thrown by names every object has, and keeps a pick of no file', () => {
+    const text = `{"format":"${BACKUP_FORMAT}","history":[{"id":"a","asked":{"__proto__":1,
+      "toString":"x","categories":["image","image","image","image","image","image","image","image",
+      "image"]},"picks":{"patreon:7:1":[],"patreon:7:2":["x"]}}]}`;
+    const [entry] = parseBackup(text)!.history;
+    expect(entry).not.toHaveProperty('asked');
+    expect(entry!.picks).toEqual({ 'patreon:7:1': [] });
+  });
+
   it('keeps what a download was asked for, and nothing that names files', () => {
     const [entry, junk] = restore({
       history: [

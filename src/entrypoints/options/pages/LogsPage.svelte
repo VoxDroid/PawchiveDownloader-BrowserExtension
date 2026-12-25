@@ -3,6 +3,7 @@
   import { call } from '../../../lib/messages';
   import { formatLog, type LogEntry } from '../../../lib/log';
   import type { LogLevel } from '../../../lib/settings';
+  import { BCP47 } from '../../../lib/i18n';
   import { app, onLog, t, updateSettings } from '../../../ui/state/app.svelte';
   import { toast } from '../../../ui/state/toasts.svelte';
   import Button from '../../../ui/components/Button.svelte';
@@ -71,7 +72,7 @@
   }
 
   function time(at: number) {
-    return new Date(at).toLocaleTimeString(undefined, { hour12: false });
+    return new Date(at).toLocaleTimeString(BCP47[app.locale], { hour12: false });
   }
 </script>
 

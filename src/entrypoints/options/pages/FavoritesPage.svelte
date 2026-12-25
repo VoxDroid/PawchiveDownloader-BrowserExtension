@@ -75,7 +75,19 @@
   async function remove(f: Favorite) {
     try {
       await call('favorites:remove', { keys: [f.key] });
-      toast(t('favorites.removed'));
+      toast(t('favorites.removed'), 'info', {
+        action: { label: t('common.undo'), run: () => void putBack(f) },
+        duration: 10_000,
+      });
+      await refresh();
+    } catch (error) {
+      sayError(error);
+    }
+  }
+
+  async function putBack(f: Favorite) {
+    try {
+      await call('favorites:restore', { favorite: $state.snapshot(f) });
       await refresh();
     } catch (error) {
       sayError(error);

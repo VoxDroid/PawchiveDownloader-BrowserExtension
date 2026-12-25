@@ -84,7 +84,9 @@
     } finally {
       requeuing = null;
     }
-    if (result?.duplicate) toast(t('toast.alreadyQueued'), 'info');
+    if (result?.inApp)
+      toast(t(result.duplicate ? 'bridge.sentDuplicate' : 'bridge.sent'), 'success');
+    else if (result?.duplicate) toast(t('toast.alreadyQueued'), 'info');
     else if (result) toast(t('history.requeued', { title: entry.title }), 'success');
     else toast(t('history.requeueFailed'), 'error');
   }

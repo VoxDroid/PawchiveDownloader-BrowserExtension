@@ -62,6 +62,7 @@
   "jobs.skipped_other": "{count} пропущено",
   "jobs.eta": "осталось {time}",
   "jobs.scanning": "Страниц: {pages}, найдено публикаций: {posts}",
+  "jobs.reading": "Чтение публикации {n} из {total}",
   "error.nothingFound": "Подходящих публикаций нет, поэтому ничего не скачано.",
   "fab.label": "Pawchive Downloader",
   "fab.tooltip": "Открыть загрузчик (Alt+Shift+D)",
@@ -660,5 +661,6 @@
   "watch.checkFailed_other": "Не удалось проверить {count} автора. Проверьте подключение.",
   "links.notAdded_other": "Не удалось добавить {count} ссылки. Первая ошибка: {error}",
   "downloads.nothingHere": "Таких загрузок нет",
-  "posts.none": "Здесь нет публикаций"
+  "posts.none": "Здесь нет публикаций",
+  "common.undo": "Отменить"
 }

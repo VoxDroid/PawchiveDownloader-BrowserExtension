@@ -54,6 +54,18 @@ export default defineContentScript({
       },
     });
     ui.mount();
+    // The panel is for the person at the screen: the site's own scripts can
+    // reach into it, but not press or type anything there.
+    for (const type of ['click', 'keydown', 'input', 'change'])
+      ui.shadow.addEventListener(
+        type,
+        (event) => {
+          if (event.isTrusted) return;
+          event.preventDefault();
+          event.stopImmediatePropagation();
+        },
+        { capture: true },
+      );
 
     // The site is mostly server rendered, but follow history changes too.
     // The event also tells of links that only download a file, and comes before

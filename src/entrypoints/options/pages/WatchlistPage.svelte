@@ -289,10 +289,13 @@
 <style>
   .add {
     display: flex;
+    flex-wrap: wrap;
     gap: 8px;
   }
+  /* On a narrow phone the button goes under the field. */
   .add > :global(.field) {
-    flex: 1;
+    flex: 1 1 200px;
+    min-width: 0;
   }
   .schedule {
     margin: 12px 0 36px;

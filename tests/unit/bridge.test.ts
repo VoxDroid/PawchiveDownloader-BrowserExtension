@@ -163,9 +163,13 @@ describe('pairing', () => {
     await bridge.pair('123456', 'x');
     fake.calls.length = 0;
     await bridge.checkIn();
-    // Asked without the token first; this app gives no proofs, so it is shown it.
+    // Asked without the token first, on every port; this app gives no proofs, so
+    // it is shown it in the end.
+    const asked = { url: '/v1/hello', method: 'GET', auth: null, body: undefined };
     expect(fake.calls).toEqual([
-      { url: '/v1/hello', method: 'GET', auth: null, body: undefined },
+      asked,
+      asked,
+      asked,
       { url: '/v1/hello', method: 'GET', auth: `Bearer ${'f'.repeat(64)}`, body: undefined },
     ]);
   });

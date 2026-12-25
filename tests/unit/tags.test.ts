@@ -1,4 +1,5 @@
 /** `?tag=` links: only that tag's posts, everywhere a creator link is read. */
+import { createHash } from 'node:crypto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import full from '../fixtures/post-full.json';
 import { coerceFavorites } from '../../src/lib/backup';
@@ -205,6 +206,10 @@ describe('handing a tag to the desktop app', () => {
       postId: String(i),
     }));
 
+  const sha256 = (text: string) => createHash('sha256').update(text).digest('hex');
+  const proofFor = (url: URL) =>
+    sha256(`${url.searchParams.get('nonce')}:${url.port}:${sha256('t')}`);
+
   function app(version: string, list: BridgeDeps['list'], duplicate = false) {
     const sent: Array<Record<string, unknown>> = [];
     const running = { yes: true };
@@ -214,7 +219,12 @@ describe('handing a tag to the desktop app', () => {
       fetch: (async (input: RequestInfo | URL, init?: RequestInit) => {
         if (!running.yes) throw new TypeError('closed');
         if (new URL(String(input)).pathname === '/v1/hello')
-          return Response.json({ app: 'Pawchive Downloader', version, paired: true });
+          return Response.json({
+            app: 'Pawchive Downloader',
+            version,
+            paired: true,
+            ...(appReadsTags(version) ? { proofs: [proofFor(new URL(String(input)))] } : {}),
+          });
         sent.push(JSON.parse(String(init!.body)) as Record<string, unknown>);
         return Response.json({ jobId: `job-${sent.length}`, duplicate });
       }) as typeof fetch,

@@ -56,6 +56,7 @@
   "jobs.skipped_other": "{count} übersprungen",
   "jobs.eta": "noch {time}",
   "jobs.scanning": "Seiten: {pages}, gefundene Beiträge: {posts}",
+  "jobs.reading": "Beitrag {n} von {total} wird gelesen",
   "error.nothingFound": "Keine Beiträge gefunden, daher wurde nichts heruntergeladen.",
   "fab.label": "Pawchive Downloader",
   "fab.tooltip": "Downloader öffnen (Alt+Shift+D)",
@@ -584,5 +585,6 @@
   "watch.checkFailed_other": "{count} Creator konnten nicht geprüft werden. Prüfe die Verbindung.",
   "links.notAdded_other": "{count} Links konnten nicht hinzugefügt werden. Erstes Problem: {error}",
   "downloads.nothingHere": "Keine Downloads dieser Art",
-  "posts.none": "Hier gibt es keine Beiträge"
+  "posts.none": "Hier gibt es keine Beiträge",
+  "common.undo": "Rückgängig machen"
 }

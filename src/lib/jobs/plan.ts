@@ -107,12 +107,19 @@ function metadataJson(post: Post, creator: CreatorInfo | null): string {
   )}\n`;
 }
 
+/**
+ * A post is a stranger's page: opened from the disk it shows its text and
+ * pictures, and runs nothing.
+ */
+const NO_SCRIPTS =
+  "default-src 'none'; img-src * data: file:; media-src * data: file:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'";
+
 function contentHtmlDocument(post: Post): string {
   const title = post.title.replace(
     /[<>&]/g,
     (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' })[c] as string,
   );
-  return `<!doctype html>\n<html><head><meta charset="utf-8"><title>${title}</title></head>\n<body>\n<h1>${title}</h1>\n<p><a href="${post.url}">${post.url}</a></p>\n${post.contentHtml}\n</body></html>\n`;
+  return `<!doctype html>\n<html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${NO_SCRIPTS}"><title>${title}</title></head>\n<body>\n<h1>${title}</h1>\n<p><a href="${post.url}">${post.url}</a></p>\n${post.contentHtml.replace(/<(?=meta\b)/gi, '&lt;')}\n</body></html>\n`;
 }
 
 function contentText(post: Post): string {

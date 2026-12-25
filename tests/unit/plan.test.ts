@@ -123,6 +123,12 @@ describe('planPost (individual)', () => {
       '<title>[RE4R] EARLY ACCESS: Neverness to Everness - Elyms</title>',
     );
     expect(JSON.parse(items[2]!.text).files).toHaveLength(5);
+    // Whatever a post has in it, opened from the disk it runs nothing.
+    const hostile = { ...post, contentHtml: "<Meta http-equiv=refresh content='0;url=//x.y'>Hi" };
+    const [html] = planPost(hostile, creator, opts({ saveContent: 'html' }), [], new Set(), now);
+    const page = (html as TextItem).text;
+    expect(page.indexOf("default-src 'none'")).toBeLessThan(page.indexOf('<body>'));
+    expect(page).toContain('&lt;Meta http-equiv');
   });
 
   it('handles preview-only files per setting', () => {

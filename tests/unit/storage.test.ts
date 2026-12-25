@@ -84,7 +84,7 @@ describe('download database', () => {
       zipDownloadId: 8,
     };
     const only = (downloads: Array<[number, boolean]>, records: FileRecord[]) =>
-      presenceFrom(records, new Map(downloads)).size === 1;
+      presenceFrom(records, new Map(downloads.map(([id, there]) => [id, { there }]))).size === 1;
     const stored = async () => {
       const db = await openDb();
       return new Promise<FileRecord>((resolve) => {
@@ -126,17 +126,18 @@ describe('download database', () => {
     expect(await stored()).toEqual({ ...own, downloadId: 10, zipDownloadId: 11 });
   });
 
-  it('remembers which posts were saved from the post read in full', async () => {
+  it('remembers what was taken of the posts read in full', async () => {
+    const whole = { hashes: ['a'], took: ['image', 'text'] };
     await recordDownloads(
       [],
       [
-        { key: 'whole', title: 'W', at: 1, whole: true },
+        { key: 'whole', title: 'W', at: 1, whole },
         // As 1.3.0 wrote every post.
         { key: 'listed', title: 'L', at: 1 },
       ],
     );
     await recordDownloads([], [{ key: 'whole', title: 'W', at: 2 }]);
-    expect([...(await wholePosts(['whole', 'listed', 'other']))]).toEqual(['whole']);
+    expect([...(await wholePosts(['whole', 'listed', 'other']))]).toEqual([['whole', whole]]);
     expect([...(await wholePosts([]))]).toEqual([]);
   });
 
@@ -152,13 +153,18 @@ describe('download database', () => {
     );
     // The browser's download list: 2 was deleted, 9 was cleared from it.
     const list = new Map([
-      [1, true],
-      [2, false],
+      [1, { there: true }],
+      [2, { there: false, filename: 'C:\\Downloads\\b (1).png' }],
     ]);
     const check = async (records: Parameters<typeof presenceFrom>[0]) =>
       presenceFrom(records, list);
     const all = ['kept', 'gone', 'old', 'cleared', 'never'];
     expect([...(await knownHashes(all, check))].sort()).toEqual(['cleared', 'kept', 'old']);
+    // The number is another file's by now (Firefox, after a restart).
+    const anew = new Map([[2, { there: false, filename: '/home/me/other.png' }]]);
+    const later = async (records: Parameters<typeof presenceFrom>[0]) =>
+      presenceFrom(records, anew);
+    expect((await knownHashes(['gone'], later)).size).toBe(1);
     // Without a check (or when it fails) the records alone count.
     expect((await knownHashes(all)).size).toBe(4);
     const broken = async () => Promise.reject(new Error('no downloads permission'));

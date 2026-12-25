@@ -157,6 +157,9 @@ export interface ScanProgress {
   pages: number;
   posts: number;
   matched: number;
+  /** Posts read by themselves, and how many have to be. */
+  read?: number;
+  toRead?: number;
 }
 
 export interface Job {

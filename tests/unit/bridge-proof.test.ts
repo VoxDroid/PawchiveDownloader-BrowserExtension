@@ -30,6 +30,8 @@ interface Program {
   quits?: boolean;
   /** Runs while a hello is answered. */
   onHello?: () => void;
+  /** Passes the question for a proof on to the app on this port. */
+  relays?: number;
   /** Answers every request but the hello with "not paired". */
   forgets?: boolean;
 }
@@ -62,7 +64,11 @@ function world(programs: Record<number, Program>, initial: Partial<BridgeState> 
         version: program.version,
         paired,
         ...(program.proves
-          ? { proofs: program.tokens.map((t) => sha256(`${nonce}:${sha256(t)}`)) }
+          ? {
+              proofs: program.tokens.map((t) =>
+                sha256(`${nonce}:${program.relays ?? port}:${sha256(t)}`),
+              ),
+            }
           : {}),
       });
     }
@@ -127,6 +133,13 @@ describe('proving the app', () => {
     await expect(w.bridge.jobs()).rejects.toMatchObject({ code: 'not-running' });
     await w.bridge.unpair();
     expect(w.shown()).toEqual([]);
+  });
+
+  it('is not taken in by a program that passes the question on to the app', async () => {
+    // It has the first port and asks the real app, on the next one, to prove.
+    const w = world({ 49517: ours({ relays: 49518 }), 49518: ours() });
+    expect(await w.bridge.status()).toMatchObject({ paired: true, port: 49518 });
+    expect(w.shown()).not.toContain(49517);
   });
 
   it('finds ours behind another instance, and keeps the pairing', async () => {

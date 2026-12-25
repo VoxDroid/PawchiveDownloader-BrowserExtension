@@ -21,6 +21,14 @@ export interface FileRecord {
 /** Tells which recorded files are still on disk (the rest download again). */
 export type PresenceCheck = (records: FileRecord[]) => Promise<Set<string>>;
 
+/** What was taken of a post that was read in full. */
+export interface Whole {
+  /** The checksums of its files, also of the pictures in its text. */
+  hashes: string[];
+  /** The kinds of files, and of text beside them, that were asked for. */
+  took: string[];
+}
+
 export interface PostRecord {
   key: string;
   title: string;
@@ -29,7 +37,7 @@ export interface PostRecord {
    * Saved from the post read in full. Records without it may come from a list,
    * which shortens the text and so misses the pictures in it.
    */
-  whole?: true;
+  whole?: Whole;
 }
 
 export interface HistoryEntry {
@@ -145,15 +153,30 @@ export async function knownHashes(
  * it makes the browser check again. A file whose download was cleared from
  * the list cannot be checked and counts as still there.
  */
+/**
+ * Whether the browser's download can be the one saved as `path`: Firefox counts
+ * its downloads anew after a restart, so a number may be another file's by
+ * then. (The browser may have put a number behind the name.)
+ */
+export function isNameOf(filename: string | undefined, path: string): boolean {
+  const last = (p: string) => p.slice(Math.max(p.lastIndexOf('/'), p.lastIndexOf('\\')) + 1);
+  const name = last(path);
+  return !filename || last(filename).startsWith(name.replace(/\.[^.]*$/, ''));
+}
+
 export function presenceFrom(
   records: readonly FileRecord[],
-  exists: ReadonlyMap<number, boolean>,
+  exists: ReadonlyMap<number, { there: boolean; filename?: string }>,
 ): Set<string> {
   const found = new Set<string>();
   for (const record of records) {
     // There as long as one place that had it is: the file or the archive.
     const ids = [record.downloadId, record.zipDownloadId].filter((id) => id !== undefined);
-    if (ids.length === 0 || ids.some((id) => exists.get(id) !== false)) found.add(record.hash);
+    const there = (id: number) => {
+      const download = exists.get(id);
+      return !download || download.there || !isNameOf(download.filename, record.path);
+    };
+    if (ids.length === 0 || ids.some(there)) found.add(record.hash);
   }
   return found;
 }
@@ -171,16 +194,16 @@ export async function knownPosts(keys: readonly string[]): Promise<Set<string>> 
   return found;
 }
 
-/** Which of these posts were saved from the post read in full. */
-export async function wholePosts(keys: readonly string[]): Promise<Set<string>> {
-  const found = new Set<string>();
+/** What was taken of those of these posts that were read in full. */
+export async function wholePosts(keys: readonly string[]): Promise<Map<string, Whole>> {
+  const found = new Map<string, Whole>();
   if (keys.length === 0) return found;
   const db = await openDb();
   const store = db.transaction('posts', 'readonly').objectStore('posts');
   await Promise.all(
     keys.map(async (key) => {
       const record = (await result(store.get(key))) as PostRecord | undefined;
-      if (record?.whole) found.add(key);
+      if (record?.whole) found.set(key, record.whole);
     }),
   );
   return found;
@@ -221,7 +244,8 @@ export async function recordDownloads(
   for (const file of next.values()) fileStore.put(file);
   posts.forEach((post, i) => {
     // Read in full once is enough, also when a later save did without it.
-    postStore.put(postsBefore[i]?.whole ? { ...post, whole: true } : post);
+    const whole = post.whole ?? postsBefore[i]?.whole;
+    postStore.put(whole ? { ...post, whole } : post);
   });
   await done(tx);
 }
@@ -285,7 +309,8 @@ export function historyToCsv(entries: readonly HistoryEntry[]): string {
     'folder',
   ];
   const escape = (value: unknown) => {
-    const text = String(value);
+    // (A spreadsheet would work out a title that begins like a formula.)
+    const text = String(value).replace(/^(?=[=+\-@\t\r])/, "'");
     return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
   };
   const rows = entries.map((e) =>

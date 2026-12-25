@@ -71,7 +71,8 @@ All notable changes to this project are documented here. The format follows
   whole post: the text, its links, passwords and pictures. Their lists only
   have the first words, and that was all there was.
 - A post that cannot be loaded is shown in its download as failed, with the
-  reason, and Retry loads it. Before, it could be left out without a word.
+  reason, and Retry loads it. Before, it could be left out without a word, or
+  saved with only the first words of its text.
 - A thumbnail that stands in for a file no longer marks the file itself as
   downloaded.
 - A post counts as downloaded only when all of its files were saved.
@@ -93,6 +94,23 @@ All notable changes to this project are documented here. The format follows
 - Deleting a post no longer makes an old post of a watched creator show as new.
 - Very long or unusual post texts no longer freeze the extension.
 - Sending many selected posts to the desktop app no longer fails.
+- A post saved as a web page (`content.html`) cannot run anything when opened.
+- Looking up a creator on Kemono or Coomer says how far it is ("Reading post 12
+  of 300"), and goes on where it was after a break or a restart. When the site
+  is down it says so soon, instead of asking for every post.
+- "Download again" in the history follows "Send downloads to the app", too.
+- The site's own scripts can no longer press buttons in the panel.
+- Titles that begin like a formula stay text in the table of the history.
+- "Removed from favorites" has an "Undo", which brings the note back, too.
+- A queue that cannot be read when the browser starts is read again, not
+  replaced by an empty one.
+- A post of which only some files or thumbnails were saved no longer counts as
+  downloaded, and pictures missing from a post are found when it is downloaded
+  again.
+- The watchlist no longer misses a post that came while the site could not be
+  reached.
+- A damaged backup file no longer stops the import with an error.
+- The log shows its times the way your language writes them.
 - With the desktop app 2.5.0 or later, the pairing is only sent to the app it
   belongs to, and another program on this computer cannot end it.
 - Restoring a backup keeps the settings it does not name, and a backup with

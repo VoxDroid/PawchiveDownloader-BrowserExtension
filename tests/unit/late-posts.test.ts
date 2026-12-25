@@ -226,6 +226,12 @@ describe('a post taken down on a full page', () => {
 
   it('takes a page that is not full, or has nothing known, as it is', () => {
     expect(newIds([post('k0'), post('moved')])).toEqual(['moved']);
+    // Nor after a failed check: it says nothing of what came before it.
+    const failed = { ...known(), error: 'offline' };
+    const added = new Date(1000).toISOString();
+    expect(
+      applyCheck(failed, full50([], { ...post('moved'), added })).found.map((p) => p.id),
+    ).toEqual(['moved']);
     const all = Array.from({ length: 50 }, (_, i) => post(`x${i}`));
     expect(newIds(all)).toHaveLength(50);
   });

@@ -59,6 +59,7 @@
   "jobs.skipped_many": "{count} ignorés",
   "jobs.eta": "encore {time}",
   "jobs.scanning": "Pages : {pages}, publications trouvées : {posts}",
+  "jobs.reading": "Lecture de la publication {n} sur {total}",
   "error.nothingFound": "Aucune publication ne correspond, rien n'a donc été téléchargé.",
   "fab.label": "Pawchive Downloader",
   "fab.tooltip": "Ouvrir le téléchargeur (Alt+Shift+D)",
@@ -622,5 +623,6 @@
   "watch.checkFailed_other": "Impossible de vérifier {count} créateurs. Vérifiez la connexion.",
   "links.notAdded_other": "{count} liens n'ont pas pu être ajoutés. Premier problème : {error}",
   "downloads.nothingHere": "Aucun téléchargement de ce type",
-  "posts.none": "Aucune publication ici"
+  "posts.none": "Aucune publication ici",
+  "common.undo": "Annuler"
 }

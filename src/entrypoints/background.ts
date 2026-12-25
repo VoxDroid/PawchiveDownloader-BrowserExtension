@@ -154,7 +154,9 @@ export default defineBackground({
       }
       const look = async () => {
         const list = await browser.downloads.search({ limit: 0 });
-        return new Map(list.map((d) => [d.id, d.exists !== false] as const));
+        return new Map(
+          list.map((d) => [d.id, { there: d.exists !== false, filename: d.filename }] as const),
+        );
       };
       // Searching makes the browser check its files again (Chromium at most
       // every 10 seconds); the answer arrives a moment later, about 140 ms
@@ -260,6 +262,7 @@ export default defineBackground({
             totalBytes: item.totalBytes ?? 0,
             error: item.error ?? undefined,
             mime: item.mime,
+            filename: item.filename,
           };
         },
       },
@@ -716,7 +719,7 @@ export default defineBackground({
       'history:requeue': async ({ id }) => {
         const entry = (await db.listHistory()).find((h) => h.id === id);
         if (!entry || entry.refs.length === 0) return null;
-        return engine.createChecked({
+        return startDownload({
           kind: 'refs',
           title: entry.title,
           creator: entry.creator,
@@ -880,6 +883,14 @@ export default defineBackground({
       'favorites:remove': async ({ keys }) => {
         const drop = new Set(keys);
         await editFavorites((list) => list.filter((f) => !drop.has(f.key)));
+        return null;
+      },
+      'favorites:restore': async ({ favorite }) => {
+        await editFavorites((list) => {
+          const rest = list.filter((f) => f.key !== favorite.key);
+          const at = rest.findIndex((f) => f.addedAt < favorite.addedAt);
+          return rest.toSpliced(at < 0 ? rest.length : at, 0, favorite);
+        });
         return null;
       },
       'favorites:update': async ({ key, title, note }) => {

@@ -111,6 +111,7 @@ class PartWriter {
     const entry = new ZipDeflate(name, { level: 6 });
     entry.mtime = new Date();
     this.zip.add(entry);
+    this.throwIfFailed();
     entry.push(new TextEncoder().encode(text), true);
     this.names.push(name);
   }
@@ -120,6 +121,7 @@ class PartWriter {
     const entry = store ? new ZipPassThrough(name) : new ZipDeflate(name, { level: 6 });
     entry.mtime = new Date();
     this.zip.add(entry);
+    this.throwIfFailed();
     this.names.push(name);
     return {
       push: (chunk) => entry.push(chunk, false),
@@ -250,10 +252,10 @@ export async function buildZip(
         if (Number.isFinite(length) && part.size + length + ENTRY_OVERHEAD > spec.maxPartBytes)
           await rollPart();
 
-        const writer = part.open(name, STORE_CATEGORIES.has(entry.category));
         const reader = response.body.getReader();
         let received = 0;
         try {
+          const writer = part.open(name, STORE_CATEGORIES.has(entry.category));
           for (;;) {
             const { done, value } = await reader.read();
             if (done) break;

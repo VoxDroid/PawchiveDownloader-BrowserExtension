@@ -1468,6 +1468,10 @@ test.describe('what goes wrong', () => {
     await note.fill('for later');
     await fails('favorites:update', () => note.blur());
     await fails('favorites:remove', () => button('Remove from favorites').click());
+    await button('Remove from favorites').click();
+    await fails('favorites:restore', () => button('Undo').click());
+    await send(page, 'favorites:import', { text: CREATOR_URL });
+    await expect(page.locator('li.row')).toHaveCount(1);
     await page.getByRole('searchbox').fill('nothing like it');
     await expect(page.getByRole('heading', { name: 'Nothing matches your search' })).toBeVisible();
 
@@ -1509,6 +1513,23 @@ test('new posts that cannot be queued stay, and it is said why', async ({
   await page.getByRole('button', { name: /^Download 1 new post/ }).click();
   await expect(toast(page, 'The server had a problem (HTTP 503)')).toBeVisible();
   await expect(page.locator('article.card')).toHaveCount(1);
+});
+
+test('"Download again" goes to the app when downloads are sent there', async ({
+  context,
+  extensionId,
+}) => {
+  const page = await openDashboard(context, extensionId, 'history', interceptMessages);
+  await restoreHistory(page, [entry('old')]);
+  await page.reload();
+  for (const [duplicate, words] of [
+    [false, 'Sent to Pawchive Downloader'],
+    [true, 'Pawchive Downloader already has this download'],
+  ] as const) {
+    await setRules(page, { 'history:requeue': { data: { duplicate, inApp: true } } });
+    await page.getByRole('button', { name: 'Download again' }).click();
+    await expect(toast(page, words)).toBeVisible();
+  }
 });
 
 test('what is ticked for clearing the history is not kept for the next time', async ({

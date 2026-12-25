@@ -155,10 +155,14 @@ function movedUp(entry: WatchEntry, page: readonly Post[]): Set<string> {
   const known = new Set([...entry.seenIds, ...entry.newPosts.map((p) => p.id)]);
   const last = page.findLastIndex((p) => known.has(p.id));
   if (last < 0) return new Set();
-  const since = entry.lastCheckedAt ?? 0;
+  // By the site's own clock, up to where all was looked through; else since the
+  // last check. (A failed one says nothing of what came before it.)
+  const looked = timeOf(entry.updated);
+  const checked = entry.error === null ? (entry.lastCheckedAt ?? 0) : 0;
+  const since = Number.isNaN(looked) ? checked : Math.min(looked, checked);
   const old = page.slice(last + 1).filter((p) => {
     const added = timeOf(p.added);
-    return Number.isNaN(added) || added < since;
+    return Number.isNaN(added) || added <= since;
   });
   return new Set(old.map((p) => p.id));
 }

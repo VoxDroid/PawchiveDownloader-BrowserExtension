@@ -53,6 +53,7 @@
   "jobs.skipped_other": "{count} 个已跳过",
   "jobs.eta": "剩余 {time}",
   "jobs.scanning": "已找到 {pages} 页，{posts} 个帖子",
+  "jobs.reading": "正在读取帖子：{n} / {total}",
   "error.nothingFound": "没有匹配的帖子，未下载任何内容。",
   "fab.label": "Pawchive Downloader",
   "fab.tooltip": "打开下载器 (Alt+Shift+D)",
@@ -546,5 +547,6 @@
   "watch.checkFailed_other": "有 {count} 位创作者无法检查。请检查网络连接。",
   "links.notAdded_other": "{count} 个链接无法添加。第一个问题：{error}",
   "downloads.nothingHere": "没有这类下载",
-  "posts.none": "这里没有帖子"
+  "posts.none": "这里没有帖子",
+  "common.undo": "撤销"
 }
