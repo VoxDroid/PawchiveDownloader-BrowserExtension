@@ -1,6 +1,6 @@
 # Privacy Policy
 
-Last updated: November 20, 2026
+Last updated: December 26, 2026
 
 Pawchive Downloader does not collect, sell or share any personal data. It has
 no accounts, analytics, tracking or advertising.
@@ -12,6 +12,7 @@ no accounts, analytics, tracking or advertising.
 | Settings                                 | Your browser's extension storage, synced through your browser account if you use browser sync | To remember your preferences                                      |
 | Download queue                           | Extension storage on this device                                                              | To resume downloads after a restart                               |
 | History and downloaded-file fingerprints | IndexedDB on this device                                                                      | To show history, skip files you already have and mark saved posts |
+| Files that are gone from a site          | Extension storage on this device (for 7 days)                                                 | To not ask for them again and again                               |
 | Watchlist and favorites                  | Extension storage on this device                                                              | To check creators you follow and keep your bookmarks              |
 | Posts you opened (read markers)          | Extension storage on this device (the last 20,000)                                            | To mark posts you saw before                                      |
 | Desktop app pairing                      | Extension storage on this device (a random token)                                             | To send downloads to Pawchive Downloader on this computer         |
@@ -34,8 +35,8 @@ The extension contacts only:
   check creators on your watchlist. Requests use your browser's normal
   session, exactly like visiting the sites.
 - `127.0.0.1` (this computer only), and only after you pair it with the
-  Pawchive Downloader desktop app, to hand it downloads. Nothing leaves your
-  computer this way.
+  Pawchive Downloader desktop app, to hand it downloads and creators to watch.
+  Nothing leaves your computer this way.
 
 Outside links in posts (Mega, Google Drive and the like) are only listed and
 saved to `links.txt`; the extension does not open them unless you click them.

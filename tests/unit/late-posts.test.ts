@@ -236,6 +236,21 @@ describe('a post taken down on a full page', () => {
     expect(found.map((p) => p.id)).toEqual(['added']);
   });
 
+  it('finds what the site added while it could not be reached', () => {
+    const day = (n: number) => Date.parse(`2026-11-0${n}T00:00:00Z`);
+    // Checked well on the 2nd; the check of the 4th did not get through.
+    const after = {
+      ...known(),
+      updated: undefined,
+      lastCheckedAt: day(4),
+      goodAt: day(2),
+      error: 'offline',
+    };
+    // Added on the 3rd, under an older date: below the posts that were there.
+    const page = full50([], post('during', AFTER), post('moved'));
+    expect(applyCheck(after, page, day(5)).found.map((p) => p.id)).toEqual(['during']);
+  });
+
   it('works for an entry that was never dated, as old ones are', () => {
     const found = applyCheck({ ...known(), lastCheckedAt: null }, full50([], post('moved'))).found;
     expect(found.length).toBeLessThanOrEqual(1);

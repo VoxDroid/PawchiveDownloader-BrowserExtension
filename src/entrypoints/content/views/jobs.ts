@@ -5,6 +5,7 @@ import { siteFromUrl, siteName } from '../../../lib/pawchive/sites';
 import { askMediaDown } from '../prompts.svelte';
 import type { JobOptions, JobRequest } from '../../../lib/jobs/types';
 import { app, t } from '../../../ui/state/app.svelte';
+import { describeError, sayError } from '../../../ui/state/errors';
 import { toast } from '../../../ui/state/toasts.svelte';
 import type { FooterChoice } from './DownloadFooter.svelte';
 
@@ -85,10 +86,7 @@ export async function queueJob(
     });
     return true;
   } catch (error) {
-    toast(
-      t('toast.queueFailed', { error: error instanceof Error ? error.message : String(error) }),
-      'error',
-    );
+    toast(t('toast.queueFailed', { error: describeError(error) }), 'error');
     return false;
   }
 }
@@ -117,6 +115,6 @@ export async function saveFileLinks(
     const said = count ? t('links.saved', { count }) : t('links.none');
     toast([said, ...notes].join(' '), count && !notes.length ? 'success' : 'warning');
   } catch (error) {
-    toast((error as Error).message, 'error');
+    sayError(error);
   }
 }

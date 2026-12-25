@@ -109,10 +109,11 @@ function metadataJson(post: Post, creator: CreatorInfo | null): string {
 
 /**
  * A post is a stranger's page: opened from the disk it shows its text and
- * pictures, and runs nothing.
+ * pictures, and runs nothing. Nor does it open files: on Windows a picture at
+ * `//server/share` would sign in to that server (`*` allows that, too).
  */
 const NO_SCRIPTS =
-  "default-src 'none'; img-src * data: file:; media-src * data: file:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'";
+  "default-src 'none'; img-src https: http: data:; media-src https: http: data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'";
 
 function contentHtmlDocument(post: Post): string {
   const title = post.title.replace(

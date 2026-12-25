@@ -53,6 +53,8 @@ describe('sanitizeSegment', () => {
     expect(sanitizeSegment('CON')).toBe('_CON');
     expect(sanitizeSegment('com1.txt')).toBe('_com1.txt');
     expect(sanitizeSegment('shortcut.lnk')).toBe('shortcut.lnk_');
+    expect(sanitizeSegment('a.library-ms')).toBe('a.library-ms_');
+    expect(sanitizeSegment('NUL .jpg')).toBe('_NUL .jpg');
   });
 
   it('truncates long names but keeps the extension', () => {
@@ -228,6 +230,17 @@ describe('sanitizePath', () => {
     expect(path.length).toBeLessThanOrEqual(MAX_PATH_LENGTH);
     expect(path.endsWith('.png')).toBe(true);
     expect(path.split('/')).toHaveLength(4);
+  });
+
+  it('puts all files of a post in one folder, however long their names are', () => {
+    const long = { ...ctx, creatorName: 'c'.repeat(100), postTitle: 't'.repeat(200) };
+    const [short, endless] = ['a.png', `${'f'.repeat(150)}.png`].map((fileName) =>
+      buildFilePath('{creator}/{title}', '{name}', { ...long, fileName }),
+    );
+    const folder = (path: string) => path.slice(0, path.lastIndexOf('/'));
+    expect(folder(short!)).toBe(folder(endless!));
+    expect(endless!.length).toBeLessThanOrEqual(MAX_PATH_LENGTH);
+    expect(endless!.endsWith('.png')).toBe(true);
   });
 
   it('shortens a lone file name too', () => {

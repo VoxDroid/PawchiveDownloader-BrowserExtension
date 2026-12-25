@@ -10,14 +10,19 @@
  */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import type { BrowserContext, Download, Page, Worker } from '@playwright/test';
+import type { BrowserContext, Download, Locator, Page, Worker } from '@playwright/test';
 import { CREATOR_URL, expect, POST_URL, recordedDownloads, test as base } from './fixtures';
 
 // The `chrome` global of extension pages and the service worker, as far as
 // these tests use it.
 declare const chrome: {
   runtime: { sendMessage: (message: unknown) => Promise<unknown> };
-  storage: { sync: { get: (key: string) => Promise<Record<string, unknown>> } };
+  storage: {
+    sync: {
+      get: (key: string) => Promise<Record<string, unknown>>;
+      set: (items: object) => Promise<void>;
+    };
+  };
   downloads: Record<string, unknown>;
 };
 
@@ -1127,6 +1132,9 @@ test.describe('dashboard: favorites', () => {
     await undo.click();
     await expect(rows).toHaveCount(2);
     await expect(rows.first()).toContainText('Elyms mod');
+    await expect(rows.first().getByRole('textbox', { name: 'A note for yourself' })).toHaveValue(
+      'password in the readme',
+    );
     await rows
       .filter({ hasText: 'Histy the modder' })
       .getByRole('button', { name: 'Remove from favorites' })
@@ -1203,6 +1211,14 @@ test.describe('dashboard: logs', () => {
     expect(file.text).toContain('Other Artist');
     expect(file.text).not.toContain('Watching Histy');
     await search.fill('');
+
+    // The times are written as the chosen language writes them.
+    const time = lines.first().locator('.time');
+    await expect(time).toHaveText(/^\d\d:\d\d:\d\d$/);
+    await page.evaluate(() => chrome.storage.sync.set({ settings: { language: 'ko' } }));
+    await expect(time).toHaveText(/^\d+시 \d+분 \d+초$/);
+    await page.evaluate(() => chrome.storage.sync.set({ settings: { language: 'auto' } }));
+    await expect(time).toHaveText(/^\d\d:\d\d:\d\d$/);
 
     // The level recorded is a setting.
     await page.getByRole('combobox', { name: 'Record' }).selectOption('debug');
@@ -1350,6 +1366,31 @@ test.describe('dashboard: settings', () => {
       'aria-checked',
       'true',
     );
+  });
+
+  test('the look, theme and accent say which of them is chosen', async ({
+    context,
+    extensionId,
+  }) => {
+    const page = await openDashboard(context, extensionId, 'settings');
+    const groups = [
+      page.locator('.themes.looks button'),
+      page.locator('button.theme-swatch[data-preview]'),
+      page.locator('button.accent:not(.custom)'),
+    ];
+    for (const group of groups) {
+      const chosen = group.and(page.locator('[aria-pressed="true"]'));
+      const others = group.and(page.locator('[aria-pressed="false"]'));
+      const all = await group.count();
+      await expect(chosen).toHaveCount(1);
+      await expect(others).toHaveCount(all - 1);
+      // (The first of each is the one to begin with.)
+      await group.nth(2).click();
+      await expect(group.nth(2)).toHaveAttribute('aria-pressed', 'true');
+      await expect(chosen).toHaveCount(1);
+      await expect(others).toHaveCount(all - 1);
+      await group.first().click();
+    }
   });
 
   test('a custom accent color, and the look and language persist', async ({
@@ -2066,4 +2107,166 @@ test.describe('dashboard in a narrow window', () => {
     await page.mouse.wheel(0, -100);
     await expect.poll(top).toBeLessThan(before);
   });
+});
+
+// --------------------------------------------------- what is there to be seen
+
+/** A history entry finished so long ago. */
+async function oneDownload(page: Page, ago: number): Promise<void> {
+  const at = Date.now() - ago;
+  const history = [
+    {
+      id: 'old',
+      title: 'Sketches',
+      subtitle: '',
+      creator: null,
+      mode: 'individual',
+      status: 'done',
+      createdAt: at,
+      finishedAt: at,
+      postCount: 1,
+      files: { done: 1, failed: 0, skipped: 0 },
+      bytes: 1,
+      folder: 'Pawchive/Sketches',
+      refs: [],
+      errors: [],
+    },
+  ];
+  await send(page, 'backup:restore', {
+    text: JSON.stringify({
+      format: 'pawchive-downloader-extension-backup',
+      version: 1,
+      history,
+    }),
+  });
+}
+
+test('a watched creator’s name is whole where there is room for it', async ({
+  context,
+  extensionId,
+}) => {
+  const name = 'Wilhelmina Featherstonehaugh Illustrations';
+  const page = await openDashboard(context, extensionId, 'watchlist');
+  await page.evaluate(async (name) => {
+    const entry = {
+      key: 'patreon:501',
+      service: 'patreon',
+      creatorId: '501',
+      name,
+      addedAt: 1,
+      lastCheckedAt: 2,
+      seenIds: ['9'],
+      // Something to download takes room on the line.
+      newPosts: [{ id: '9', title: 'New', published: null, files: 1 }],
+      error: null,
+      autoDownload: false,
+    };
+    const { local } = (
+      globalThis as unknown as {
+        chrome: { storage: { local: { set(items: object): Promise<void> } } };
+      }
+    ).chrome.storage;
+    await local.set({ watchlist: [entry] });
+  }, name);
+  // Wide, and so narrow that the name goes on in a second line.
+  for (const width of [1920, 1280, 420]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.reload();
+    const shown = page.locator('article.card .name');
+    await expect(shown).toHaveText(name);
+    const cut = await shown.evaluate((el) => el.scrollWidth - el.clientWidth);
+    expect(cut, `${width} wide`).toBeLessThanOrEqual(0);
+  }
+});
+
+test('a dialog scrolls in a low window and keeps its buttons on the screen', async ({
+  context,
+  extensionId,
+}) => {
+  const page = await openDashboard(context, extensionId, 'history');
+  await oneDownload(page, 60_000);
+  await page.evaluate(() => chrome.storage.sync.set({ settings: { language: 'de' } }));
+  await page.reload();
+  await page.setViewportSize({ width: 360, height: 640 });
+  await page.locator('header button.danger').click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  await page.setViewportSize({ width: 360, height: 320 });
+  const buttons = dialog.locator('.actions button');
+  await expect(buttons).toHaveCount(2);
+  for (const part of [dialog.getByRole('heading'), buttons.first(), buttons.last()])
+    await expect(part).toBeInViewport({ ratio: 1 });
+  const body = dialog.locator('.body');
+  expect(await body.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+  // What is below is reached by scrolling.
+  const box = dialog.getByRole('checkbox');
+  await body.hover();
+  await page.mouse.wheel(0, 1000);
+  await expect(box).toBeInViewport({ ratio: 1 });
+});
+
+/** How far the words of a button stand out from what is painted behind them. */
+const contrast = (button: Locator) =>
+  button.evaluate((el) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 1;
+    const paint = canvas.getContext('2d', { willReadFrequently: true })!;
+    const chain: Element[] = [];
+    for (let at: Element | null = el; at; at = at.parentElement) chain.unshift(at);
+    const fill = (color: string) => {
+      paint.fillStyle = color;
+      paint.fillRect(0, 0, 1, 1);
+    };
+    const light = () => {
+      const [r, g, b] = [...paint.getImageData(0, 0, 1, 1).data].slice(0, 3).map((v) => {
+        const c = v / 255;
+        return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r! + 0.7152 * g! + 0.0722 * b! + 0.05;
+    };
+    fill('white');
+    for (const node of chain) fill(getComputedStyle(node).backgroundColor);
+    const behind = light();
+    fill(getComputedStyle(el.querySelector('.label') ?? el).color);
+    const words = light();
+    return Math.max(behind, words) / Math.min(behind, words);
+  });
+
+test('"Clear history" can be read in every light theme', async ({ context, extensionId }) => {
+  const page = await openDashboard(context, extensionId, 'history');
+  await oneDownload(page, 60_000);
+  for (const theme of ['light', 'paper', 'mint']) {
+    await page.evaluate(
+      (theme) => chrome.storage.sync.set({ settings: { theme, reduceMotion: 'on' } }),
+      theme,
+    );
+    await page.reload();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    const button = page.locator('header button.danger');
+    await expect(button).toBeEnabled();
+    await expect.poll(() => contrast(button), { message: theme }).toBeGreaterThanOrEqual(4.5);
+    await button.hover();
+    await page.waitForTimeout(400);
+    expect(await contrast(button), theme).toBeGreaterThanOrEqual(4.5);
+    await button.click();
+    const confirm = page.getByRole('dialog').locator('.actions button.danger');
+    await page.mouse.move(0, 0);
+    await expect.poll(() => contrast(confirm), { message: theme }).toBeGreaterThanOrEqual(4.5);
+    await page.keyboard.press('Escape');
+  }
+});
+
+test('a time such as "seconds ago" goes on while the page is open', async ({
+  context,
+  extensionId,
+}) => {
+  const page = await context.newPage();
+  await page.clock.install();
+  await page.goto(dashboardUrl(extensionId, 'history'));
+  await oneDownload(page, 10_000);
+  await page.reload();
+  const row = page.locator('article.row');
+  await expect(row).toContainText(/seconds? ago/);
+  await page.clock.fastForward('05:00');
+  await expect(row).toContainText('5 minutes ago');
 });

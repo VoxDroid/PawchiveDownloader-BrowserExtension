@@ -229,6 +229,30 @@ describe('posts a list has cut short', () => {
       expect(job).not.toHaveProperty('request');
     });
 
+    it('goes on where it was after a restart', async () => {
+      const before = await start({ settings: quiet });
+      before.lists(...ids.map((id) => listed(id, [])));
+      const first = await slowly(before);
+      await before.create({ ...creator, options: { saveContent: 'txt' } } as JobRequest);
+      await first.answer(30);
+      await vi.advanceTimersByTimeAsync(5000);
+      const saved = structuredClone(before.saved());
+
+      // The browser closed here; a new worker reads what was saved.
+      const after = createHarness({ settings: quiet, saved });
+      const { asked, answer } = await slowly(after as Awaited<ReturnType<typeof start>>);
+      await after.engine.init();
+      await settle();
+      await answer(36);
+      // What was saved with the last 25 is not asked for again.
+      expect(asked).toEqual(ids.slice(25));
+      expect(after.client.getAllCreatorPosts).not.toHaveBeenCalled();
+      expect(after.engine.list()[0]).toMatchObject({
+        status: expect.not.stringMatching('resolving'),
+      });
+      expect(after.engine.get(saved[0]!.id)!.refs).toHaveLength(60);
+    });
+
     it('goes on with posts named by their numbers, too', async () => {
       const h = await start({ settings: quiet });
       const { asked, answer } = await slowly(h);

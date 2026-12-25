@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { NOT_A_FILE } from '../../src/lib/net/answer';
 import { ApiError } from '../../src/lib/pawchive/client';
 import { describeError, describeFailure, describeText } from '../../src/ui/state/errors';
 
@@ -19,6 +20,28 @@ describe('errors in words', () => {
       ['something odd', /^something odd$/],
     ] as const)
       expect(describeText(raw)).toMatch(words);
+  });
+
+  it('has words for every way a browser ends a download', () => {
+    for (const [words, ...codes] of [
+      [/does not take files/, 'FILE_FAILED', 'FILE_TOO_LARGE', 'FILE_TRANSIENT_ERROR'],
+      [/does not take files/, 'FILE_TOO_SHORT', 'FILE_HASH_MISMATCH', 'FILE_SAME_AS_SOURCE'],
+      [
+        /too long or not allowed/,
+        'FILE_NAME_TOO_LONG',
+        'filename must not contain invalid filename',
+      ],
+      [/blocked the file/, 'FILE_VIRUS_INFECTED', 'FILE_BLOCKED', 'FILE_SECURITY_CHECK_FAILED'],
+      [/interrupted/, 'NETWORK_DISCONNECTED', 'NETWORK_SERVER_DOWN', 'NETWORK_INVALID_REQUEST'],
+      [/interrupted/, 'SERVER_UNREACHABLE', 'CRASH', 'USER_SHUTDOWN', 'Download interrupted'],
+      [/did not send the file/, 'SERVER_FAILED', 'SERVER_NO_RANGE', 'SERVER_BAD_CONTENT'],
+      [/did not send the file/, 'SERVER_CERT_PROBLEM', 'SERVER_CROSS_ORIGIN_REDIRECT', NOT_A_FILE],
+      [/^Access denied by the server \(HTTP 401\)$/, 'SERVER_UNAUTHORIZED'],
+      [/^Access denied by the server \(HTTP 403\)$/, 'SERVER_FORBIDDEN'],
+      [/no link to this file/, 'No download link'],
+      [/^Cancelled in the browser$/, 'Cancelled in the browser'],
+    ] as Array<[RegExp, ...string[]]>)
+      for (const code of codes) expect(describeText(code)).toMatch(words);
   });
 
   it('says it of a file, whatever the file is called', () => {

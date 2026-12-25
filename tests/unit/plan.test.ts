@@ -129,6 +129,8 @@ describe('planPost (individual)', () => {
     const page = (html as TextItem).text;
     expect(page.indexOf("default-src 'none'")).toBeLessThan(page.indexOf('<body>'));
     expect(page).toContain('&lt;Meta http-equiv');
+    // `*` would let it open files, on other computers of the network too.
+    expect(page).toContain('img-src https: http: data:; media-src https: http: data:;');
   });
 
   it('handles preview-only files per setting', () => {

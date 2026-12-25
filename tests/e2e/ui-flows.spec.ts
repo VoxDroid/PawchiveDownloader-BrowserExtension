@@ -10,6 +10,7 @@ declare const chrome: {
   runtime: {
     id: string | undefined;
     connect: (options: unknown) => unknown;
+    getPlatformInfo: () => Promise<unknown>;
     sendMessage: (message: unknown) => Promise<unknown>;
     onConnect: { addListener(listener: (port: Port) => void): void };
   };
@@ -482,6 +483,41 @@ test.describe('job cards', () => {
     await expect(page.getByRole('navigation')).toContainText('3 downloads running');
   });
 
+  test('say which post of how many is being read', async ({ context, worker, extensionId }) => {
+    const feed = await liveFeed(worker);
+    const page = await context.newPage();
+    await page.goto(extensionUrl(extensionId, 'options.html#downloads'));
+    const scan = { pages: 1, posts: 300, matched: 0, read: 12, toRead: 300 };
+    await feed.send({
+      type: 'jobs',
+      jobs: [job('long', { status: 'resolving', scan }, { total: 0 })],
+    });
+    await expect(card(page, 'Job long')).toContainText('Reading post 12 of 300');
+  });
+
+  test('move their bar while it is not known how long it takes', async ({
+    context,
+    worker,
+    extensionId,
+  }) => {
+    const feed = await liveFeed(worker);
+    const page = await context.newPage();
+    await page.goto(extensionUrl(extensionId, 'options.html#downloads'));
+    await feed.send({
+      type: 'jobs',
+      jobs: [job('looking', { status: 'resolving' }, { total: 0 })],
+    });
+    const fill = card(page, 'Job looking').locator('.indeterminate .fill');
+    await expect(fill).toBeAttached();
+    const places = new Set<number>();
+    await expect
+      .poll(async () => {
+        places.add(await fill.evaluate((el) => Math.round(el.getBoundingClientRect().x)));
+        return places.size;
+      })
+      .toBeGreaterThan(3);
+  });
+
   test('the popup shows them in short', async ({ context, worker, extensionId }) => {
     const feed = await liveFeed(worker);
     const page = await context.newPage();
@@ -772,4 +808,111 @@ test('no page is wider than a narrow window, in any language', async ({
     }
   }
   expect(wider).toEqual([]);
+});
+
+/** As Android does with its text size: every font size, whatever set it. */
+const largeText = (page: Page, times: number) =>
+  page.evaluate((times) => {
+    const all = [...document.querySelectorAll<HTMLElement>('body *')].filter((e) => e.style);
+    const sizes = all.map((e) => parseFloat(getComputedStyle(e).fontSize));
+    all.forEach((e, i) => e.style.setProperty('font-size', `${sizes[i]! * times}px`, 'important'));
+  }, times);
+
+/** Words and buttons that reach past a side of the window and cannot be scrolled to. */
+const offScreen = (page: Page) =>
+  page.evaluate(() => {
+    const scrolls = (el: Element) => {
+      for (let at = el.parentElement; at && at !== document.body; at = at.parentElement)
+        if (/auto|scroll/.test(getComputedStyle(at).overflowX) && at.scrollWidth > at.clientWidth)
+          return !at.matches('main, .layout, #app, .popup, .queues');
+      return false;
+    };
+    return [...document.querySelectorAll('button, a, input, h1, h2, h3, .title, .name, .sub')]
+      .filter((el) => {
+        const box = el.getBoundingClientRect();
+        return box.width > 1 && (box.right > innerWidth + 1 || box.left < -1) && !scrolls(el);
+      })
+      .map((el) => `${el.tagName}.${el.className} ${el.textContent?.trim().slice(0, 30)}`);
+  });
+
+test('long names stay on a phone screen in the history, the favorites and the popup', async ({
+  context,
+  worker,
+  extensionId,
+}) => {
+  test.slow();
+  const long = 'Donaudampfschifffahrtsgesellschaftskapitän'.repeat(4);
+  const page = await context.newPage();
+  await page.setViewportSize({ width: 360, height: 640 });
+  await page.goto(extensionUrl(extensionId, 'options.html#history'));
+  await page.evaluate(async (long) => {
+    const entries = [1, 2].map((n) => ({
+      id: `e${n}`,
+      title: long,
+      subtitle: long,
+      creator: { service: 'patreon', id: '501', name: long },
+      mode: 'individual',
+      status: 'partial',
+      createdAt: 1,
+      finishedAt: 2,
+      postCount: 1,
+      files: { done: 1, failed: 1, skipped: 0 },
+      bytes: 2048,
+      folder: `Pawchive/${long}`,
+      refs: [{ service: 'patreon', creatorId: '501', postId: String(n) }],
+      errors: [`${long}: HTTP 404`],
+    }));
+    const backup = { format: 'pawchive-downloader-extension-backup', version: 1, history: entries };
+    await chrome.runtime.sendMessage({ type: 'backup:restore', text: JSON.stringify(backup) });
+    await chrome.runtime.sendMessage({
+      type: 'favorites:import',
+      text: `https://pawchive.pw/patreon/user/501\t${long}\n`,
+    });
+  }, long);
+
+  for (const times of [1, 1.5]) {
+    for (const route of ['history', 'favorites']) {
+      await page.goto('about:blank');
+      await page.goto(extensionUrl(extensionId, `options.html#${route}`));
+      await expect(page.getByText(long).first()).toBeVisible();
+      await largeText(page, times);
+      expect(await offScreen(page), `${route}, text ${times}`).toEqual([]);
+      const width = await page.evaluate(() =>
+        Math.max(
+          document.documentElement.scrollWidth,
+          ...[...document.querySelectorAll('.layout, main')].map((e) => e.scrollWidth),
+        ),
+      );
+      expect(width, `${route}, text ${times}`).toBeLessThanOrEqual(360);
+    }
+  }
+
+  // The popup of a phone fills the screen.
+  const feed = await liveFeed(worker);
+  await context.route(/^https:\/\/pawchive\.pw\/patreon\/user\/501$/, (route) =>
+    route.fulfill({ contentType: 'text/html; charset=utf-8', body: `<title>${long}</title>` }),
+  );
+  const site = await context.newPage();
+  await site.goto('https://pawchive.pw/patreon/user/501');
+  const popup = await context.newPage();
+  await popup.addInitScript(() => {
+    chrome.runtime.getPlatformInfo = async () => ({ os: 'android' });
+  });
+  await popup.setViewportSize({ width: 360, height: 640 });
+  await popup.goto(extensionUrl(extensionId, 'popup.html'));
+  await site.bringToFront();
+  await popup.reload();
+  await expect(popup.locator('.ctx-title')).toHaveText(long);
+  await feed.send({
+    type: 'jobs',
+    jobs: [job('long', { title: long, subtitle: long, current: [long] }, { active: 1 })],
+  });
+  await expect(popup.locator('article.job')).toHaveCount(1);
+  for (const times of [1, 1.5]) {
+    if (times > 1) await largeText(popup, times);
+    expect(await offScreen(popup), `popup, text ${times}`).toEqual([]);
+    expect(await popup.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      360,
+    );
+  }
 });

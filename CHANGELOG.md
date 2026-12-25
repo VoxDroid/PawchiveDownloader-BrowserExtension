@@ -19,15 +19,17 @@ All notable changes to this project are documented here. The format follows
   only: new posts with it are found, listed as `Name #tag` and downloaded. In
   the panel, Watch follows what is shown, so with "Take all posts" pressed it
   is the whole creator. One creator can be followed whole and by tags side by
-  side. The desktop app follows a tag from 2.5.0 on; an older one is not told.
+  side. With "Send downloads to the app" on, Watch in the panel lets the
+  desktop app follow the tag too, from its version 2.5.0 on.
 - **Save file links.** For another download manager: at a post (the picked
   files) and in a creator's list (the picked posts), a text file with the
   address of each file, one a line. Preview-only files have no lasting address,
   so they are left out and counted.
 - **Files that are gone are not asked for again.** When a file's server says it
   does not have it, later downloads skip it for 7 days as "No longer on the
-  site", and take its preview where there is one. Retry, "Download again" from
-  the history and unticking "Skip already downloaded" ask again.
+  site", and take its thumbnail where that is allowed in the settings. Retry,
+  "Download again" from the history and unticking "Skip already downloaded" ask
+  again.
 - The video or page a post embeds is listed with its outside links and saved
   to `links.txt`, once. The desktop app gets it too.
 
@@ -65,8 +67,9 @@ All notable changes to this project are documented here. The format follows
 - **Phones and large text**: long names, titles and buttons stay on the screen
   in the history, the favorites, the panel and the popup, and dialogs scroll in
   a low window.
-- "Clear history" could not be read in the light themes. Times like "now" go
-  on, and the bar of something that takes its time moves.
+- "Clear history" could not be read in the light themes, nor in any with the
+  pointer on it. Times like "now" go on, and the bar of something that takes
+  its time moves.
 - "Reload posts" says when it fails, and a creator without posts says so.
 - For keyboards and screen readers: the boxes on the site's posts name their
   post and say whether it is picked, a button keeps the keyboard's place while
@@ -87,8 +90,9 @@ All notable changes to this project are documented here. The format follows
 - A post counts as downloaded only when all of its files were saved.
 - Files of a ZIP you deleted are downloaded again, and saving a file into a
   ZIP no longer forgets where it was saved by itself.
-- A ZIP is no longer saved with only the post's text in it when the files
-  could not be fetched. It fails, and Retry fills it.
+- A ZIP is no longer saved with only the post's text in it when the server or
+  the connection was down. It fails, and Retry fills it. The text is still
+  saved when the files themselves are gone from the site.
 - "Download again" in the history takes the files you picked, with the choices
   made for that download, not everything in the posts.
 - A preview-only file never gets another file of the same name, and one too
@@ -103,7 +107,8 @@ All notable changes to this project are documented here. The format follows
 - Deleting a post no longer makes an old post of a watched creator show as new.
 - Very long or unusual post texts no longer freeze the extension.
 - Sending many selected posts to the desktop app no longer fails.
-- A post saved as a web page (`content.html`) cannot run anything when opened.
+- A post saved as a web page (`content.html`) cannot run anything when opened,
+  nor sign in to somebody's network folder on Windows.
 - Looking up a creator on Kemono or Coomer says how far it is ("Reading post 12
   of 300"), and goes on where it was after a break or a restart. When the site
   is down it says so soon, instead of asking for every post.

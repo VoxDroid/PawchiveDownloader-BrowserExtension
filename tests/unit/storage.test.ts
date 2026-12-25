@@ -188,6 +188,21 @@ describe('download database', () => {
     expect(await countKnown()).toEqual({ files: 0, posts: 0, history: 0 });
   });
 
+  it('keeps a title that begins like a formula as text in the CSV', () => {
+    const titles = ['=1+1', '+1', '-1', '@SUM(A1)', '\tx'];
+    const rows = historyToCsv(
+      titles.map((title, i) =>
+        entry(String(i), 0, { title, creator: { service: 'patreon', id: '1', name: title } }),
+      ),
+    )
+      .trim()
+      .split('\r\n')
+      .slice(1);
+    expect(rows.map((row) => row.split(',').slice(1, 3))).toEqual(
+      titles.map((title) => [`'${title}`, `'${title}`]),
+    );
+  });
+
   it('exports CSV with quoting', () => {
     const csv = historyToCsv([entry('a', Date.UTC(2026, 10, 17), { title: 'Say "hi", world' })]);
     const [header, row] = csv.trim().split('\r\n');

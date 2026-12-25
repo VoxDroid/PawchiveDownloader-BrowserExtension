@@ -127,3 +127,58 @@ test('a missing file is remembered, skipped, and asked for on Retry', async ({
   await card.getByRole('button', { name: 'Retry' }).click();
   await expect.poll(() => asked).toBe(2);
 });
+
+/** Downloads the picture once, so that it is remembered as gone. */
+async function loseFile(context: BrowserContext, worker: Worker, extensionId: string) {
+  const asked = { times: 0 };
+  await context.route(FILE, (route) => {
+    asked.times += 1;
+    return route.fulfill({ status: 404, body: '' });
+  });
+  await breakDownloads(worker);
+  const page = await context.newPage();
+  await page.goto(`chrome-extension://${extensionId}/options.html#downloads`);
+  await downloadPost(context);
+  await expect.poll(() => done(page), { timeout: 30_000 }).toBe(1);
+  expect(asked.times).toBe(1);
+  return { asked, page };
+}
+
+const done = async (page: Page) =>
+  (await send<Array<{ status: string }>>(page, 'jobs:list')).filter((j) => j.status === 'done')
+    .length;
+
+test('"Download again" from the history asks for a missing file again', async ({
+  context,
+  worker,
+  extensionId,
+}) => {
+  test.setTimeout(150_000);
+  const { asked, page } = await loseFile(context, worker, extensionId);
+  const history = () => send<Array<{ id: string }>>(page, 'history:list');
+  await expect.poll(async () => (await history()).length).toBe(1);
+  await send(page, 'history:requeue', { id: (await history())[0]!.id });
+  await expect.poll(() => asked.times, { timeout: 30_000 }).toBe(2);
+});
+
+test('unticking "Skip files I already have" asks for a missing file again', async ({
+  context,
+  worker,
+  extensionId,
+}) => {
+  test.setTimeout(150_000);
+  const { asked, page } = await loseFile(context, worker, extensionId);
+  // Downloaded as usual it is not asked for.
+  await downloadPost(context);
+  await expect.poll(() => done(page), { timeout: 30_000 }).toBe(2);
+  expect(asked.times).toBe(1);
+
+  const site = await context.newPage();
+  await site.goto(POST_URL);
+  const ui = site.locator('pawchive-downloader');
+  await ui.locator('button.fab').click();
+  const panel = ui.getByRole('complementary', { name: 'Pawchive Downloader' });
+  await panel.getByRole('checkbox', { name: /Skip files I already have/ }).click();
+  await panel.getByRole('button', { name: /^Download \d+ files$/ }).click();
+  await expect.poll(() => asked.times, { timeout: 30_000 }).toBe(2);
+});

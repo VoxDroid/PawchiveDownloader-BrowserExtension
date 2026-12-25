@@ -25,6 +25,11 @@ const EXTRA = {
   path: `/2ee/ff/eeff${'2'.repeat(60)}.png`,
   server: 'https://n1.pawchive.pw',
 };
+const OTHER = {
+  name: 'other.png',
+  path: `/2aa/bb/aabb${'3'.repeat(60)}.png`,
+  server: 'https://n1.pawchive.pw',
+};
 const json = (route: Route, body: unknown, status = 200) =>
   route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
 
@@ -124,6 +129,25 @@ test.describe("a creator's posts", () => {
     const [file] = await saved(worker);
     expect(file!.name).toBe('Histy.txt');
     expect(file!.lines.join()).toContain('extra.png');
+  });
+
+  test('of the picked posts are saved, and no others', async ({ context, worker }) => {
+    await context.route(new RegExp(`^${API}/posts\\?`), (route) =>
+      json(route, [
+        { ...POST, id: '1', title: 'Picked', file: EXTRA, attachments: [] },
+        { ...POST, id: '2', title: 'Left', file: PREVIEW, attachments: [OTHER] },
+      ]),
+    );
+    const { ui, panel } = await openPanel(context, CREATOR_URL);
+    await panel.getByRole('button', { name: 'Load posts' }).click();
+    const rows = panel.locator('.post-row');
+    await expect(rows).toHaveCount(2);
+    await panel.getByRole('checkbox', { name: 'Select all' }).click();
+    await rows.filter({ hasText: 'Picked' }).click();
+    await panel.getByRole('button', { name: 'Save file links' }).click();
+    await expect(ui.getByText('Saved 1 file link.')).toBeVisible();
+    const [file] = await saved(worker);
+    expect(file!.lines).toEqual([expect.stringContaining(EXTRA.path), '']);
   });
 
   test('are read in full where the list cuts the text short', async ({ context, worker }) => {

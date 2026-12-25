@@ -18,7 +18,7 @@
   import type { CardController } from '../cards';
   import { panel } from '../panel';
   import { cardKey, page, siteClient } from '../page.svelte';
-  import { describeError } from '../../../ui/state/errors';
+  import { describeError, sayError } from '../../../ui/state/errors';
   import DownloadFooter, { type FooterChoice } from './DownloadFooter.svelte';
   import FavoriteStar from './FavoriteStar.svelte';
   import { bareService, siteName, siteOfService } from '../../../lib/pawchive/sites';
@@ -312,7 +312,7 @@
         }
       }
     } catch (error) {
-      toast(error instanceof Error ? error.message : String(error), 'error');
+      sayError(error);
     } finally {
       watchBusy = false;
     }

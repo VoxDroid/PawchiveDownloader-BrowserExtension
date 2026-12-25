@@ -1670,3 +1670,120 @@ test.describe('the ZIP helper', () => {
       expect(await post(page, message)).toBeUndefined();
   });
 });
+
+// ------------------------------------------- what goes to the app by itself
+
+test.describe('with downloads sent to the desktop app', () => {
+  async function withApp(context: BrowserContext, worker: Worker) {
+    const app = await fakeApp(context);
+    await paired(worker, app);
+    await setSettings(worker, { sendToApp: true });
+    const sent = () =>
+      calls(app, '/v1/jobs')
+        .filter((c) => c.method === 'POST')
+        .map((c) => c.body);
+    return sent;
+  }
+
+  test('"Download again" from the history is handed to it', async ({
+    context,
+    worker,
+    extensionId,
+  }) => {
+    await servePost(context, '602', 'Three sketches', ['a.png']);
+    await fakeDownloads(worker);
+    const page = await openDashboard(context, extensionId);
+    await backgroundReady(worker);
+    await waitForJob(page, await queue(page, '602'), 'done');
+    await expect.poll(() => send(page, 'history:stats')).toMatchObject({ history: 1 });
+    const sent = await withApp(context, worker);
+    const [entry] = await send<Array<{ id: string }>>(page, 'history:list');
+    await expect
+      .poll(() => send(page, 'history:requeue', { id: entry!.id }))
+      .toEqual({ duplicate: false, inApp: true });
+    expect(sent().at(-1)).toMatchObject({ kind: 'refs', refs: [{ postId: '602' }] });
+    expect(await jobList(page)).toHaveLength(1);
+  });
+
+  test('new posts of the watchlist are handed to it, asked for or not', async ({
+    context,
+    worker,
+    extensionId,
+  }) => {
+    await serveCreator(context, '111', 'Mira');
+    await fakeDownloads(worker);
+    const page = await openDashboard(context, extensionId);
+    const sent = await withApp(context, worker);
+
+    await store(worker, { watchlist: [watched('111', 'Mira', ['500'])] });
+    await send(page, 'watch:download-new', { key: 'patreon:111' });
+    expect(sent()).toEqual([expect.objectContaining({ creatorId: '111', postIds: ['500'] })]);
+
+    await store(worker, { watchlist: [{ ...watched('111', 'Mira'), autoDownload: true }] });
+    await send(page, 'watch:check');
+    await expect.poll(() => sent().length).toBe(2);
+    expect(sent()[1]).toMatchObject({ creatorId: '111', postIds: ['500'] });
+    expect(await jobList(page)).toEqual([]);
+  });
+});
+
+test.describe('woken by the browser itself', () => {
+  /** A worker that is still starting, with what it then does to tabs recorded. */
+  async function starting(
+    context: BrowserContext,
+    worker: Worker,
+    page: Page,
+    fire: 'shortcut' | 'notification',
+  ) {
+    await fillLog(worker);
+    await stopWorker(context, worker, page);
+    await wake(page);
+    await expect
+      .poll(
+        () =>
+          worker.evaluate((fire) => {
+            const g = globalThis as unknown as Kept & { __did: unknown[] };
+            if (g.__old || !chrome.storage.sync.onChanged.hasListeners()) return false;
+            g.__did = [];
+            const tabs = chrome.tabs as unknown as Record<string, unknown>;
+            tabs.sendMessage = async (_id: number, message: unknown) => void g.__did.push(message);
+            tabs.create = tabs.update = async (...args: unknown[]) => void g.__did.push(args);
+            if (fire === 'shortcut') chrome.commands.onCommand.dispatch('download-page');
+            else chrome.notifications.onClicked.dispatch('watch:1');
+            return true;
+          }, fire),
+        { intervals: [20] },
+      )
+      .toBe(true);
+    const did = () => worker.evaluate(() => (globalThis as unknown as { __did: unknown[] }).__did);
+    // Time enough to do it, were it not to wait.
+    await page.waitForTimeout(100);
+    const early = await did();
+    expect(await answer(page), 'still starting').toBe(false);
+    expect(early).toEqual([]);
+    await expect.poll(() => answer(page), { timeout: 20_000 }).toBe(true);
+    return did;
+  }
+
+  test('a shortcut waits until the extension has loaded', async ({
+    context,
+    worker,
+    extensionId,
+  }) => {
+    await backgroundReady(worker);
+    const page = await openDashboard(context, extensionId);
+    const did = await starting(context, worker, page, 'shortcut');
+    await expect.poll(did).toEqual([{ type: 'panel:quick-download' }]);
+  });
+
+  test('a notification waits until the extension has loaded', async ({
+    context,
+    worker,
+    extensionId,
+  }) => {
+    await backgroundReady(worker);
+    const page = await openDashboard(context, extensionId);
+    const did = await starting(context, worker, page, 'notification');
+    await expect.poll(async () => JSON.stringify(await did())).toContain('options.html#watchlist');
+  });
+});

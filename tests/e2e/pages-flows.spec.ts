@@ -8,7 +8,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import type { BrowserContext, Page, Worker } from '@playwright/test';
+import type { BrowserContext, Locator, Page, Worker } from '@playwright/test';
 import { fakeApp, paired } from './fake-app';
 import { CREATOR_URL, expect, POST_URL, test as base } from './fixtures';
 
@@ -1044,6 +1044,28 @@ test.describe('desktop app settings', () => {
     await expect(toast(page, 'Pawchive Downloader is not running')).toBeVisible();
   });
 
+  test('two programs answering as the app get no code, and it is said', async ({
+    context,
+    extensionId,
+  }) => {
+    const app = await fakeApp(context);
+    // Another one, on the next port.
+    await context.route(/^http:\/\/127\.0\.0\.1:49518\//, (route) =>
+      route.fulfill({
+        contentType: 'application/json',
+        headers: { 'Access-Control-Allow-Origin': '*' },
+        body: JSON.stringify({ app: 'Pawchive Downloader', version: '2.0.0', paired: false }),
+      }),
+    );
+    const page = await open(context, extensionId);
+    const section = page.locator('#s-app');
+    const code = section.getByRole('textbox', { name: 'Pairing code' });
+    await code.fill('123456');
+    await section.getByRole('button', { name: 'Pair', exact: true }).click();
+    await expect(toast(page, 'More than one program on this computer answers')).toBeVisible();
+    expect(app.calls.filter((c) => c.path === '/v1/pair')).toEqual([]);
+  });
+
   test('a refused question for access does not stop the pairing', async ({
     context,
     extensionId,
@@ -1570,4 +1592,57 @@ test("the popup's footer shrinks a long word instead of breaking it", async ({
   const label = page.locator('footer [data-fit]').nth(1);
   await expect(label).toHaveText('Beobachtungsliste');
   expect((await label.boundingBox())!.height).toBeLessThan(30);
+});
+
+test('the popup shows its own queue as well as a long one of the app', async ({
+  context,
+  worker,
+  extensionId,
+}) => {
+  const stats = { total: 4, done: 0, failed: 0, skipped: 0, cancelled: 0, active: 0 };
+  const jobs = (ids: string[]) =>
+    ids.map((id, i) =>
+      summary(id, 'queued', i, { stats: { ...stats, bytes: 0, totalBytes: 0, partial: 0 } }),
+    );
+  const app = await fakeApp(context, { jobs: jobs(['a', 'b', 'c', 'd', 'e']) });
+  await paired(worker, app);
+  const popup = await context.newPage();
+  // The browser's own queue, as the background would push it.
+  await popup.addInitScript(
+    (own) => {
+      chrome.runtime.connect = () => ({
+        onMessage: {
+          addListener: (listener: (event: unknown) => void) =>
+            void setTimeout(() => listener({ type: 'jobs', jobs: own })),
+        },
+        onDisconnect: { addListener: () => undefined },
+      });
+    },
+    jobs(['w', 'x', 'y', 'z']),
+  );
+  await popup.setViewportSize({ width: 400, height: 600 });
+  await popup.goto(popupUrl(extensionId));
+  const own = popup.locator('.jobs article.job');
+  const theirs = popup.locator('.app-jobs .row');
+  await expect(own).toHaveCount(4);
+  await expect(theirs).toHaveCount(4);
+  const queues = popup.locator('.queues');
+  const within = async (row: Locator) => {
+    const box = (await row.boundingBox())!;
+    const frame = (await queues.boundingBox())!;
+    return box.y >= frame.y - 1 && box.y + box.height <= frame.y + frame.height + 1;
+  };
+  // Each is reached by turning the wheel, one queue after the other.
+  await queues.hover();
+  for (const row of [...(await own.all()), ...(await theirs.all())]) {
+    await expect
+      .poll(async () => {
+        if (await within(row)) return true;
+        await popup.mouse.wheel(0, 60);
+        return false;
+      })
+      .toBe(true);
+  }
+  const footer = (await popup.locator('footer').boundingBox())!;
+  expect(footer.y + footer.height).toBeLessThanOrEqual(600);
 });

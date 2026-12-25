@@ -1,3 +1,4 @@
+import { NOT_A_FILE } from '../../lib/net/answer';
 import { ApiError } from '../../lib/pawchive/client';
 import { t } from './app.svelte';
 import { toast } from './toasts.svelte';
@@ -14,10 +15,16 @@ function describeStatus(status: number): string {
 const CODES: Array<[RegExp, string]> = [
   [/^nothing-found$/, 'error.nothingFound'],
   [/^NETWORK_TIMEOUT$/, 'error.timeout'],
-  [/^(NETWORK_|SERVER_UNREACHABLE)/, 'error.connection'],
+  [/^(NETWORK_|SERVER_UNREACHABLE|CRASH$|USER_SHUTDOWN$)/, 'error.connection'],
+  [/^Download interrupted$/, 'error.connection'],
   [/^(Failed to fetch|NetworkError|Load failed)/, 'error.unreachable'],
   [/^FILE_NO_SPACE$/, 'error.diskFull'],
-  [/^FILE_(ACCESS_DENIED|FAILED)$/, 'error.folder'],
+  [/^FILE_NAME_TOO_LONG$|invalid filename/i, 'error.fileName'],
+  [/^FILE_(VIRUS_INFECTED|BLOCKED|SECURITY_CHECK_FAILED)$/, 'error.blocked'],
+  [/^FILE_[A-Z_]+$/, 'error.folder'],
+  [/^No download link$/, 'error.noLink'],
+  [/^Cancelled in the browser$/, 'error.cancelled'],
+  [/^SERVER_[A-Z_]+$/, 'error.notSent'],
 ];
 
 /**
@@ -27,6 +34,9 @@ const CODES: Array<[RegExp, string]> = [
 export function describeText(raw: string): string {
   const status = /^HTTP (\d{3})$/.exec(raw)?.[1];
   if (status) return describeStatus(Number(status));
+  if (raw === 'SERVER_UNAUTHORIZED') return describeStatus(401);
+  if (raw === 'SERVER_FORBIDDEN') return describeStatus(403);
+  if (raw === NOT_A_FILE) return t('error.notSent');
   const code = CODES.find(([is]) => is.test(raw));
   return code ? t(code[1]) : raw;
 }

@@ -25,7 +25,8 @@ const RESERVED = /^(con|prn|aux|nul|com\d|lpt\d|conin\$|conout\$|clock\$)$/i;
 const SHELL_FILES = /^(desktop\.ini|thumbs\.db)$/i;
 // Extensions the shell treats as shortcuts or system hooks, and class ids
 // (`.{...}`); Chromium blocks them.
-const SHELL_EXTENSIONS = /\.(lnk|local|scf|url|desktop|sys|cpl|cfg|ini|\{[^.]*\})$/i;
+const SHELL_EXTENSIONS =
+  /\.(lnk|local|scf|url|website|desktop|library-ms|searchconnector-ms|search-ms|theme|themepack|pif|sys|cpl|cfg|ini|\{[^.]*\})$/i;
 
 export const MAX_SEGMENT_LENGTH = 120;
 export const MAX_PATH_LENGTH = 240;
@@ -68,7 +69,8 @@ const trimEnd = (value: string): string => trimTail(value, /[.\s]/u);
 function guard(input: string): string {
   let value = trimEnd(input);
   const stem = value.split('.')[0] as string;
-  if (RESERVED.test(stem) || SHELL_FILES.test(value)) value = `_${value}`;
+  // (`NUL .jpg` is the device, too, up to Windows 10.)
+  if (RESERVED.test(stem.trimEnd()) || SHELL_FILES.test(value)) value = `_${value}`;
   if (SHELL_EXTENSIONS.test(value)) value = `${value}_`;
   return value;
 }
