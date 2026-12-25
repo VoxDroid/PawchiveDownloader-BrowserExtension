@@ -166,7 +166,8 @@ test.describe('a tag page', () => {
     await expect(row).toContainText('#wip');
     await row.getByRole('button', { name: 'Download' }).click();
     await expect(toast(page, 'queue')).toBeVisible();
-    expect((await titles(page)).every((t) => t === 'Histy #wip')).toBe(true);
+    // (Its name is looked up first.)
+    await expect.poll(async () => [...new Set(await titles(page))]).toEqual(['Histy #wip']);
   });
 
   test('can be taken whole while the tag is still being looked up', async ({ context }) => {
