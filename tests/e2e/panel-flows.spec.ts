@@ -928,7 +928,7 @@ test.describe('creator page', () => {
 
     await panel.getByRole('button', { name: 'Load posts' }).click();
     await expect(panel.locator('.summary')).toContainText('Posts selected: 0 of 0, files: 0');
-    await expect(panel.getByText('No posts match these filters')).toBeVisible();
+    await expect(panel.getByRole('heading', { name: 'No posts here' })).toBeVisible();
     await expect(panel.getByRole('button', { name: 'Download 0 posts' })).toBeDisabled();
     expect(await recordedDownloads(worker)).toHaveLength(0);
   });
@@ -997,6 +997,39 @@ test.describe('errors on a post page', () => {
 });
 
 test.describe('errors on a creator page', () => {
+  test('a list that cannot be loaded anew stays, and it is said why', async ({ context }) => {
+    let broken = false;
+    await context.route(new RegExp(`^${API}/posts\\?`), (route) =>
+      broken ? json(route, {}, 503) : route.fallback(),
+    );
+    const { ui, panel } = await openCreator(context);
+    await panel.getByRole('button', { name: 'Load posts' }).click();
+    await expect(panel.locator('.post-row')).toHaveCount(2);
+    broken = true;
+    await panel.getByRole('button', { name: 'Reload posts' }).click();
+    await expect(ui.getByText('The server had a problem (HTTP 503)')).toBeVisible({
+      timeout: 20_000,
+    });
+    await expect(panel.locator('.post-row')).toHaveCount(2);
+    await expect(panel.getByRole('button', { name: 'Reload posts' })).toBeEnabled();
+  });
+
+  test('fits the narrowest phones', async ({ context }) => {
+    const { page, panel } = await openCreator(context);
+    await panel.getByRole('button', { name: 'Load posts' }).click();
+    await expect(panel.locator('.post-row')).toHaveCount(2);
+    await page.setViewportSize({ width: 320, height: 640 });
+    for (const what of ['.view', 'header'])
+      await expect
+        .poll(() =>
+          panel
+            .locator(what)
+            .first()
+            .evaluate((el) => el.scrollWidth - el.clientWidth),
+        )
+        .toBeLessThanOrEqual(0);
+  });
+
   for (const failure of FAILURES) {
     test(`${failure.name} while loading posts is explained, and Retry loads them`, async ({
       context,
@@ -1239,11 +1272,21 @@ test.describe('Kemono', () => {
     await panel.getByRole('checkbox', { name: /Save post text/ }).click();
 
     const dialog = ui.getByRole('dialog', { name: 'Kemono cannot send full files right now' });
-    await panel.getByRole('button', { name: 'Download 5 files' }).click();
+    const button = panel.getByRole('button', { name: 'Download 5 files' });
+    await button.press('Enter');
+    // While it asks, the button waits, and keeps the keyboard where it is.
+    await button.press('Enter');
     await expect(dialog).toBeVisible({ timeout: 15_000 });
     await expect(dialog).toContainText('kemono.cr');
+    // All of it is in reach on a phone held sideways, too.
+    const size = page.viewportSize()!;
+    await page.setViewportSize({ width: 800, height: 360 });
+    await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeInViewport({ ratio: 1 });
+    await expect(dialog.getByRole('heading')).toBeInViewport({ ratio: 1 });
+    await page.setViewportSize(size);
     await dialog.getByRole('button', { name: 'Cancel' }).click();
     await expect(dialog).toHaveCount(0);
+    await expect(button).toBeFocused();
     await expect(panel.locator('section.jobs')).toHaveCount(0);
     expect(await recordedDownloads(worker)).toHaveLength(0);
 

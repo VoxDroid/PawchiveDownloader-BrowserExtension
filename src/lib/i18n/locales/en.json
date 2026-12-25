@@ -583,5 +583,6 @@
   "links.notAdded_one": "{count} link could not be added: {error}",
   "watch.checkFailed_other": "Could not check {count} creators. Check the connection.",
   "links.notAdded_other": "{count} links could not be added. First problem: {error}",
-  "downloads.nothingHere": "No downloads of this kind"
+  "downloads.nothingHere": "No downloads of this kind",
+  "posts.none": "No posts here"
 }

@@ -187,9 +187,12 @@ function applyTheme(el: HTMLElement, attrs: ReturnType<typeof themeAttributes>):
   el.style.setProperty('--accent', attrs.accent);
 }
 
-/** Keeps an element's theme attributes in sync with settings. */
+/** Keeps an element's theme attributes and language in sync with settings. */
 export function themed(node: HTMLElement): void {
-  $effect(() => applyTheme(node, themeAttributes()));
+  $effect(() => {
+    applyTheme(node, themeAttributes());
+    node.lang = BCP47[app.locale];
+  });
 }
 
 /** For extension pages: themes <html> and #app, and sets the page language. */

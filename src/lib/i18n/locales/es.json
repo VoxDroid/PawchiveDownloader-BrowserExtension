@@ -621,5 +621,6 @@
   "links.notAdded_many": "No se pudieron añadir {count} enlaces. Primer problema: {error}",
   "watch.checkFailed_other": "No se pudieron comprobar {count} creadores. Revisa la conexión.",
   "links.notAdded_other": "No se pudieron añadir {count} enlaces. Primer problema: {error}",
-  "downloads.nothingHere": "No hay descargas de este tipo"
+  "downloads.nothingHere": "No hay descargas de este tipo",
+  "posts.none": "No hay publicaciones aquí"
 }

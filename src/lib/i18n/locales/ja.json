@@ -545,5 +545,6 @@
   "error.folder": "フォルダーに保存できません。",
   "watch.checkFailed_other": "{count} 人のクリエイターを確認できませんでした。接続を確認してください。",
   "links.notAdded_other": "{count} 件のリンクを追加できませんでした。最初の問題: {error}",
-  "downloads.nothingHere": "該当するダウンロードはありません"
+  "downloads.nothingHere": "該当するダウンロードはありません",
+  "posts.none": "投稿がありません"
 }

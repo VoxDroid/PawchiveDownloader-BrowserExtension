@@ -94,6 +94,9 @@
     translate: -50% -50%;
     z-index: 1001;
     width: min(440px, calc(100vw - 32px));
+    max-height: calc(100vh - 32px);
+    display: flex;
+    flex-direction: column;
     padding: 20px;
     border-radius: var(--radius-lg);
     background: var(--bg-elev);
@@ -107,17 +110,26 @@
     letter-spacing: -0.02em;
     line-height: 1.2;
     margin-bottom: 12px;
+    overflow-wrap: anywhere;
   }
   .body {
     color: var(--text-dim);
     font-size: var(--fs-md);
     display: grid;
     gap: 12px;
+    /* In a low window this scrolls and the buttons stay. The room at its
+       sides is for the outline of what has the focus. */
+    min-height: 0;
+    overflow-y: auto;
+    margin: 0 -20px;
+    padding: 4px 20px;
   }
   .actions {
     display: flex;
+    flex-wrap: wrap;
     justify-content: flex-end;
     gap: 8px;
-    margin-top: 20px;
+    flex: none;
+    margin-top: 16px;
   }
 </style>

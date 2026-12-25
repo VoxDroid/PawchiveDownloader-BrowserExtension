@@ -46,6 +46,22 @@ All notable changes to this project are documented here. The format follows
 - All files of a post go into one folder. A post with a long title and a file
   with a long name got a second, shortened folder.
 - The watchlist shows names whole where there is room for them.
+- What went wrong is said in plain words everywhere, in your language. Some
+  failures said nothing at all, and "Check all now" said "No new posts" when no
+  creator could be checked.
+- "Also forget downloaded files" no longer stays ticked after "Cancel", and the
+  keyboard gets to it.
+- The popup shows both queues, the browser's and the desktop app's, however
+  long they are. Several downloads in the app pushed the browser's own out.
+- **Phones and large text**: long names, titles and buttons stay on the screen
+  in the history, the favorites, the panel and the popup, and dialogs scroll in
+  a low window.
+- "Clear history" could not be read in the light themes. Times like "now" go
+  on, and the bar of something that takes its time moves.
+- "Reload posts" says when it fails, and a creator without posts says so.
+- For keyboards and screen readers: the boxes on the site's posts name their
+  post and say whether it is picked, a button keeps the keyboard's place while
+  it works, and themes and accents say which is chosen.
 - The watchlist finds posts the site adds late, under an older date than posts
   already there. When a creator with more than one page of posts changes, up to
   four further pages are read, at most once a day. With automatic downloads

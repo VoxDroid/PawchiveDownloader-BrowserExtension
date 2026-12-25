@@ -659,5 +659,6 @@
   "links.notAdded_many": "Не удалось добавить {count} ссылок. Первая ошибка: {error}",
   "watch.checkFailed_other": "Не удалось проверить {count} автора. Проверьте подключение.",
   "links.notAdded_other": "Не удалось добавить {count} ссылки. Первая ошибка: {error}",
-  "downloads.nothingHere": "Таких загрузок нет"
+  "downloads.nothingHere": "Таких загрузок нет",
+  "posts.none": "Здесь нет публикаций"
 }

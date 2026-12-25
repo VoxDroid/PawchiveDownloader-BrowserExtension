@@ -304,9 +304,14 @@ test.describe('pages that are neither a post nor a creator', () => {
     await expect(panel.getByText('Turn on selection, then click posts')).toBeVisible();
     await expect(panel.getByText('2 posts on this page')).toBeVisible();
     await expect(page.locator('.pdl-card-check')).toHaveCount(2);
+    // Each box says which post it is for, and whether it is picked.
+    const boxes = page.locator('.pdl-card-check');
+    await expect(boxes.last()).toHaveAttribute('aria-label', /: 900001$/);
+    await expect(boxes.first()).toHaveAttribute('aria-pressed', 'false');
 
     await panel.getByRole('switch', { name: 'Select posts on the page' }).click();
     await pick(page, '175580645');
+    await expect(boxes.first()).toHaveAttribute('aria-pressed', 'true');
     await panel.getByRole('button', { name: 'Download 1 post' }).click();
     await expect(ui.getByText('Added 1 post to the queue')).toBeVisible();
     // A single post's job is named after it.

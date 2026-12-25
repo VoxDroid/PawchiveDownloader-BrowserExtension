@@ -48,6 +48,9 @@ function cardRef(card: HTMLElement): (PostRef & { title: string }) | null {
   return { service: qualify(site, service), creatorId: user, postId: id, title };
 }
 
+const nameOf = (card: HTMLElement) =>
+  card.querySelector('.post-card__header')?.textContent?.trim() || card.dataset.id;
+
 function checkSvg(): SVGSVGElement {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.setAttribute('viewBox', '0 0 16 16');
@@ -72,6 +75,8 @@ export interface CardController {
   scan(): void;
   setSelecting(on: boolean): void;
   sync(): void;
+  /** What the selection boxes are called, in the language chosen now. */
+  relabel(label: string): void;
   markDownloaded(enabled: boolean, label: string): Promise<void>;
   /** Marks the posts opened before (read markers). */
   markRead(enabled: boolean, label: string): Promise<void>;
@@ -141,7 +146,6 @@ export function createCardController(selectLabel: string): CardController {
       const button = document.createElement('button');
       button.type = 'button';
       button.className = CHECK;
-      button.setAttribute('aria-label', selectLabel);
       button.append(checkSvg());
       card.prepend(own(button));
     } else {
@@ -178,8 +182,19 @@ export function createCardController(selectLabel: string): CardController {
 
   function sync() {
     document.documentElement.classList.toggle('pdl-selecting', page.selecting);
-    for (const [key, card] of elements)
-      card.classList.toggle('pdl-selected', Boolean(page.selected[key]));
+    for (const [key, card] of elements) {
+      const on = Boolean(page.selected[key]);
+      card.classList.toggle('pdl-selected', on);
+      for (const box of card.querySelectorAll(`:scope > .${CHECK}`)) {
+        box.setAttribute('aria-pressed', String(on));
+        box.setAttribute('aria-label', `${selectLabel}: ${nameOf(card)}`);
+      }
+    }
+  }
+
+  function relabel(label: string) {
+    selectLabel = label;
+    sync();
   }
 
   /**
@@ -262,6 +277,7 @@ export function createCardController(selectLabel: string): CardController {
   return {
     scan,
     sync,
+    relabel,
     observe,
     setSelecting(on: boolean) {
       page.selecting = on;

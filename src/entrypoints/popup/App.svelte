@@ -252,29 +252,30 @@
     </button>
   {/if}
 
-  <AppJobs />
-
-  <section class="jobs">
-    <div class="jobs-head">
-      <h2>{t('nav.downloads')}</h2>
-      {#if totals.active > 0}
-        <span class="mono-num muted">
-          {t('popup.active', {
-            count: totals.running,
-          })}{#if totals.speed > 0}{`, ${fmt.bytes(totals.speed)}/s`}{/if}
-        </span>
-      {/if}
-    </div>
-    {#if jobs.length === 0}
-      <p class="empty muted">{t('popup.noJobs')}</p>
-    {:else}
-      <div class="job-list">
-        {#each jobs as job (job.id)}
-          <JobCard {job} compact />
-        {/each}
+  <div class="queues">
+    <section class="jobs">
+      <div class="jobs-head">
+        <h2>{t('nav.downloads')}</h2>
+        {#if totals.active > 0}
+          <span class="mono-num muted">
+            {t('popup.active', {
+              count: totals.running,
+            })}{#if totals.speed > 0}{`, ${fmt.bytes(totals.speed)}/s`}{/if}
+          </span>
+        {/if}
       </div>
-    {/if}
-  </section>
+      {#if jobs.length === 0}
+        <p class="empty muted">{t('popup.noJobs')}</p>
+      {:else}
+        <div class="job-list">
+          {#each jobs as job (job.id)}
+            <JobCard {job} compact />
+          {/each}
+        </div>
+      {/if}
+    </section>
+    <AppJobs />
+  </div>
 
   <footer use:fitText={t('popup.folder')}>
     <button type="button" onclick={() => dashboard('history')}>
@@ -343,6 +344,7 @@
   .ctx,
   .ctx-actions {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 3px;
   }
   .row {
@@ -352,8 +354,12 @@
   .row > :global(.btn) {
     min-width: 0;
   }
+  .phone .row > :global(.btn) {
+    padding-inline: 10px;
+  }
   .row > :global(.btn > .label) {
     white-space: normal;
+    hyphens: auto;
     line-height: 1.15;
   }
   .news {
@@ -375,11 +381,13 @@
   .news span {
     flex: 1;
   }
-  .jobs {
+  /* Both queues, the browser's and the app's, scroll as one. */
+  .queues {
     flex: 1;
-    min-height: 0;
-    display: flex;
-    flex-direction: column;
+    min-height: 120px;
+    overflow-y: auto;
+  }
+  .jobs {
     padding: 0 var(--pad) 8px;
   }
   .jobs-head {
@@ -396,8 +404,6 @@
   }
   .job-list {
     display: grid;
-    overflow-y: auto;
-    max-height: 260px;
   }
   .empty {
     padding: 4px 0 16px;

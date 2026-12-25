@@ -545,5 +545,6 @@
   "error.folder": "该文件夹无法写入。",
   "watch.checkFailed_other": "有 {count} 位创作者无法检查。请检查网络连接。",
   "links.notAdded_other": "{count} 个链接无法添加。第一个问题：{error}",
-  "downloads.nothingHere": "没有这类下载"
+  "downloads.nothingHere": "没有这类下载",
+  "posts.none": "这里没有帖子"
 }

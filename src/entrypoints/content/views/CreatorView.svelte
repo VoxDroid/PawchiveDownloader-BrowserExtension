@@ -159,7 +159,11 @@
       selected = new Set(all.filter((p) => p.files.length > 0).map((p) => p.id));
       void refreshKnown();
     } catch (error) {
-      if (!signal.aborted) scanError = describeError(error);
+      if (!signal.aborted) {
+        scanError = describeError(error);
+        // (A list that is there stays, and a note says it.)
+        if (posts) toast(scanError, 'error');
+      }
     } finally {
       // Another look-up started since: the bar is its own.
       if (controller.signal === signal) scanning = false;
@@ -457,7 +461,13 @@
           active={showFilters || activeFilters > 0}
           onclick={() => (showFilters = !showFilters)}
         />
-        <IconButton icon="sync" label={t('creator.rescan')} tipSide="left" onclick={scan} />
+        <IconButton
+          icon="sync"
+          label={t('creator.rescan')}
+          tipSide="left"
+          disabled={scanning}
+          onclick={scan}
+        />
       </div>
       {#if showFilters}
         <div class="filters" transition:slide={{ duration: 200 }}>
@@ -540,7 +550,7 @@
           >
             <Checkbox
               checked={selected.has(post.id)}
-              label={post.title}
+              label={post.title || t('common.untitled')}
               onchange={(_, e) => toggle(post, index, e)}
             />
             <div class="post-main">
@@ -573,7 +583,11 @@
           </div>
         {/snippet}
         {#snippet empty()}
-          <Empty compact icon="search" title={t('creator.noMatches')} />
+          <Empty
+            compact
+            icon="search"
+            title={t(posts?.length ? 'creator.noMatches' : 'posts.none')}
+          />
         {/snippet}
       </VirtualList>
     </div>
@@ -661,6 +675,7 @@
     align-items: baseline;
     max-width: 100%;
     padding: 4px 0;
+    overflow-wrap: anywhere;
     color: var(--text);
     font-weight: 700;
     text-decoration: none;
@@ -709,6 +724,7 @@
   }
   .list-tools {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 12px;
     flex: none;
   }
@@ -719,6 +735,7 @@
   }
   .search-row > :global(.field) {
     flex: 1;
+    min-width: 0;
   }
   .filters {
     display: grid;
@@ -785,6 +802,8 @@
     font-weight: 700;
   }
   .post-meta {
+    white-space: nowrap;
+    overflow: hidden;
     display: flex;
     align-items: center;
     gap: 14px;

@@ -241,6 +241,25 @@
   --h: 60px;
   padding-inline: 28px;
 }
+/* No button is wider than its place, however long its words or large the
+   text: on narrow screens they go on in a second line. */
+:is(#app, #pdl-shell)[data-look] .btn {
+  max-width: 100%;
+}
+@media (max-width: 760px) {
+  #app[data-look] {
+    overflow-wrap: anywhere;
+  }
+  :is(#app, #pdl-shell)[data-look] .btn {
+    height: auto;
+    min-height: var(--h);
+    padding-block: 4px;
+  }
+  :is(#app, #pdl-shell)[data-look] .btn > .label {
+    white-space: normal;
+    line-height: 1.15;
+  }
+}
 /* A solid button shows what it does beside the word; words alone stay words. */
 :is(#app, #pdl-shell)[data-look] .btn > .icon {
   font-size: 22px;

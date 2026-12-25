@@ -82,6 +82,7 @@
     void Object.keys(page.selected).length;
     cards?.sync();
   });
+  $effect(() => cards?.relabel(t('select.card')));
 
   $effect(() => {
     if (!app.settings.cardSelectors && page.selecting) cards?.setSelecting(false);

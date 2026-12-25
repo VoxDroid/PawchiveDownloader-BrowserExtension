@@ -583,5 +583,6 @@
   "links.notAdded_one": "{count} Link konnte nicht hinzugefügt werden: {error}",
   "watch.checkFailed_other": "{count} Creator konnten nicht geprüft werden. Prüfe die Verbindung.",
   "links.notAdded_other": "{count} Links konnten nicht hinzugefügt werden. Erstes Problem: {error}",
-  "downloads.nothingHere": "Keine Downloads dieser Art"
+  "downloads.nothingHere": "Keine Downloads dieser Art",
+  "posts.none": "Hier gibt es keine Beiträge"
 }

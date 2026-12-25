@@ -545,5 +545,6 @@
   "error.folder": "폴더에 파일을 저장할 수 없습니다.",
   "watch.checkFailed_other": "크리에이터 {count}명을 확인하지 못했습니다. 연결을 확인하세요.",
   "links.notAdded_other": "링크 {count}개를 추가하지 못했습니다. 첫 번째 문제: {error}",
-  "downloads.nothingHere": "해당하는 다운로드가 없습니다"
+  "downloads.nothingHere": "해당하는 다운로드가 없습니다",
+  "posts.none": "게시물이 없습니다"
 }

@@ -1346,6 +1346,31 @@ test.describe('popup: the desktop app queue', () => {
     await expect(section.locator('.title')).toHaveText(['Job later']);
   });
 
+  test('keeps every button within reach, however long both queues are', async ({
+    context,
+    worker,
+    extensionId,
+  }) => {
+    const broken = summary('app-9', 'done', 90);
+    broken.stats.failed = 2;
+    const app = await fakeApp(context, { jobs: [...appJobs(), broken] });
+    await paired(worker, app);
+    const popup = await context.newPage();
+    await popup.setViewportSize({ width: 400, height: 600 });
+    await popup.goto(popupUrl(extensionId));
+    const rows = popup.locator('.app-jobs .row');
+    await expect(rows).toHaveCount(4);
+    await expect(popup.locator('.app-jobs')).toContainText('Completed with errors');
+    const box = async (what: string) => (await popup.locator(what).boundingBox())!;
+    const footer = await box('footer');
+    expect(footer.y + footer.height).toBeLessThanOrEqual(600);
+    const queues = await box('.queues');
+    expect(queues.height).toBeGreaterThanOrEqual(120);
+    await rows.last().scrollIntoViewIfNeeded();
+    const last = (await rows.last().boundingBox())!;
+    expect(last.y + last.height).toBeLessThanOrEqual(queues.y + queues.height + 1);
+  });
+
   test('leaves the queue out when it cannot be read', async ({ context, worker, extensionId }) => {
     const app = await fakeApp(context, { jobs: appJobs() });
     await paired(worker, app);
@@ -1365,4 +1390,98 @@ test.describe('popup: the desktop app queue', () => {
     await expect(blind.locator('.app-jobs')).toHaveCount(0);
     expect(await sent(blind, 'bridge:jobs')).toHaveLength(0);
   });
+});
+
+// ------------------------------------------------- what goes wrong is said
+
+test.describe('what goes wrong', () => {
+  test('is said on every page, and the page goes on', async ({ context, extensionId }) => {
+    const down = { fail: 'HTTP 503' };
+    const page = await openDashboard(context, extensionId, 'watchlist', interceptMessages);
+    const said = toast(page, 'The server had a problem (HTTP 503)');
+    const fails = async (rule: string, act: () => Promise<unknown>) => {
+      await setRules(page, { [rule]: down });
+      await act();
+      await expect(said).toBeVisible();
+      await said.getByRole('button', { name: 'Close' }).click();
+      await expect(said).toHaveCount(0);
+      await setRules(page, {});
+    };
+    const button = (name: string) => page.getByRole('button', { name, exact: true });
+    const load = async (name: string) =>
+      (await picker(page, () => button(name).click())).setFiles(textFile('l.txt', CREATOR_URL));
+
+    await page.getByRole('textbox', { name: 'Creator link' }).fill(CREATOR_URL);
+    await fails('watch:import', () => button('Watch').click());
+    await fails('watch:import', () => load('Import'));
+    await button('Watch').click();
+    await expect(page.locator('article.card')).toHaveCount(1);
+    await fails('watch:check', () => button('Check all now').click());
+    await setRules(page, { 'watch:check': { data: { found: 0, failed: 1 } } });
+    await button('Check all now').click();
+    await expect(toast(page, 'Could not check 1 creator')).toBeVisible();
+    // Some of a list may not be found out.
+    const data = { added: 0, failed: 2, error: 'Failed to fetch' };
+    await setRules(page, { 'watch:import': { data } });
+    await load('Import');
+    await expect(toast(page, '2 links could not be added')).toBeVisible();
+    await page.getByRole('textbox', { name: 'Creator link' }).fill('x');
+    await setRules(page, { 'watch:import': { data: { added: 0, failed: 1 } } });
+    await button('Watch').click();
+    await expect(toast(page, '1 link could not be added')).toBeVisible();
+    await fails('watch:remove', async () => {
+      await button('Remove').click();
+      await page.getByRole('dialog').getByRole('button', { name: 'Remove' }).click();
+    });
+
+    await page.locator('nav.frame a[href="#favorites"]').click();
+    const field = page
+      .getByRole('textbox', { name: 'Post or creator link' })
+      .or(page.getByPlaceholder(/Paste/));
+    await field.first().fill(CREATOR_URL);
+    await fails('favorites:import', () => button('Add to favorites').click());
+    await fails('favorites:import', () => load('Import'));
+    await button('Add to favorites').click();
+    await expect(page.locator('li.row')).toHaveCount(1);
+    await fails('jobs:start', () => button('Download').click());
+    const note = page.locator('li.row').getByRole('textbox');
+    await note.fill('for later');
+    await fails('favorites:update', () => note.blur());
+    await fails('favorites:remove', () => button('Remove from favorites').click());
+    await page.getByRole('searchbox').fill('nothing like it');
+    await expect(page.getByRole('heading', { name: 'Nothing matches your search' })).toBeVisible();
+
+    await restoreHistory(page, [entry('old')]);
+    await page.locator('nav.frame a[href="#history"]').click();
+    await expect(page.locator('article.row')).toHaveCount(1);
+    await fails('history:remove', () => button('Remove').click());
+    const dialog = page.getByRole('dialog');
+    await button('Clear history').click();
+    await fails('history:clear', () =>
+      dialog.getByRole('button', { name: 'Clear history' }).click(),
+    );
+    await expect(dialog.getByRole('button', { name: 'Clear history' })).toBeEnabled();
+  });
+});
+
+test('what is ticked for clearing the history is not kept for the next time', async ({
+  context,
+  extensionId,
+}) => {
+  const page = await openDashboard(context, extensionId, 'history');
+  await restoreHistory(page, [entry('old')]);
+  await page.reload();
+  const open = page.getByRole('button', { name: 'Clear history' }).first();
+  await open.click();
+  const dialog = page.getByRole('dialog');
+  const box = dialog.getByRole('checkbox');
+  // The keyboard gets to it, and ticks it.
+  for (let i = 0; i < 4 && !(await box.evaluate((el) => el === document.activeElement)); i += 1)
+    await page.keyboard.press('Tab');
+  await page.keyboard.press('Space');
+  await expect(box).toBeChecked();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await open.click();
+  await expect(box).not.toBeChecked();
 });

@@ -416,6 +416,10 @@
   }
   /* Narrow windows: the buttons get the picture's room, too. */
   @media (max-width: 560px) {
+    .name {
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
     .card > .bottom {
       grid-column: 1 / -1;
     }
