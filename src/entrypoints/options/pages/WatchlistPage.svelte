@@ -92,11 +92,10 @@
     }
   }
 
-  // The creator whose new posts are being queued: a double click queues once.
-  let queuing: string | null = null;
+  /** The creator whose new posts are being queued. */
+  let queuing = $state<string | null>(null);
 
   async function downloadNew(entry: WatchEntry) {
-    if (queuing === entry.key) return;
     queuing = entry.key;
     try {
       const result = await call('watch:download-new', { key: entry.key });
@@ -236,7 +235,12 @@
             />
           </div>
           {#if entry.newPosts.length}
-            <Button variant="primary" icon="download" onclick={() => downloadNew(entry)}>
+            <Button
+              variant="primary"
+              icon="download"
+              loading={queuing === entry.key}
+              onclick={() => downloadNew(entry)}
+            >
               {t('watch.downloadNew', { count: entry.newPosts.length })}
             </Button>
           {/if}

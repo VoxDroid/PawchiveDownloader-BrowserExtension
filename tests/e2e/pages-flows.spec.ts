@@ -534,7 +534,10 @@ test.describe('history page', () => {
   }) => {
     const page = await openDashboard(context, extensionId, 'history');
     await restoreHistory(page, [
-      entry('partly', { files: { done: 1, failed: 2, skipped: 3 }, errors: ['boom'] }),
+      entry('partly', {
+        files: { done: 1, failed: 2, skipped: 3 },
+        errors: ['boom', 'a.png: HTTP 404', 'b: odd'],
+      }),
       entry('broke', { status: 'failed', files: { done: 0, failed: 1, skipped: 0 } }),
       entry('stopped', { status: 'cancelled' }),
       entry('nameless', { title: '', creator: null, startedAt: null }),
@@ -546,6 +549,9 @@ test.describe('history page', () => {
     await expect(row('partly').locator('.status')).toHaveText('Completed with errors');
     await expect(row('partly')).toContainText('2 failed');
     await expect(row('partly')).toContainText('3 skipped');
+    await row('partly').locator('summary').click();
+    await expect(row('partly')).toContainText('a.png: Not on the server (HTTP 404)');
+    await expect(row('partly')).toContainText('b: odd');
     await expect(row('broke').locator('.status')).toHaveText('Failed');
     await expect(row('stopped').locator('.status')).toHaveText('Cancelled');
     await expect(page.locator('article.row').filter({ hasText: 'Untitled' })).toHaveCount(1);
@@ -1135,6 +1141,20 @@ test.describe('popup', () => {
     await expect(popup.getByRole('button', { name: 'Watch', exact: true })).toHaveCount(0);
   });
 
+  test('does one thing at a time', async ({ context, extensionId }) => {
+    const { popup } = await popupOver(context, extensionId, POST_URL, (p) =>
+      interceptMessages(p, { 'jobs:start': { hold: true } }),
+    );
+    await popup.getByRole('button', { name: 'Download this post' }).click();
+    await popup.getByRole('button', { name: 'Watch', exact: true }).click();
+    expect(await sent(popup, 'watch:add')).toHaveLength(0);
+    await setRules(popup, { 'watch:add': { fail: 'HTTP 503' } });
+    await release(popup);
+    await expect(toast(popup, 'Added the post to the queue')).toBeVisible();
+    await popup.getByRole('button', { name: 'Watch', exact: true }).click();
+    await expect(toast(popup, 'The server had a problem (HTTP 503)')).toBeVisible();
+  });
+
   test('on a page it may not read, offers to open Pawchive', async ({ context, extensionId }) => {
     await context.route('https://example.com/', (route) =>
       route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><p>x</p>' }),
@@ -1462,6 +1482,33 @@ test.describe('what goes wrong', () => {
     );
     await expect(dialog.getByRole('button', { name: 'Clear history' })).toBeEnabled();
   });
+});
+
+test('new posts that cannot be queued stay, and it is said why', async ({
+  context,
+  extensionId,
+}) => {
+  const watched = {
+    key: 'patreon:7',
+    service: 'patreon',
+    creatorId: '7',
+    name: 'Histy',
+    addedAt: 1,
+    lastCheckedAt: 1,
+    seenIds: ['1'],
+    newPosts: [{ id: '2', title: 'Fresh', published: null }],
+    error: null,
+    autoDownload: false,
+  };
+  const page = await openDashboard(context, extensionId, 'watchlist', (p) =>
+    interceptMessages(p, {
+      'watch:list': { data: [watched] },
+      'watch:download-new': { fail: 'HTTP 503' },
+    }),
+  );
+  await page.getByRole('button', { name: /^Download 1 new post/ }).click();
+  await expect(toast(page, 'The server had a problem (HTTP 503)')).toBeVisible();
+  await expect(page.locator('article.card')).toHaveCount(1);
 });
 
 test('what is ticked for clearing the history is not kept for the next time', async ({

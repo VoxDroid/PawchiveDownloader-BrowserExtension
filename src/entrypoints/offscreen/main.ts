@@ -57,6 +57,7 @@ async function run(runId: string, spec: Extract<OffscreenMessage, { type: 'zip:r
         parts: result.parts.map((part) => ({
           url: URL.createObjectURL(part.blob),
           size: part.size,
+          names: part.names,
         })),
       },
     };

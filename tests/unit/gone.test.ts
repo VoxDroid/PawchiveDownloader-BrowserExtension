@@ -16,12 +16,16 @@ function memory(start: GoneFile[] = [], now = () => 1000) {
 
 describe('the memory of files that are gone', () => {
   it('keys a file by content, and a thumbnail or unnamed one by address', () => {
-    expect(goneKey('abc', 'https://n1.pawchive.pw/data/a.png?f=a.png')).toBe('abc');
-    expect(goneKey(null, 'https://n1.pawchive.pw/data/a.png?f=a.png')).toBe(
+    expect(goneKey('patreon', 'abc', 'https://n1.pawchive.pw/data/a.png?f=a.png')).toBe(
+      'pawchive:abc',
+    );
+    // What one site lost, another may still have.
+    expect(goneKey('patreon@kemono', 'abc', 'https://n1.kemono.cr/data/a.png')).toBe('kemono:abc');
+    expect(goneKey('patreon', null, 'https://n1.pawchive.pw/data/a.png?f=a.png')).toBe(
       'https://n1.pawchive.pw/data/a.png',
     );
     const thumbnail = 'https://img.pawchive.pw/thumbnail/data/a.png';
-    expect(goneKey('abc', thumbnail)).toBe(thumbnail);
+    expect(goneKey('patreon', 'abc', thumbnail)).toBe(thumbnail);
   });
 
   it('forgets after a week', async () => {
@@ -104,7 +108,7 @@ describe('downloading files that are gone', () => {
     await fail(h);
     expect(first.items[0]).toMatchObject({ status: 'failed', error: 'HTTP 404', gone: true });
     expect(h.statusOf).toHaveBeenCalledWith(file.url);
-    expect(h.goneList().map((f) => f.key)).toEqual([file.hash]);
+    expect(h.goneList().map((f) => f.key)).toEqual([`pawchive:${file.hash}`]);
     // Not tried again by itself.
     expect(h.engine.autoRetry(0, 3)).toBe(0);
 
@@ -177,7 +181,7 @@ describe('downloading files that are gone', () => {
     expect(h.downloads.running[0]!.url).toBe(file.thumbnailUrl);
     // A preview that is gone as well goes by its own address.
     await fail(h);
-    expect(h.goneList().map((f) => f.key)).toEqual([file.hash, file.thumbnailUrl]);
+    expect(h.goneList().map((f) => f.key)).toEqual([`pawchive:${file.hash}`, file.thumbnailUrl]);
     expect(job.items[0]).toMatchObject({
       status: 'failed',
       path: expect.not.stringContaining('_preview'),
@@ -199,18 +203,19 @@ describe('downloading files that are gone', () => {
     })) as never);
     const zipped: JobRequest = {
       kind: 'posts',
-      posts: [{ post, fileIndexes: [1, 2] }],
+      // The third file comes: an archive is made, and lists the others beside it.
+      posts: [{ post, fileIndexes: [1, 2, 3] }],
       options: { saveContent: 'txt', thumbnailFallback: false, mode: 'zip' },
     };
     const first = await start(h, zipped);
     h.downloads.finishAll();
     await settle();
-    expect(h.goneList().map((f) => f.key)).toEqual([file.hash]);
+    expect(h.goneList().map((f) => f.key)).toEqual([`pawchive:${file.hash}`]);
     expect(first.items.filter((i) => i.gone)).toHaveLength(1);
 
     const second = await start(h, zipped);
     const spec = (h.zip.run.mock.calls[1] as unknown as [{ entries: Array<{ name: string }> }])[0];
-    expect(spec.entries).toHaveLength(2);
+    expect(spec.entries).toHaveLength(3);
     h.downloads.finishAll();
     await settle();
     expect(second.items.at(-1)).toMatchObject({ status: 'skipped', skipReason: 'gone' });

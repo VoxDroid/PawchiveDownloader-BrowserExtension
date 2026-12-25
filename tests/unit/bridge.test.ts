@@ -163,7 +163,9 @@ describe('pairing', () => {
     await bridge.pair('123456', 'x');
     fake.calls.length = 0;
     await bridge.checkIn();
+    // Asked without the token first; this app gives no proofs, so it is shown it.
     expect(fake.calls).toEqual([
+      { url: '/v1/hello', method: 'GET', auth: null, body: undefined },
       { url: '/v1/hello', method: 'GET', auth: `Bearer ${'f'.repeat(64)}`, body: undefined },
     ]);
   });
@@ -201,9 +203,9 @@ describe('using the app', () => {
     await bridge.pair('123456', 'x');
     fake.token = 'revoked-in-the-app';
     await expect(bridge.jobs()).rejects.toMatchObject({ code: 'not-paired' });
-    // The dead pairing is forgotten, so Settings offers to pair again; the
-    // app is still known to run on its port.
-    expect(state()).toMatchObject({ token: null, pairedAt: null, port: 49517 });
+    // Settings offers to pair again, and the app is still known to run on its
+    // port. The token stays: what answered may be another's app.
+    expect(state()).toMatchObject({ token: 'f'.repeat(64), port: 49517 });
     expect(await bridge.status()).toMatchObject({ running: true, paired: false });
   });
 
@@ -340,7 +342,14 @@ describe('answers the bridge cannot use', () => {
   it('looks for the app first when no port is remembered', async () => {
     const { bridge, paths } = answering(() => Response.json([]), { ...EMPTY_BRIDGE, token: 't' });
     await bridge.jobs();
-    expect(paths).toEqual(['49517/v1/hello', '49517/v1/jobs']);
+    // All ports at once, then the token for the first app, and the request.
+    expect(paths).toEqual([
+      '49517/v1/hello',
+      '49518/v1/hello',
+      '49519/v1/hello',
+      '49517/v1/hello',
+      '49517/v1/jobs',
+    ]);
   });
 
   it('reports a network failure when the app says hello but nothing more', async () => {
@@ -418,7 +427,8 @@ describe('an app that does not answer', () => {
       });
       let running: boolean | undefined;
       void bridge.status().then((s) => (running = s.running));
-      await vi.advanceTimersByTimeAsync(3 * 200 - 1);
+      // The ports are asked at the same time.
+      await vi.advanceTimersByTimeAsync(200 - 1);
       expect(running).toBeUndefined();
       await vi.advanceTimersByTimeAsync(1);
       expect(running).toBe(false);

@@ -4,7 +4,7 @@
  * files there instead of attaching them. A port of the desktop app's
  * `links.rs`, so both find exactly the same links.
  */
-import { htmlToText } from './text';
+import { htmlToText, trimTail } from './text';
 
 /** Hosts that serve downloads. Matched against the end of the host name. */
 const FILE_HOSTS: readonly string[] = [
@@ -109,10 +109,8 @@ export function appCanDownload(link: string): boolean {
 }
 
 function clean(raw: string): URL | null {
-  const text = raw
-    .trim()
-    .replace(/&amp;/g, '&')
-    .replace(/[.,;:!?>]+$/, '');
+  // The punctuation of the sentence around it is not part of the address.
+  const text = trimTail(raw.trim().replace(/&amp;/g, '&'), /[.,;:!?>]/);
   try {
     const url = new URL(text);
     return url.protocol === 'http:' || url.protocol === 'https:' ? url : null;
@@ -126,8 +124,10 @@ function clean(raw: string): URL | null {
  * space ("mega.nz/file/ID #KEY") or label it ("Key: KEY"). 22 characters for
  * a folder, 43 for a file. Same rule as the desktop app.
  */
+// Spaces and colons before the label and behind it are two runs that only a
+// label or a `=` divides: a text of spaces is not tried every way apart.
 const MEGA_KEY_AFTER_RE =
-  /^[\s:：]*(?:(?:decryption\s+)?key|キー|復号キー|密钥|密鑰|키)?[\s:：=]*[#!]?([A-Za-z0-9_-]{43}|[A-Za-z0-9_-]{22})(?:[^A-Za-z0-9_-]|$)/i;
+  /^[\s:：]*(?:(?:(?:decryption\s+)?key|キー|復号キー|密钥|密鑰|키)[\s:：=]*|=[\s:：=]*)?[#!]?([A-Za-z0-9_-]{43}|[A-Za-z0-9_-]{22})(?:[^A-Za-z0-9_-]|$)/i;
 
 function isMega(url: URL): boolean {
   return ['mega.nz', 'mega.co.nz', 'mega.io'].includes(

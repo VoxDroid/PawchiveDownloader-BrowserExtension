@@ -126,6 +126,36 @@ test.describe("a creator's posts", () => {
     expect(file!.lines.join()).toContain('extra.png');
   });
 
+  test('are read in full where the list cuts the text short', async ({ context, worker }) => {
+    await context.route(new RegExp(`^${API}/posts\\?`), (route) =>
+      json(route, [
+        {
+          ...POST,
+          id: '1',
+          content: undefined,
+          substring: 'A story that is long, '.repeat(3),
+          attachments: [],
+        },
+      ]),
+    );
+    // A picture that is only in the text, further down than the list goes.
+    await context.route(`${API}/post/1`, (route) =>
+      json(route, {
+        ...POST,
+        id: '1',
+        content: `<img src="/data${EXTRA.path}">`,
+        attachments: [],
+      }),
+    );
+    const { ui, panel } = await openPanel(context, CREATOR_URL);
+    await panel.getByRole('button', { name: 'Load posts' }).click();
+    await expect(panel.locator('.post-row')).toHaveCount(1);
+    await panel.getByRole('button', { name: 'Save file links' }).click();
+    // The picture was found: named as left out, having no address on a server.
+    await expect(ui.getByText(/Left out 1 preview-only file/)).toBeVisible();
+    expect(await saved(worker)).toHaveLength(1);
+  });
+
   test('save what there is when a post cannot be read, and say so', async ({ context }) => {
     const { ui, save } = await serve(context, (route) => json(route, {}, 404));
     await save.click();

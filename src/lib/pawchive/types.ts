@@ -90,6 +90,8 @@ export interface Post {
   prevId: string | null;
   /** Listings leave out some files (without a path); the full post has them. */
   incomplete: boolean;
+  /** Listings of Kemono and Coomer have only the start of the text. */
+  partial?: boolean;
   /**
    * Links to outside file hosts (Mega, Google Drive...) found in the text, and
    * the embedded video or page.

@@ -1,5 +1,5 @@
 import type { PostFile, RelayLink } from './types';
-import { decodeEntities as decode } from './text';
+import { anchors, decodeEntities as decode, tags } from './text';
 import { canonicalPath, isSiteHost } from './urls';
 
 /**
@@ -12,9 +12,8 @@ import { canonicalPath, isSiteHost } from './urls';
  * worker, which has no DOMParser.
  */
 
-const ANCHOR_RE = /<a\b([^>]*)>([\s\S]*?)<\/a>/gi;
-const ATTR_RE = /([:\w-]+)\s*=\s*("([^"]*)"|'([^']*)'|([^\s>]+))/g;
-const IMG_RE = /<img\b([^>]*)>/i;
+// A name is only read from its first letter on, so a long word is read once.
+const ATTR_RE = /(?<![:\w-])([:\w-]+)\s*=\s*("([^"]*)"|'([^']*)'|([^\s>]+))/g;
 
 function attributes(source: string): Record<string, string> {
   const attrs: Record<string, string> = {};
@@ -63,16 +62,18 @@ function lastSegment(url: string): string {
 
 export function parseRelayLinks(html: string): RelayIndex {
   const index: RelayIndex = { byPath: new Map(), byName: new Map() };
-  for (const match of html.matchAll(ANCHOR_RE)) {
-    const attrs = attributes(match[1] as string);
+  /** Names that stand for two different files. */
+  const shared = new Set<string>();
+  for (const anchor of anchors(html)) {
+    const attrs = attributes(anchor.attrs);
     const href = attrs.href;
     if (!href || !isRelayUrl(href)) continue;
     const name = attrs.download?.trim() || lastSegment(href) || null;
     const link: RelayLink = { url: href, expiresAt: expiryOf(href), name };
 
-    const img = IMG_RE.exec(match[2] as string);
+    const img = tags(anchor.inner, 'img').next().value;
     if (img) {
-      const imgAttrs = attributes(img[1] as string);
+      const imgAttrs = attributes(img.attrs);
       const src = imgAttrs['data-src'] || imgAttrs.src;
       if (src) {
         try {
@@ -87,8 +88,14 @@ export function parseRelayLinks(html: string): RelayIndex {
         }
       }
     }
-    if (name && !index.byName.has(name)) index.byName.set(name, link);
+    if (!name) continue;
+    const other = index.byName.get(name);
+    if (!other) index.byName.set(name, link);
+    else if (other.url !== href) shared.add(name);
   }
+  // A name two links have tells neither: a thumbnail or no link, never the
+  // other file.
+  for (const name of shared) index.byName.delete(name);
   return index;
 }
 

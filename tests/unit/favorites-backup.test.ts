@@ -16,6 +16,7 @@ import {
   type Favorite,
 } from '../../src/lib/favorites';
 import { DEFAULT_SETTINGS } from '../../src/lib/settings';
+import { historyToCsv } from '../../src/lib/storage/db';
 import { applyCheck, createWatchEntry } from '../../src/lib/watch';
 
 const fav = (over: Partial<Favorite> = {}): Favorite => ({
@@ -135,6 +136,96 @@ describe('backups', () => {
     expect(plan.report).toEqual({ watch: 1, favorites: 1, history: 0 });
     expect(plan.favorites.find((f) => f.key === fav().key)?.note).toBe('mine');
     expect(plan.reads).toEqual(['b', 'c', 'a']);
+  });
+});
+
+describe('restoring over what is set', () => {
+  const current = {
+    settings: {
+      ...DEFAULT_SETTINGS,
+      folderTemplate: 'MINE/{creator}',
+      skipDownloaded: false,
+      categories: { ...DEFAULT_SETTINGS.categories, video: false },
+    },
+    watchlist: [],
+    favorites: [],
+    history: [],
+    reads: [],
+  };
+  const restore = (file: object) =>
+    planRestore(parseBackup(JSON.stringify({ format: BACKUP_FORMAT, ...file }))!, current);
+
+  it('keeps the settings a file does not name', () => {
+    expect(restore({ favorites: [] }).settings).toEqual(current.settings);
+    const { settings } = restore({ settings: { theme: 'plum', categories: { audio: false } } });
+    expect(settings).toMatchObject({
+      theme: 'plum',
+      folderTemplate: 'MINE/{creator}',
+      skipDownloaded: false,
+    });
+    expect(settings.categories).toMatchObject({ audio: false, video: false, image: true });
+  });
+
+  it('keeps every date one that can be shown', () => {
+    const plan = restore({
+      history: [{ id: 'x', title: 't', finishedAt: 1e17, createdAt: 1e300, startedAt: 9e15 }],
+      favorites: [{ kind: 'creator', service: 'patreon', creatorId: '1', addedAt: 1e17 }],
+      watchlist: [
+        { service: 'patreon', creatorId: '1', addedAt: 1e17, lastCheckedAt: 1e17, lateAt: 1e17 },
+      ],
+    });
+    const times = [
+      plan.newHistory[0]!.finishedAt,
+      plan.newHistory[0]!.createdAt,
+      plan.newHistory[0]!.startedAt!,
+      plan.favorites[0]!.addedAt,
+      plan.watchlist[0]!.addedAt,
+      plan.watchlist[0]!.lastCheckedAt!,
+      plan.watchlist[0]!.lateAt!,
+    ];
+    for (const time of times) expect(() => new Date(time).toISOString()).not.toThrow();
+    expect(() => historyToCsv(plan.newHistory)).not.toThrow();
+  });
+
+  it('keeps each choice of a download that is one', () => {
+    const asked = {
+      saveContent: 'both',
+      previewOnly: 'skip',
+      mode: 'individual',
+      thumbnailsOnly: false,
+      skipDownloaded: true,
+    };
+    for (const saveContent of ['none', 'txt', 'html', 'both']) {
+      for (const previewOnly of ['relay', 'thumbnail', 'skip']) {
+        const choices = { ...asked, saveContent, previewOnly };
+        const [entry] = restore({ history: [{ id: 'a', asked: choices }] }).newHistory;
+        expect(entry!.asked).toEqual(choices);
+      }
+    }
+    const [junk] = restore({
+      history: [{ id: 'a', asked: { saveContent: 'pdf', previewOnly: 'all' } }],
+    }).newHistory;
+    expect(junk).not.toHaveProperty('asked');
+  });
+
+  it('keeps what a download was asked for, and nothing that names files', () => {
+    const [entry, junk] = restore({
+      history: [
+        {
+          id: 'a',
+          asked: { mode: 'zip', categories: ['image'], saveContent: 'none', folderTemplate: '..' },
+          picks: { 'patreon:1:2': [2, 0, -1, 1.5, 'x'], ['k'.repeat(401)]: [1], empty: [] },
+        },
+        { id: 'b', asked: { mode: 'x', categories: ['nothing'], askAgain: 1 }, picks: 'x' },
+      ],
+    }).newHistory;
+    expect(entry).toMatchObject({
+      asked: { mode: 'zip', categories: ['image'], saveContent: 'none' },
+      picks: { 'patreon:1:2': [2] },
+    });
+    expect(entry!.asked).not.toHaveProperty('folderTemplate');
+    expect(junk).not.toHaveProperty('asked');
+    expect(junk).not.toHaveProperty('picks');
   });
 });
 
@@ -267,7 +358,7 @@ describe('damaged backups', () => {
     expect(backup?.favorites).toEqual([]);
     expect(backup?.history.map((h) => h.id)).toEqual(['x']);
     expect(backup?.reads).toEqual(['ok']);
-    expect(backup?.settings).toEqual(DEFAULT_SETTINGS);
+    expect(backup?.settings).toEqual({});
   });
 });
 

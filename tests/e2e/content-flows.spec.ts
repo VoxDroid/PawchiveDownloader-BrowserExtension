@@ -1527,6 +1527,21 @@ test.describe('before a Kemono download', () => {
     await expect(ui.getByRole('dialog')).toHaveCount(0);
   });
 
+  test('the shortcut pressed twice asks once', async ({ context, worker }) => {
+    await fakeDownloads(worker);
+    await context.route(/^https:\/\/kemono\.cr\/data\//, (route) => route.abort('timedout'));
+    const { ui, panel } = await openPanel(context, KEMONO_POST_URL);
+    await expect(panel.locator('.tile')).toHaveCount(5);
+    const ask = () => tellTabs(worker, { type: 'panel:quick-download' }, 'https://kemono.cr/*');
+    await ask();
+    const dialog = ui.getByRole('dialog');
+    await expect(dialog).toBeVisible({ timeout: 15_000 });
+    await ask();
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(jobCards(panel)).toHaveCount(0);
+  });
+
   test('a newer question takes the place of one left unanswered', async ({
     context,
     worker,

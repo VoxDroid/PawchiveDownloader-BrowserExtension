@@ -213,7 +213,7 @@ describe('handing a tag to the desktop app', () => {
     const bridge = new AppBridge({
       fetch: (async (input: RequestInfo | URL, init?: RequestInit) => {
         if (!running.yes) throw new TypeError('closed');
-        if (String(input).endsWith('/v1/hello'))
+        if (new URL(String(input)).pathname === '/v1/hello')
           return Response.json({ app: 'Pawchive Downloader', version, paired: true });
         sent.push(JSON.parse(String(init!.body)) as Record<string, unknown>);
         return Response.json({ jobId: `job-${sent.length}`, duplicate });

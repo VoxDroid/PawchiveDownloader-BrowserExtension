@@ -4,7 +4,8 @@
  * what is already here, like the desktop app's backups.
  */
 import { favoriteKey, type Favorite } from './favorites';
-import type { PostRef } from './jobs/types';
+import type { JobOptions, PostRef } from './jobs/types';
+import { FILE_CATEGORIES } from './pawchive/normalize';
 import { splitService } from './pawchive/sites';
 import { coerceSettings, type Settings } from './settings';
 import type { HistoryEntry } from './storage/db';
@@ -16,7 +17,8 @@ export interface Backup {
   format: typeof BACKUP_FORMAT;
   version: 1;
   createdAt: string;
-  settings: Settings;
+  /** As the file names them: checked when laid over the current ones. */
+  settings: Partial<Settings>;
   watchlist: WatchEntry[];
   favorites: Favorite[];
   history: HistoryEntry[];
@@ -50,7 +52,7 @@ export function parseBackup(text: string): Backup | null {
     format: BACKUP_FORMAT,
     version: 1,
     createdAt: typeof b.createdAt === 'string' ? b.createdAt : '',
-    settings: coerceSettings(b.settings),
+    settings: (record(b.settings) ?? {}) as Partial<Settings>,
     watchlist: coerceWatchlist(b.watchlist),
     favorites: coerceFavorites(b.favorites),
     history: coerceHistory(b.history),
@@ -74,6 +76,10 @@ const num = (v: unknown, fallback = 0): number =>
   typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : fallback;
 const numOrNull = (v: unknown): number | null =>
   typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : null;
+// The latest time a date can be: showing a later one throws.
+const MAX_TIME = 8.64e15;
+const time = (v: unknown, fallback = 0): number => Math.min(num(v, fallback), MAX_TIME);
+const timeOrNull = (v: unknown): number | null => (numOrNull(v) === null ? null : time(v));
 const record = (v: unknown): Record<string, unknown> | null =>
   v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
 const list = (v: unknown, max: number): unknown[] => (Array.isArray(v) ? v.slice(0, max) : []);
@@ -133,14 +139,14 @@ export function coerceWatchlist(input: unknown): WatchEntry[] {
         creatorId,
         name: str(r.name, 200).trim() || creatorId,
         ...(tag ? { tag } : {}),
-        addedAt: num(r.addedAt, Date.now()),
-        lastCheckedAt: numOrNull(r.lastCheckedAt),
+        addedAt: time(r.addedAt, Date.now()),
+        lastCheckedAt: timeOrNull(r.lastCheckedAt),
         seenIds: [...new Set(strings(r.seenIds, SEEN_LIMIT, 128))],
         newPosts,
         error: typeof r.error === 'string' ? r.error.slice(0, 500) : null,
         autoDownload: r.autoDownload === true,
         ...(typeof r.updated === 'string' ? { updated: r.updated.slice(0, 40) } : {}),
-        ...(typeof r.lateAt === 'number' && Number.isFinite(r.lateAt) ? { lateAt: r.lateAt } : {}),
+        ...(numOrNull(r.lateAt) === null ? {} : { lateAt: time(r.lateAt) }),
       };
     })
     .filter(defined);
@@ -168,11 +174,49 @@ export function coerceFavorites(input: unknown): Favorite[] {
         postId,
         title: str(r.title, 2000).trim() || postId || creatorId,
         note: str(r.note, 50_000),
-        addedAt: num(r.addedAt, Date.now()),
+        addedAt: time(r.addedAt, Date.now()),
         ...(tag ? { tag } : {}),
       };
     })
     .filter(defined);
+}
+
+/** The options a download may be asked with; no names or folders from a file. */
+const ASKED: { [K in keyof JobOptions]?: (v: unknown) => boolean } = {
+  mode: (v) => v === 'zip' || v === 'individual',
+  categories: (v) => Array.isArray(v) && v.every((c) => FILE_CATEGORIES.includes(c)),
+  saveContent: (v) => v === 'none' || v === 'txt' || v === 'html' || v === 'both',
+  previewOnly: (v) => v === 'relay' || v === 'thumbnail' || v === 'skip',
+  saveMetadata: isBoolean,
+  saveLinks: isBoolean,
+  saveComments: isBoolean,
+  saveAnnouncements: isBoolean,
+  thumbnailsOnly: isBoolean,
+  skipDownloaded: isBoolean,
+  askAgain: isBoolean,
+};
+
+function isBoolean(v: unknown): boolean {
+  return typeof v === 'boolean';
+}
+
+function asked(v: unknown): Pick<HistoryEntry, 'asked'> {
+  const kept = Object.entries(record(v) ?? {}).filter(([key, value]) =>
+    ASKED[key as keyof JobOptions]?.(value),
+  );
+  return kept.length > 0 ? { asked: Object.fromEntries(kept) } : {};
+}
+
+/** The picked files by post: their numbers in it. */
+function picks(v: unknown): Pick<HistoryEntry, 'picks'> {
+  const kept: Array<[string, number[]]> = [];
+  for (const [key, value] of Object.entries(record(v) ?? {}).slice(0, 100_000)) {
+    const indexes = list(value, 10_000).filter(
+      (n): n is number => Number.isInteger(n) && (n as number) > 0,
+    );
+    if (key.length <= 400 && indexes.length > 0) kept.push([key, indexes]);
+  }
+  return kept.length > 0 ? { picks: Object.fromEntries(kept) } : {};
 }
 
 export function coerceHistory(input: unknown): HistoryEntry[] {
@@ -196,9 +240,9 @@ export function coerceHistory(input: unknown): HistoryEntry[] {
             : null,
         mode: r.mode === 'zip' ? 'zip' : 'individual',
         status,
-        createdAt: num(r.createdAt),
-        startedAt: numOrNull(r.startedAt),
-        finishedAt: num(r.finishedAt),
+        createdAt: time(r.createdAt),
+        startedAt: timeOrNull(r.startedAt),
+        finishedAt: time(r.finishedAt),
         postCount: Math.round(num(r.postCount)),
         files: {
           done: Math.round(num(files?.done)),
@@ -210,13 +254,15 @@ export function coerceHistory(input: unknown): HistoryEntry[] {
         ...(typeof r.firstFile === 'string' ? { firstFile: r.firstFile.slice(0, 1000) } : {}),
         refs: list(r.refs, 1_000_000).map(postRef).filter(defined),
         errors: strings(r.errors, 10_000, 10_000),
+        ...asked(r.asked),
+        ...picks(r.picks),
       };
     })
     .filter(defined);
 }
 
 export interface RestorePlan {
-  /** Settings come from the backup (they are one object, not a list). */
+  /** The current settings with those the backup names laid over them. */
   settings: Settings;
   watchlist: WatchEntry[];
   favorites: Favorite[];
@@ -244,8 +290,14 @@ export function planRestore(backup: Backup, current: BackupState, maxReads = 20_
   const historyIds = new Set(current.history.map((h) => h.id));
   const newHistory = backup.history.filter((h) => !historyIds.has(h.id));
   const reads = [...new Set([...current.reads, ...backup.reads])].slice(0, maxReads);
+  const { categories } = backup.settings;
   return {
-    settings: backup.settings,
+    settings: coerceSettings({
+      ...current.settings,
+      ...backup.settings,
+      // Also one by one: a file that names one kind of file keeps the others.
+      categories: { ...current.settings.categories, ...categories },
+    }),
     watchlist: [...current.watchlist, ...addWatch],
     favorites: [...current.favorites, ...addFavorites],
     newHistory,

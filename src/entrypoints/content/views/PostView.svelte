@@ -144,7 +144,7 @@
   }
 
   async function download(choice: FooterChoice, indexes?: number[]) {
-    // A second click before the button shows it is busy queues nothing.
+    // (The shortcut can ask for it once more while it is on its way.)
     if (!post || busy) return;
     const fileIndexes = indexes ?? [...selected].sort((a, b) => a - b);
     // No file picked and the text unticked: there is nothing to save.

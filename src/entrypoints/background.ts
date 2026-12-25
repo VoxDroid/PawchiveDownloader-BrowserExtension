@@ -149,7 +149,7 @@ export default defineBackground({
      * list (see db.presenceFrom). Files deleted since download again.
      */
     async function stillOnDisk(records: db.FileRecord[]): Promise<Set<string>> {
-      if (!records.some((r) => r.downloadId !== undefined)) {
+      if (!records.some((r) => r.downloadId !== undefined || r.zipDownloadId !== undefined)) {
         return new Set(records.map((r) => r.hash));
       }
       const look = async () => {
@@ -266,6 +266,7 @@ export default defineBackground({
       store: { load: () => jobsItem.getValue(), save: (jobs) => jobsItem.setValue(jobs) },
       history: {
         knownHashes: (hashes) => db.knownHashes(hashes, stillOnDisk),
+        wholePosts: (keys) => db.wholePosts(keys),
         record: (files, posts) => db.recordDownloads(files, posts),
         add: async (entry) => {
           await db.addHistory(entry);
@@ -353,9 +354,17 @@ export default defineBackground({
       void notify(`job:${job.id}`, title, message);
     }
 
+    /**
+     * Like a message, a click or an alarm may be what woke the worker: it waits
+     * until the settings and the queue are loaded.
+     */
+    const whenReady = (run: () => void): void => void ready.then(run);
+
     browser.notifications.onClicked.addListener((id) => {
-      void openDashboard(id.startsWith('watch') ? 'watchlist' : 'downloads');
-      void browser.notifications.clear(id);
+      whenReady(() => {
+        void openDashboard(id.startsWith('watch') ? 'watchlist' : 'downloads');
+        void browser.notifications.clear(id);
+      });
     });
 
     async function openDashboard(tab = 'downloads'): Promise<void> {
@@ -505,29 +514,37 @@ export default defineBackground({
       return entry;
     }
 
-    function scheduleWatchAlarm(): void {
-      void browser.alarms.clear(WATCH_ALARM).then(() => {
-        if (settings.watchIntervalMinutes > 0) {
-          void browser.alarms.create(WATCH_ALARM, {
-            periodInMinutes: settings.watchIntervalMinutes,
-            delayInMinutes: 1,
-          });
-        }
-      });
+    /**
+     * Keeps an alarm that has the right period: the worker starts often, and one
+     * made anew each time would fire a minute later, or never come due.
+     */
+    async function keepAlarm(name: string, periodInMinutes: number): Promise<void> {
+      if (periodInMinutes <= 0) {
+        await browser.alarms.clear(name);
+        return;
+      }
+      const set = await browser.alarms.get(name);
+      if (set?.periodInMinutes !== periodInMinutes)
+        await browser.alarms.create(name, { periodInMinutes, delayInMinutes: 1 });
     }
+
+    const scheduleWatchAlarm = (): void =>
+      void keepAlarm(WATCH_ALARM, settings.watchIntervalMinutes);
 
     // Failed files go back in the queue by themselves after a while (the
     // check runs every minute; the setting decides how long they wait).
-    void browser.alarms.create(RETRY_ALARM, { periodInMinutes: 1, delayInMinutes: 1 });
+    void keepAlarm(RETRY_ALARM, 1);
 
     browser.alarms.onAlarm.addListener((alarm) => {
-      if (alarm.name === WATCH_ALARM) void checkWatchlist();
-      if (alarm.name === RETRY_ALARM && settings.autoRetryMinutes > 0) {
-        engine.autoRetry(settings.autoRetryMinutes * 60_000, AUTO_RETRY_LIMIT);
-      }
-      // Once a minute while paired: lets the desktop app show this browser
-      // as connected (a local request, nothing leaves the computer).
-      if (alarm.name === RETRY_ALARM) void bridge.checkIn();
+      whenReady(() => {
+        if (alarm.name === WATCH_ALARM) void checkWatchlist();
+        if (alarm.name === RETRY_ALARM && settings.autoRetryMinutes > 0) {
+          engine.autoRetry(settings.autoRetryMinutes * 60_000, AUTO_RETRY_LIMIT);
+        }
+        // Once a minute while paired: lets the desktop app show this browser
+        // as connected (a local request, nothing leaves the computer).
+        if (alarm.name === RETRY_ALARM) void bridge.checkIn();
+      });
     });
 
     /** How the app lists this pairing: browser and extension name. */
@@ -616,6 +633,7 @@ export default defineBackground({
 
     browser.contextMenus.onClicked.addListener((info, tab) => {
       void (async () => {
+        await ready;
         const target = parsePageUrl(info.linkUrl ?? '');
         if (info.menuItemId === 'open-panel' && tab?.id !== undefined) {
           await sendToTab(tab.id, { type: 'panel:open' });
@@ -649,10 +667,12 @@ export default defineBackground({
     }
 
     browser.commands.onCommand.addListener((command) => {
-      void browser.tabs.query({ active: true, currentWindow: true }).then(([tab]) => {
-        if (tab?.id === undefined) return;
-        if (command === 'toggle-panel') void sendToTab(tab.id, { type: 'panel:toggle' });
-        if (command === 'download-page') void sendToTab(tab.id, { type: 'panel:quick-download' });
+      whenReady(() => {
+        void browser.tabs.query({ active: true, currentWindow: true }).then(([tab]) => {
+          if (tab?.id === undefined) return;
+          if (command === 'toggle-panel') void sendToTab(tab.id, { type: 'panel:toggle' });
+          if (command === 'download-page') void sendToTab(tab.id, { type: 'panel:quick-download' });
+        });
       });
     });
 
@@ -701,7 +721,9 @@ export default defineBackground({
           title: entry.title,
           creator: entry.creator,
           refs: entry.refs,
-          options: { mode: entry.mode, skipDownloaded: false, askAgain: true },
+          ...(entry.picks ? { picks: entry.picks } : {}),
+          // What was asked for then, and again even what is there already.
+          options: { ...entry.asked, mode: entry.mode, skipDownloaded: false, askAgain: true },
         });
       },
       // The panel on the site cannot use the downloads API itself.
@@ -785,7 +807,7 @@ export default defineBackground({
         return {
           added,
           failed: failures.length,
-          ...(first ? { error: first instanceof Error ? first.message : String(first) } : {}),
+          ...(first ? { error: (first as Error).message } : {}),
         };
       },
       'media:check': async ({ url }) => checkMedia(url),

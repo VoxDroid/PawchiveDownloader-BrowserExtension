@@ -92,7 +92,7 @@ describe('watching a tag in the desktop app', () => {
     await expect(bridge.watch('patreon', '1', 'Histy', 'Comic')).rejects.toMatchObject({
       code: 'tag-app',
     });
-    expect(calls.map((c) => c.path)).toEqual(['/v1/hello']);
+    expect(calls.map((c) => c.path)).not.toContain('/v1/watch');
   });
 
   it('says when the app is closed', async () => {

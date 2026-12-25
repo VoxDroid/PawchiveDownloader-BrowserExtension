@@ -1,6 +1,6 @@
 import { fileHostLinks, findPasswords, linkAddress } from './links';
 import { qualify, siteFromUrl, type Site } from './sites';
-import { decodeEntities, htmlToText } from './text';
+import { decodeEntities, htmlToText, tags } from './text';
 import type {
   Announcement,
   Comment,
@@ -195,7 +195,7 @@ function buildFile(site: Site, raw: RawFile, role: FileRole, index: number): Pos
   };
 }
 
-const IMG_SRC_RE = /<img\b[^>]*?\bsrc\s*=\s*(["'])(.*?)\1/gi;
+const SRC_ATTR_RE = /\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)')/i;
 
 /**
  * Images embedded in the post body that live on the site's own servers. On
@@ -204,8 +204,9 @@ const IMG_SRC_RE = /<img\b[^>]*?\bsrc\s*=\s*(["'])(.*?)\1/gi;
  */
 export function inlineImages(contentHtml: string, site: Site = 'pawchive'): RawFile[] {
   const found: RawFile[] = [];
-  for (const match of contentHtml.matchAll(IMG_SRC_RE)) {
-    const src = decodeEntities(match[2] as string).trim();
+  for (const tag of tags(contentHtml, 'img')) {
+    const match = SRC_ATTR_RE.exec(tag.attrs);
+    const src = decodeEntities(match?.[1] ?? match?.[2] ?? '').trim();
     if (!src) continue;
     if (src.startsWith('/data/') || src.startsWith('/')) {
       if (!hashFromPath(src)) continue;
@@ -238,6 +239,9 @@ export function normalizePost(raw: RawPost, site: Site = 'pawchive'): Post {
   const creatorId = idOf(raw.user) as string;
   const service = qualify(site, raw.service);
   const contentHtml = text(raw.content) || text(raw.substring);
+  // A list of Kemono or Coomer gives the first 50 characters as `substring`;
+  // a shorter one is all there is.
+  const partial = raw.content === undefined && text(raw.substring).length >= 50;
   const attachments = listOf(raw.attachments);
   const candidates: Array<[RawFile, FileRole]> = [];
   const main = rawFile(raw.file);
@@ -277,6 +281,7 @@ export function normalizePost(raw: RawPost, site: Site = 'pawchive'): Post {
     nextId: idOf(raw.next),
     prevId: idOf(raw.prev),
     incomplete: attachments.some((a) => !rawFile(a)),
+    ...(partial ? { partial } : {}),
     links,
     linkNames: embed?.name && links.includes(embed.url) ? { [embed.url]: embed.name } : {},
     embed: embed && { url: embed.url, title: embed.name || null },

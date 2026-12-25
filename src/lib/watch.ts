@@ -146,6 +146,24 @@ export function createWatchEntry(
 }
 
 /**
+ * Where a newer post was taken down, an old one moves up to the end of a full
+ * page. So after all that is known there, only what the site added since the
+ * last check is new. As the app does.
+ */
+function movedUp(entry: WatchEntry, page: readonly Post[]): Set<string> {
+  if (page.length < PAGE_SIZE) return new Set();
+  const known = new Set([...entry.seenIds, ...entry.newPosts.map((p) => p.id)]);
+  const last = page.findLastIndex((p) => known.has(p.id));
+  if (last < 0) return new Set();
+  const since = entry.lastCheckedAt ?? 0;
+  const old = page.slice(last + 1).filter((p) => {
+    const added = timeOf(p.added);
+    return Number.isNaN(added) || added < since;
+  });
+  return new Set(old.map((p) => p.id));
+}
+
+/**
  * Applies a fresh first page of a creator's posts (newest first). The first
  * check only records a baseline, so following a creator does not flag their
  * whole back catalogue as new. `late` holds what was added further down.
@@ -166,10 +184,12 @@ export function applyCheck(
   // A page can list a post twice (the site's paging shifts while posts
   // are added); it is new once.
   const posts = [...page, ...late.posts];
+  const moved = movedUp(entry, page);
   const found: NewPost[] = baseline
     ? []
     : posts
         .filter((post, i) => !seen.has(post.id) && posts.findIndex((p) => p.id === post.id) === i)
+        .filter((post) => !moved.has(post.id))
         .map((post) => ({
           id: post.id,
           title: post.title,

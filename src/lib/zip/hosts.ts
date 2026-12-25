@@ -53,6 +53,7 @@ export function localZipPort(limiter: SiteLimiter): ZipPort {
           return {
             url,
             size: part.size,
+            names: part.names,
             revoke: () => setTimeout(() => URL.revokeObjectURL(url), 60_000),
           };
         }),
@@ -146,7 +147,7 @@ export function offscreenZipPort(
           | {
               ok: true;
               result: {
-                parts: Array<{ url: string; size: number }>;
+                parts: Array<{ url: string; size: number; names: string[] }>;
                 failed: Array<{ name: string; error: string }>;
                 deferred: Array<{ name: string; url: string; size: number }>;
               };

@@ -457,6 +457,7 @@ describe('looking up posts when something goes wrong', () => {
           knownHashes: async () => {
             throw new Error('database closed');
           },
+          wholePosts: async () => new Set<string>(),
           record: async () => undefined,
           add: async () => undefined,
         },
@@ -861,10 +862,23 @@ describe('archives', () => {
           category: 'image',
           source: { url: null, relay: true, path: '/expired.png', name: 'expired.png' },
         },
+        {
+          name: 'there.png',
+          hash: null,
+          category: 'image',
+          source: {
+            url: 'https://n1.pawchive.pw/data/there.png',
+            relay: false,
+            path: '',
+            name: '',
+          },
+        },
       ],
     };
     const h = createHarness({ saved: [savedJob('saved', [item])] });
-    const failed = item.entries.map(({ name }) => ({ name, error: 'No download link' }));
+    const failed = item.entries
+      .slice(0, 2)
+      .map(({ name }) => ({ name, error: 'No download link' }));
     h.zip.run.mockResolvedValueOnce({
       parts: [{ url: 'blob:a', size: 10, revoke: () => 0 }],
       failed,
@@ -876,6 +890,7 @@ describe('archives', () => {
     expect(spec.entries).toEqual([
       { name: 'lost.png', url: undefined, category: 'image' },
       { name: 'expired.png', url: undefined, category: 'image' },
+      { name: 'there.png', url: 'https://n1.pawchive.pw/data/there.png', category: 'image' },
     ]);
     h.downloads.finishAll();
     await settle();
@@ -981,6 +996,7 @@ describe('history', () => {
     };
     const history: EngineDeps['history'] = {
       knownHashes: async () => new Set(),
+      wholePosts: async () => new Set(),
       record: fail,
       add: fail,
     };
@@ -1040,6 +1056,7 @@ describe('stopping at an awkward moment', () => {
       deps: {
         history: {
           ...history,
+          wholePosts: async () => new Set<string>(),
           record: async () => undefined,
           add: async () => undefined,
         } as unknown as EngineDeps['history'],

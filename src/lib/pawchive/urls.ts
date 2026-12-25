@@ -93,10 +93,15 @@ const LINK_RE =
  * stays while the link opened it, as in `?tag=art+(wip)`.
  */
 function trimLink(raw: string): string {
-  let link = raw.replace(/[\],.;]+$/, '');
-  while (link.endsWith(')') && link.split('(').length < link.split(')').length)
-    link = link.slice(0, -1).replace(/[\],.;]+$/, '');
-  return link;
+  const opened = raw.split('(').length - 1;
+  let closed = raw.split(')').length - 1;
+  let end = raw.length;
+  for (; end > 0; end--) {
+    const last = raw.charAt(end - 1);
+    if (last === ')' && opened < closed) closed--;
+    else if (!'],.;'.includes(last)) break;
+  }
+  return raw.slice(0, end);
 }
 
 /** Every site link found in free text, de-duplicated in order. */

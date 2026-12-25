@@ -90,6 +90,11 @@ interface ItemBase {
   gone?: boolean;
   /** Retried by hand, so asked for even when remembered as gone. */
   askAgain?: boolean;
+  /**
+   * Planned from a list that has not the whole post: 'short' when nothing
+   * asked for was missing, 'unread' when the post could not be read for it.
+   */
+  list?: 'short' | 'unread';
 }
 
 export interface FileItem extends ItemBase {
@@ -122,9 +127,16 @@ export interface ZipItem extends ItemBase {
   missing?: string[];
   /** How many archive parts were written (large archives are split). */
   parts?: number;
+  /** The download of the part that holds each entry, by its name. */
+  holds?: Record<string, number>;
 }
 
-export type Item = FileItem | TextItem | ZipItem;
+/** A post that could not be read; a try that reads it puts its items here. */
+export interface PostItem extends ItemBase {
+  kind: 'post';
+}
+
+export type Item = FileItem | TextItem | ZipItem | PostItem;
 
 export interface JobStats {
   total: number;
@@ -165,6 +177,9 @@ export interface Job {
   error?: string;
   /** Posts to re-create this job later from history ("download again"). */
   refs: PostRef[];
+  /** The options given for this job, and the files picked in its posts. */
+  asked?: Partial<JobOptions>;
+  picks?: Record<string, number[]>;
   /** The request this job came from, so the same one is not queued twice. */
   signature?: string;
 }
@@ -183,6 +198,8 @@ export type JobRequest =
       title?: string;
       creator?: CreatorInfo | null;
       refs: PostRef[];
+      /** Which files of these posts (by post key), when not all of them. */
+      picks?: Record<string, number[]>;
       options?: Partial<JobOptions>;
     }
   | {

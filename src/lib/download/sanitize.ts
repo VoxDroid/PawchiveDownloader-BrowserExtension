@@ -12,6 +12,8 @@
  * files and shell-integrated extensions.
  */
 
+import { trimTail } from '../pawchive/text';
+
 const ILLEGAL = /[<>:"/\\|?*]/g;
 // Control, format and noncharacter code points, and halves of a broken
 // surrogate pair: refused by Chromium, or invisible marks that can disguise a
@@ -56,7 +58,7 @@ function takeWithin(value: string, maxUnits: number, maxBytes: number): string {
 }
 
 /** No `.` or white space at the end: Windows drops them, Chromium refuses them. */
-const trimEnd = (value: string): string => value.replace(/[.\s]+$/u, '');
+const trimEnd = (value: string): string => trimTail(value, /[.\s]/u);
 
 /**
  * The last word on a segment, also after it was shortened (cutting

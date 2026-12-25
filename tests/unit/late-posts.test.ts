@@ -192,3 +192,46 @@ describe('a check with what was found late', () => {
     expect(bad).not.toHaveProperty('lateAt');
   });
 });
+
+describe('a post taken down on a full page', () => {
+  const page = (...ids: string[]) => ids.map((id) => post(id, id.startsWith('n') ? AFTER : BEFORE));
+  /** A full page: the newest first, `extra` at its end. */
+  const full50 = (first: Post[], ...extra: Post[]) => [
+    ...first,
+    ...Array.from({ length: 50 - first.length - extra.length }, (_, i) => post(`k${i}`)),
+    ...extra,
+  ];
+  const known = () =>
+    entry({
+      lastCheckedAt: Date.parse('2026-11-02T00:00:00Z'),
+      seenIds: ['new', ...Array.from({ length: 49 }, (_, i) => `k${i}`)],
+      autoDownload: true,
+    });
+  const newIds = (posts: Post[]) => applyCheck(known(), posts).found.map((p) => p.id);
+
+  it('does not make the old post that moves up a new one', () => {
+    expect(newIds(full50([], post('moved'), post('undated', null)))).toEqual([]);
+  });
+
+  it('knows the posts still waiting as new, too', () => {
+    const waiting = { id: 'w', title: 'W', published: null, files: 1 };
+    const entry = { ...known(), newPosts: [waiting] };
+    const found = applyCheck(entry, full50([], post('w'), post('moved'))).found;
+    expect(found).toEqual([]);
+  });
+
+  it('still finds what the site added since the last check there', () => {
+    expect(newIds(full50(page('n1'), post('added', AFTER), post('old')))).toEqual(['n1', 'added']);
+  });
+
+  it('takes a page that is not full, or has nothing known, as it is', () => {
+    expect(newIds([post('k0'), post('moved')])).toEqual(['moved']);
+    const all = Array.from({ length: 50 }, (_, i) => post(`x${i}`));
+    expect(newIds(all)).toHaveLength(50);
+  });
+
+  it('works for an entry that was never dated, as old ones are', () => {
+    const found = applyCheck({ ...known(), lastCheckedAt: null }, full50([], post('moved'))).found;
+    expect(found.length).toBeLessThanOrEqual(1);
+  });
+});

@@ -1,0 +1,599 @@
+/**
+ * What a download saves, what it counts as downloaded, and what it says of the
+ * rest: posts read in full or not at all, thumbnails, archives, cancelled and
+ * unreadable things.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DEFAULT_JOB_OPTIONS } from '../../src/lib/jobs/plan';
+import type { Job, JobRequest } from '../../src/lib/jobs/types';
+import { normalizePost } from '../../src/lib/pawchive/normalize';
+import { parseRelayLinks } from '../../src/lib/pawchive/relay';
+import type { Site } from '../../src/lib/pawchive/sites';
+import type { Post, RawFile, RawPost } from '../../src/lib/pawchive/types';
+import { presenceFrom } from '../../src/lib/storage/db';
+import { createHarness, settle, type HarnessOptions } from '../helpers/engine-harness';
+
+const H = (c: string) => c.repeat(64);
+
+const file = (c: string, name: string, extra: Partial<RawFile> = {}): RawFile => ({
+  path: `/aa/bb/${H(c)}.${name.split('.').pop()}`,
+  name,
+  server: 'https://n1.pawchive.pw',
+  ...extra,
+});
+
+const post = (
+  id: string,
+  files: RawFile[],
+  extra: Partial<RawPost> = {},
+  site: Site = 'pawchive',
+): Post =>
+  normalizePost(
+    {
+      id,
+      user: '7',
+      service: 'patreon',
+      title: `P${id}`,
+      content: '',
+      file: files[0],
+      attachments: files.slice(1),
+      ...extra,
+    },
+    site,
+  );
+
+const BODY =
+  '<p>Hello, this is the start of a long post text that goes on and on. </p>' +
+  '<p><a href="https://mega.nz/folder/abc#key">mega</a> Password: cat123</p>' +
+  `<p><img src="/data/bb/bb/${H('b')}.png"></p>`;
+
+/** The same post as a Kemono list has it: the first 50 characters of the text. */
+const listed = (id: string, files = [file('a', 'a.png', { server: undefined })]) =>
+  post(id, files, { content: undefined, substring: BODY.slice(0, 50) }, 'kemono');
+const whole = (id: string, files = [file('a', 'a.png', { server: undefined })]) =>
+  post(id, files, { content: BODY }, 'kemono');
+
+const quiet = { saveContent: 'none' as const, saveLinks: false };
+const posts = (p: Post, options: object = {}): JobRequest => ({
+  kind: 'posts',
+  posts: [{ post: p }],
+  options,
+});
+const creator: JobRequest = { kind: 'creator', service: 'patreon@kemono', creatorId: '7' };
+const refs = (...ids: string[]) =>
+  ids.map((postId) => ({ service: 'patreon', creatorId: '7', postId }));
+
+async function start(options: HarnessOptions = {}) {
+  const h = createHarness(options);
+  await h.engine.init();
+  const create = async (request: JobRequest): Promise<Job> => {
+    const id = await h.engine.create(request);
+    await settle();
+    return h.engine.get(id)!;
+  };
+  /** A list that has its posts cut short; `getPost` still gives them whole. */
+  const lists = (...list: Post[]) =>
+    h.client.getAllCreatorPosts.mockImplementation(async () => list);
+  const finish = async () => {
+    h.downloads.finishAll();
+    await settle();
+  };
+  return { ...h, create, lists, finish };
+}
+
+const labels = (job: Job) => job.items.map((i) => i.label);
+const textOf = (job: Job, label: string) =>
+  (job.items.find((i) => i.label === label) as { text?: string } | undefined)?.text;
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date', 'performance'] });
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe('posts a list has cut short', () => {
+  it('knows the cut text by its length, and takes a short one as all there is', () => {
+    expect(listed('1').partial).toBe(true);
+    expect(whole('1').partial).toBeUndefined();
+    const short = post('1', [], { content: undefined, substring: '<p></p>' }, 'kemono');
+    expect(short.partial).toBeUndefined();
+  });
+
+  it('reads them for the whole text, its links and the pictures in it', async () => {
+    const h = await start({ posts: [whole('1')] });
+    h.lists(listed('1'));
+    const job = await h.create(creator);
+    expect(h.client.getPost).toHaveBeenCalledTimes(1);
+    expect(labels(job)).toEqual(['a.png', `${H('b')}.png`, 'content.txt', 'links.txt']);
+    expect(textOf(job, 'content.txt')).toContain('Password: cat123');
+    expect(job.status).toBe('running');
+  });
+
+  it('reads nothing when nothing asked for is missing', async () => {
+    const h = await start({
+      posts: [whole('1')],
+      settings: { ...quiet, categories: { ...createHarness().settings.categories, image: false } },
+    });
+    h.lists(listed('1', [file('a', 'a.zip', { server: undefined })]));
+    const job = await h.create(creator);
+    await h.finish();
+    expect(h.client.getPost).not.toHaveBeenCalled();
+    // Saved, but not from the whole post: a later download reads it.
+    expect(job.status).toBe('done');
+    expect(h.postRecords[0]).toMatchObject({ key: 'patreon@kemono:7:1' });
+    expect(h.postRecords[0]).not.toHaveProperty('whole');
+  });
+
+  it('reads the selected posts of a list before planning them', async () => {
+    const h = await start({ posts: [whole('1')] });
+    const job = await h.create(posts(listed('1')));
+    expect(h.client.getPost).toHaveBeenCalledTimes(1);
+    expect(textOf(job, 'content.txt')).toContain('Password: cat123');
+    expect(job.request).toBeUndefined();
+  });
+
+  it('takes the files picked in a cut post as they are, which does not count as whole', async () => {
+    const h = await start({ settings: quiet });
+    await h.create({ kind: 'posts', posts: [{ post: listed('1'), fileIndexes: [1] }] });
+    await h.finish();
+    expect(h.client.getPost).not.toHaveBeenCalled();
+    expect(h.postRecords[0]).not.toHaveProperty('whole');
+  });
+
+  it('takes a post as the list has it when it cannot be read, and counts it as not saved', async () => {
+    const h = await start({ settings: { saveMetadata: true } });
+    h.lists(listed('1'));
+    const job = await h.create(creator);
+    expect(labels(job)).toContain('a.png');
+    await h.finish();
+    expect(job.status).toBe('done');
+    expect(h.recorded).toContain(H('a'));
+    expect(h.postRecords).toEqual([]);
+  });
+
+  it('asks nothing more of a post that is saved whole already', async () => {
+    const h = await start({
+      posts: [whole('1')],
+      known: [H('a')],
+      whole: ['patreon@kemono:7:1'],
+      settings: { saveMetadata: true },
+    });
+    h.lists(listed('1'));
+    const job = await h.create(creator);
+    expect(h.client.getPost).not.toHaveBeenCalled();
+    // Nothing is written from the text the list has of it.
+    expect(job.items).toEqual([
+      expect.objectContaining({ label: 'a.png', status: 'skipped', skipReason: 'duplicate' }),
+    ]);
+    expect(h.postRecords).toEqual([expect.objectContaining({ whole: true })]);
+  });
+
+  const cases: Array<[string, HarnessOptions & { again?: boolean }]> = [
+    ['only a list saved before, as in 1.3.0', { known: [H('a')] }],
+    ['a file is not there', { whole: ['patreon@kemono:7:1'] }],
+    ['downloading again', { known: [H('a')], whole: ['patreon@kemono:7:1'], again: true }],
+  ];
+  it.each(cases)('reads it again when %s', async (_, { again, ...given }) => {
+    const h = await start({
+      posts: [whole('1')],
+      ...given,
+      settings: { skipDownloaded: !again },
+    });
+    h.lists(listed('1'));
+    await h.create(creator);
+    expect(h.client.getPost).toHaveBeenCalledTimes(1);
+  });
+
+  it('reads again a post whose list leaves files out, saved whole or not', async () => {
+    const h = await start({
+      posts: [whole('1')],
+      known: [H('a')],
+      whole: ['patreon@kemono:7:1'],
+    });
+    h.lists({ ...listed('1'), incomplete: true });
+    await h.create(creator);
+    expect(h.client.getPost).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['wholePosts', 'knownHashes'])(
+    'reads them when the history cannot be asked: %s',
+    async (broken) => {
+      const h = createHarness({ posts: [whole('1')] });
+      const closed = async (): Promise<Set<string>> => {
+        throw new Error('closed');
+      };
+      const history = {
+        knownHashes: async () => new Set<string>(),
+        wholePosts: async (keys: string[]) => new Set(keys),
+        record: async () => undefined,
+        add: async () => undefined,
+        [broken]: closed,
+      };
+      const second = createHarness({ deps: { client: h.client as never, history } });
+      h.client.getAllCreatorPosts.mockImplementation(async () => [listed('1')]);
+      await second.engine.init();
+      await second.engine.create(creator);
+      await settle();
+      expect(h.client.getPost).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it('stops reading them when paused, and goes on when resumed', async () => {
+    const h = await start({ posts: [whole('1')] });
+    h.lists(listed('1'));
+    h.client.getPost.mockImplementationOnce(
+      (...args: unknown[]) =>
+        new Promise<Post>((_, reject) => {
+          const signal = args[3] as AbortSignal;
+          signal.addEventListener('abort', () => reject(signal.reason as Error));
+        }),
+    );
+    const job = await h.create(creator);
+    await h.engine.act(job.id, 'pause');
+    await settle();
+    expect(job).toMatchObject({ status: 'paused', items: [] });
+    await h.engine.act(job.id, 'resume');
+    await settle();
+    expect(labels(job)).toContain('links.txt');
+  });
+});
+
+describe('posts that cannot be read', () => {
+  const one = post('1', [file('a', 'a.png')], { content: '<p>hi</p>' });
+  const two = post('2', [file('c', 'c.png')], { content: '<p>ho</p>' });
+
+  it('are failed items, named with the reason, that Retry reads', async () => {
+    const h = await start({ settings: { saveContent: 'txt', saveLinks: false }, posts: [one] });
+    const job = await h.create({ kind: 'refs', refs: refs('1', '2', '2') });
+    await h.finish();
+    expect(job.status).toBe('done');
+    expect(job.postCount).toBe(2);
+    expect(h.history[0]).toMatchObject({
+      files: { done: 2, failed: 1, skipped: 0 },
+      errors: ['#2: HTTP 404 2'],
+      refs: refs('1', '2'),
+    });
+
+    h.client.getPost.mockResolvedValueOnce(two);
+    await h.engine.act(job.id, 'retry');
+    await settle();
+    await h.finish();
+    expect(labels(job)).toEqual(['a.png', 'content.txt', 'c.png', 'content.txt']);
+    expect(job).toMatchObject({ status: 'done', postCount: 2, refs: refs('1', '2') });
+    expect(h.history[1]).toMatchObject({ files: { done: 4, failed: 0, skipped: 0 }, errors: [] });
+  });
+
+  it('name the job after the creator once one can be read', async () => {
+    const h = await start({ settings: quiet });
+    const job = await h.create({ kind: 'refs', refs: refs('1') });
+    expect(job.status).toBe('failed');
+    job.creator = null;
+    h.client.getPost.mockResolvedValueOnce(one);
+    await h.engine.act(job.id, 'retry');
+    await settle();
+    expect(job.creator).toMatchObject({ name: 'Histy' });
+  });
+
+  it('are tried again by themselves, unless the site does not have them', async () => {
+    const h = await start({ settings: { ...quiet, maxRetries: 0 } });
+    h.client.getPost.mockRejectedValueOnce(
+      Object.assign(new Error('HTTP 404'), { notFound: true }),
+    );
+    const job = await h.create({ kind: 'refs', refs: refs('1', '2') });
+    expect(job.items.map((i) => i.gone)).toEqual([true, false]);
+    await vi.advanceTimersByTimeAsync(1000);
+    h.client.getPost.mockClear();
+    expect(h.engine.autoRetry(1000, 3)).toBe(1);
+    await settle();
+    expect(h.client.getPost.mock.calls.map((c) => c[2])).toEqual(['2']);
+    expect(job.items.find((i) => i.post.postId === '2')).toMatchObject({ status: 'failed' });
+  });
+
+  it('are remembered as gone when a second read says so', async () => {
+    const h = await start({ settings: quiet });
+    const job = await h.create({ kind: 'refs', refs: refs('1') });
+    h.client.getPost.mockRejectedValueOnce(
+      Object.assign(new Error('HTTP 404'), { notFound: true }),
+    );
+    await h.engine.act(job.id, 'retry');
+    await settle();
+    expect(job.items[0]).toMatchObject({ status: 'failed', gone: true, error: 'HTTP 404' });
+    expect(job.status).toBe('failed');
+  });
+
+  it('say what was thrown, whatever it was', async () => {
+    const h = await start({ settings: quiet });
+    h.client.getPost.mockRejectedValueOnce('the line went dead');
+    const job = await h.create({ kind: 'refs', refs: refs('1') });
+    expect(job.items[0]).toMatchObject({ error: 'the line went dead' });
+  });
+
+  it('keep the files picked in them', async () => {
+    const h = await start({ settings: quiet });
+    const both = post('1', [file('a', 'a.png'), file('c', 'c.png')]);
+    const job = await h.create({
+      kind: 'refs',
+      refs: refs('1'),
+      picks: { 'patreon:7:1': [2] },
+    });
+    h.client.getPost.mockResolvedValueOnce(both);
+    await h.engine.act(job.id, 'retry');
+    await settle();
+    expect(labels(job)).toEqual(['c.png']);
+  });
+});
+
+describe('what counts as downloaded', () => {
+  const two = post('1', [file('a', 'a.png'), file('c', 'c.png')], { content: '<p>hi</p>' });
+
+  it('leaves out a post of which a file failed', async () => {
+    const h = await start({ settings: { thumbnailFallback: false, maxRetries: 0 } });
+    await h.create(posts(two));
+    for (const d of h.downloads.running) h.downloads.fail(d.id, 'SERVER_FORBIDDEN');
+    await settle();
+    await h.finish();
+    expect(h.postRecords).toEqual([]);
+  });
+
+  it('takes it once all of it is saved, on a second try too', async () => {
+    const h = await start({ settings: { ...quiet, thumbnailFallback: false, maxRetries: 0 } });
+    const job = await h.create(posts(two));
+    h.downloads.fail(1, 'SERVER_FORBIDDEN');
+    await settle();
+    await h.finish();
+    expect(h.postRecords).toEqual([]);
+    await h.engine.act(job.id, 'retry');
+    await settle();
+    await h.finish();
+    expect(h.postRecords).toContainEqual(
+      expect.objectContaining({ key: 'patreon:7:1', whole: true }),
+    );
+  });
+
+  it('waits for a duplicate of a file that so far only got its thumbnail', async () => {
+    const h = await start({ settings: { ...quiet, concurrency: 1, maxRetries: 0 } });
+    h.statusOf.mockResolvedValue(404);
+    const job = await h.create({
+      kind: 'posts',
+      posts: [{ post: post('1', [file('a', 'a.png')]) }, { post: post('2', [file('a', 'a.png')]) }],
+    });
+    h.downloads.fail(1, 'SERVER_BAD_CONTENT');
+    await vi.advanceTimersByTimeAsync(1000);
+    await settle();
+    await h.finish();
+    expect(job.status).toBe('done');
+    expect(job.items[0]).toMatchObject({ status: 'done', fallback: true });
+    expect(h.postRecords.map((p) => p.key)).not.toContain('patreon:7:2');
+  });
+
+  it('waits for the file a duplicate stands for', async () => {
+    const h = await start({
+      settings: { ...quiet, thumbnailFallback: false, maxRetries: 0, concurrency: 1 },
+    });
+    const other = post('2', [file('a', 'a.png')]);
+    const job = await h.create({ kind: 'posts', posts: [{ post: two }, { post: other }] });
+    h.downloads.fail(1, 'SERVER_FORBIDDEN');
+    await settle();
+    await h.finish();
+    expect(job.status).toBe('done');
+    expect(h.postRecords).toEqual([]);
+  });
+
+  it('takes a post whose every file another download saved', async () => {
+    const h = await start({ settings: quiet, known: [H('a'), H('c')] });
+    const job = await h.create(posts(two));
+    expect(job.status).toBe('done');
+    expect(h.postRecords).toEqual([expect.objectContaining({ key: 'patreon:7:1' })]);
+  });
+
+  it('does not count a thumbnail for the file, whichever way it was chosen', async () => {
+    const preview = post('2', [file('c', 'c.png', { preview_only: true })]);
+    const h = await start({ settings: { ...quiet, previewOnly: 'thumbnail' } });
+    await h.create(posts(post('1', [file('a', 'a.png')]), { thumbnailsOnly: true }));
+    await h.finish();
+    await h.create(posts(preview));
+    await h.finish();
+    await h.create(posts(post('3', [file('a', 'a.png')]), { thumbnailsOnly: true, mode: 'zip' }));
+    await h.finish();
+    expect(h.downloads.all.length).toBeGreaterThan(2);
+    expect(h.recorded).toEqual([]);
+  });
+
+  it('asks another site for a file one site lost', async () => {
+    const h = await start({ settings: { ...quiet, thumbnailFallback: false } });
+    h.statusOf.mockResolvedValue(404);
+    await h.create(posts(post('1', [file('a', 'a.png')])));
+    h.downloads.fail(1, 'SERVER_BAD_CONTENT');
+    await vi.advanceTimersByTimeAsync(100);
+    const job = await h.create(
+      posts(post('5', [file('a', 'a.png', { server: undefined })], {}, 'kemono')),
+    );
+    expect(h.downloads.all).toHaveLength(2);
+    expect(job.items[0]!.status).toBe('active');
+  });
+});
+
+describe('archives', () => {
+  const zipped = { ...quiet, downloadMode: 'zip' as const };
+  const one = post('1', [file('a', 'a.png'), file('c', 'c.png')], { content: '<p>hi</p>' });
+
+  it('are remembered by their download, so a deleted one counts as not there', async () => {
+    const h = await start({ settings: zipped });
+    h.zip.run.mockImplementation((async () => ({
+      parts: [
+        { url: 'blob:1', size: 1, names: ['01_a.png'], revoke: () => undefined },
+        { url: 'blob:2', size: 1, names: ['02_c.png'], revoke: () => undefined },
+      ],
+      failed: [],
+      deferred: [],
+    })) as never);
+    await h.create(posts(one));
+    await h.finish();
+    await h.finish();
+    expect(h.records.map((r) => r.zipDownloadId)).toEqual([1, 2]);
+    expect(h.records[0]).not.toHaveProperty('downloadId');
+    // The user deletes the second part.
+    const there = presenceFrom(
+      h.records,
+      new Map([
+        [1, true],
+        [2, false],
+      ]),
+    );
+    expect([...there]).toEqual([H('a')]);
+  });
+
+  it('are not made of the texts alone when the files failed; Retry fills them', async () => {
+    const h = await start({ settings: { saveContent: 'txt', downloadMode: 'zip', maxRetries: 0 } });
+    const revoke = vi.fn();
+    h.zip.run.mockResolvedValueOnce({
+      parts: [{ url: 'blob:texts', size: 1, revoke }],
+      failed: [
+        { name: '01_a.png', error: 'Failed to fetch' },
+        { name: '02_c.png', error: 'HTTP 404' },
+      ],
+      deferred: [],
+    });
+    const job = await h.create(posts(one));
+    expect(job.items).toEqual([
+      expect.objectContaining({ kind: 'zip', status: 'failed', error: 'Failed to fetch' }),
+    ]);
+    expect(h.downloads.all).toEqual([]);
+    expect(revoke).toHaveBeenCalled();
+    await h.engine.act(job.id, 'retry');
+    await settle();
+    await h.finish();
+    expect(job.status).toBe('done');
+    // The missing one is asked for again, now that the user wants it.
+    const spec = (h.zip.run.mock.calls[1] as unknown as [{ entries: unknown[] }])[0];
+    expect(spec.entries).toHaveLength(3);
+  });
+
+  it('keep a temporary link renewable for a file too large for them', async () => {
+    const page =
+      '<a href="https://t4.pawchive.pw/f/1/big.zip?e=9999999999&s=x" download="big.zip">b</a>';
+    const h = await start({ settings: zipped, relay: parseRelayLinks(page) });
+    h.zip.run.mockImplementation(async () => ({
+      parts: [],
+      failed: [],
+      deferred: [{ name: '01_big.zip', url: 'https://t4.pawchive.pw/f/1/old', size: 4e8 }],
+    }));
+    const job = await h.create(posts(post('1', [file('a', 'big.zip', { preview_only: true })])));
+    const extra = job.items.find((i) => i.kind === 'file');
+    expect(extra).toMatchObject({ source: { relay: true } });
+    expect(h.downloads.all[0]!.url).toContain('e=9999999999');
+  });
+
+  it('do not let the files beside them grow too long a path', async () => {
+    const long = 'x'.repeat(150);
+    const h = await start({ settings: zipped });
+    h.zip.run.mockImplementation((async (spec: { entries: Array<{ name: string }> }) => ({
+      parts: [],
+      failed: [],
+      deferred: [{ name: spec.entries[0]!.name, url: 'https://n1.pawchive.pw/data/x', size: 4e8 }],
+    })) as never);
+    const job = await h.create(
+      posts(post('1', [file('a', `${long}.png`)], { title: long }), {
+        folderTemplate: '{creator}/{title}',
+        archiveTemplate: '{title}',
+      }),
+    );
+    const extra = job.items.find((i) => i.kind === 'file')!;
+    expect(extra.path.length).toBeLessThanOrEqual(240);
+  });
+});
+
+describe('a job that is cancelled or lost', () => {
+  const one = post('1', [file('a', 'a.png')]);
+
+  it('takes a dialog cancelled in Firefox for a cancel', async () => {
+    const h = await start({ settings: { ...quiet, conflictAction: 'prompt' } });
+    h.downloads.failStart = 'Download canceled by the user';
+    const job = await h.create(posts(one));
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(h.downloads.port.start).toHaveBeenCalledTimes(1);
+    expect(job.items[0]!.status).toBe('cancelled');
+    expect(job.status).toBe('cancelled');
+    expect(h.history[0]!.status).toBe('cancelled');
+  });
+
+  it('is cancelled when what did not get cancelled was only skipped', async () => {
+    const h = await start({ settings: quiet, known: [H('c')] });
+    const job = await h.create(posts(post('1', [file('a', 'a.png'), file('c', 'c.png')])));
+    h.downloads.fail(1, 'USER_CANCELED');
+    await settle();
+    expect(job.status).toBe('cancelled');
+  });
+
+  it('is saved as soon as it is queued', async () => {
+    const h = await start({ settings: quiet });
+    await h.engine.create(posts(one));
+    expect(h.saved()).toHaveLength(1);
+  });
+
+  it('keeps what was asked for and picked, for "Download again"', async () => {
+    const h = await start({ settings: quiet });
+    const both = post('1', [file('a', 'a.png'), file('c', 'c.png')]);
+    await h.create({
+      kind: 'posts',
+      posts: [{ post: both, fileIndexes: [2] }, { post: post('2', [file('d', 'd.png')]) }],
+      options: { saveContent: 'none', mode: 'individual' },
+    });
+    await h.finish();
+    expect(h.history[0]).toMatchObject({
+      asked: { saveContent: 'none', mode: 'individual' },
+      picks: { 'patreon:7:1': [2] },
+    });
+    await h.create({ kind: 'refs', refs: refs('3') });
+    expect(h.history[1]).not.toHaveProperty('asked');
+    expect(h.history[1]).not.toHaveProperty('picks');
+  });
+});
+
+describe('a queue written by 1.3.0', () => {
+  it('goes on, and records what it saves', async () => {
+    const item = {
+      id: '1:1',
+      kind: 'file' as const,
+      post: { service: 'patreon', creatorId: '7', postId: '1' },
+      label: 'a.png',
+      path: 'Pawchive/a.png',
+      status: 'active' as const,
+      attempts: 0,
+      bytes: 0,
+      totalBytes: 0,
+      downloadId: 90,
+      source: {
+        url: 'https://n1.pawchive.pw/data/a.png',
+        relay: false,
+        path: '/a.png',
+        name: 'a.png',
+      },
+      hash: H('a'),
+      category: 'image' as const,
+    };
+    // As 1.3.0 saved a job: none of the fields added since.
+    const saved: Job = {
+      id: 'old',
+      createdAt: 1,
+      title: 'Old',
+      subtitle: '',
+      creator: null,
+      status: 'running',
+      options: DEFAULT_JOB_OPTIONS,
+      postCount: 1,
+      items: [item],
+      refs: refs('1'),
+    };
+    const h = await start({ saved: [saved] });
+    await settle();
+    await h.finish();
+    expect(h.engine.get('old')!.status).toBe('done');
+    expect(h.records).toEqual([expect.objectContaining({ hash: H('a'), downloadId: 1 })]);
+    expect(h.postRecords).toContainEqual(
+      expect.objectContaining({ key: 'patreon:7:1', whole: true }),
+    );
+    expect(h.history[0]).not.toHaveProperty('asked');
+  });
+});

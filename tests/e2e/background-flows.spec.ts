@@ -24,12 +24,13 @@ interface Dispatch<A extends unknown[]> {
 declare const chrome: {
   action: { getBadgeText(details: object): Promise<string> };
   alarms: {
-    get(name: string): Promise<{ periodInMinutes?: number } | undefined>;
+    get(name: string): Promise<{ periodInMinutes?: number; scheduledTime: number } | undefined>;
     onAlarm: Dispatch<[{ name: string }]>;
   };
   commands: { onCommand: Dispatch<[string]> };
   contextMenus: { onClicked: Dispatch<[object, { id?: number }?]> };
   downloads: {
+    download: (options: unknown) => Promise<number>;
     search: (query: { id?: number }) => Promise<unknown[]>;
     erase: () => Promise<unknown[]>;
     removeFile: (id: number) => Promise<void>;
@@ -452,7 +453,8 @@ test.describe('the desktop app', () => {
     await backgroundReady(worker);
     await paired(worker, app);
     await fire(worker, 'auto-retry');
-    await expect.poll(() => calls(app, '/v1/hello').length).toBe(1);
+    // Once to ask who is there, then with the token, which names this browser.
+    await expect.poll(() => calls(app, '/v1/hello').length).toBe(2);
   });
 });
 
@@ -1045,6 +1047,63 @@ test.describe('requests from the pages', () => {
     );
   });
 
+  test('"Download again" takes the files that were picked, and no others', async ({
+    context,
+    worker,
+    extensionId,
+  }) => {
+    await servePost(context, '602', 'Three sketches', ['a.png', 'b.png', 'c.png']);
+    await fakeDownloads(worker);
+    const page = await openDashboard(context, extensionId);
+    await backgroundReady(worker);
+    const { jobId } = await send<{ jobId: string }>(page, 'jobs:create', {
+      request: {
+        kind: 'refs',
+        refs: [{ service: 'patreon', creatorId: CREATOR_ID, postId: '602' }],
+        picks: { [`patreon:${CREATOR_ID}:602`]: [2] },
+        options: { saveContent: 'none', saveLinks: false },
+      },
+    });
+    await waitForJob(page, jobId, 'done');
+    await expect.poll(() => send(page, 'history:stats')).toMatchObject({ history: 1 });
+    const [entry] = await send<Array<{ id: string }>>(page, 'history:list');
+    const again = await send<{ jobId: string }>(page, 'history:requeue', { id: entry!.id });
+    await waitForJob(page, again.jobId, 'done');
+    const names = (await recordedDownloads(worker)).map((d) => d.filename.split('/').pop());
+    expect(names).toHaveLength(2);
+    expect(names[0]).toContain('b');
+    expect(names[1]).toBe(names[0]);
+  });
+
+  test('a post the list cuts short is read whole when its creator is downloaded', async ({
+    context,
+    worker,
+    extensionId,
+  }) => {
+    const whole = { ...BASE_POST, id: '605', user: '444', title: 'Long story' };
+    let read = 0;
+    await context.route(/^https:\/\/pawchive\.pw\/api\/v1\/patreon\/user\/444\//, (route) => {
+      const { pathname, searchParams } = new URL(route.request().url());
+      const json = (body: unknown) =>
+        route.fulfill({ status: 200, contentType: JSON_TYPE, body: JSON.stringify(body) });
+      if (pathname.endsWith('/profile')) return json({ id: '444', name: 'Ines' });
+      if (pathname.endsWith('/post/605')) {
+        read += 1;
+        return json(whole);
+      }
+      const cut = { ...whole, content: undefined, substring: 'Once upon a time, '.repeat(3) };
+      return json(Number(searchParams.get('o')) > 0 ? [] : [cut]);
+    });
+    await fakeDownloads(worker);
+    const page = await openDashboard(context, extensionId);
+    await backgroundReady(worker);
+    const { jobId } = await send<{ jobId: string }>(page, 'jobs:create', {
+      request: { kind: 'creator', service: 'patreon', creatorId: '444' },
+    });
+    await waitForJob(page, jobId, 'done');
+    expect(read).toBe(1);
+  });
+
   test('a history entry that names no posts cannot be downloaded again', async ({
     context,
     extensionId,
@@ -1348,6 +1407,67 @@ test.describe('starting again', () => {
     await expect.poll(() => logs(page)).toContain('Background ready');
   });
 
+  test('a click that wakes the worker waits until settings and queue are loaded', async ({
+    context,
+    worker,
+    extensionId,
+  }) => {
+    await setSettings(worker, { folderTemplate: 'MINE/{creator}', saveContent: 'none' });
+    const page = await openDashboard(context, extensionId);
+    await fillLog(worker);
+    await stopWorker(context, worker, page);
+    await wake(page);
+    await expect
+      .poll(
+        () =>
+          worker.evaluate((url) => {
+            const g = globalThis as unknown as Kept;
+            if (g.__old || !chrome.storage.sync.onChanged.hasListeners()) return false;
+            g.__downloads = [];
+            chrome.downloads.download = async (options) =>
+              g.__downloads.push(options as Kept['__downloads'][number]) + 1000;
+            chrome.contextMenus.onClicked.dispatch({
+              menuItemId: 'download-post-link',
+              linkUrl: url,
+            });
+            return true;
+          }, POST_URL),
+        { intervals: [20] },
+      )
+      .toBe(true);
+    expect(await answer(page), 'still starting when the menu was clicked').toBe(false);
+
+    await expect.poll(async () => (await jobList(page)).length, { timeout: 20_000 }).toBe(1);
+    await expect.poll(async () => (await kept(worker, '__downloads')).length).toBeGreaterThan(0);
+    expect((await kept(worker, '__downloads'))[0]!.filename).toContain('MINE/Histy/');
+  });
+
+  test('alarms that are set stay as they are when the worker starts again', async ({
+    context,
+    worker,
+    extensionId,
+  }) => {
+    await backgroundReady(worker);
+    const page = await openDashboard(context, extensionId);
+    const due = () =>
+      worker.evaluate(async () =>
+        Promise.all(
+          ['watch-check', 'auto-retry'].map(
+            async (name) => (await chrome.alarms.get(name))?.scheduledTime,
+          ),
+        ),
+      );
+    const before = await due();
+    await stopWorker(context, worker, page);
+    await wake(page);
+    await expect.poll(() => answer(page), { timeout: 20_000 }).toBe(true);
+    expect(await due()).toEqual(before);
+
+    // Turned off, the watch alarm goes.
+    await setSettings(worker, { watchIntervalMinutes: 0 });
+    await expect.poll(async () => (await due())[0]).toBeUndefined();
+  });
+
   test('a start that fails is written to the log, and requests are still answered', async ({
     context,
     worker,
@@ -1506,6 +1626,27 @@ test.describe('the ZIP helper', () => {
     expect(await read()).toBe('readable');
     await worker.evaluate(() => (globalThis as unknown as Kept).__later.forEach((fn) => fn()));
     await expect.poll(read).toBe('gone');
+  });
+
+  test('a file whose archive was deleted is downloaded again', async ({
+    context,
+    worker,
+    extensionId,
+  }) => {
+    const page = await zipHelper(context, worker, extensionId);
+    const options = { mode: 'zip', skipDownloaded: true };
+    await waitForJob(page, await queue(page, '603', options), 'done');
+    // The archive is there: nothing to do.
+    await waitForJob(page, await queue(page, '603', options), 'done');
+    expect(await recordedDownloads(worker)).toHaveLength(1);
+
+    await worker.evaluate(() => {
+      const search = chrome.downloads.search;
+      chrome.downloads.search = async (query) =>
+        (await search(query)).map((d) => ({ ...(d as object), exists: false }));
+    });
+    await queue(page, '603', options);
+    await expect.poll(async () => (await recordedDownloads(worker)).length).toBe(2);
   });
 
   test('answers its own messages only', async ({ context, worker, extensionId }) => {

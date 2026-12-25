@@ -10,6 +10,7 @@
   import { findWatch, type WatchEntry } from '../../lib/watch';
   import { LINKS } from '../../lib/links';
   import { app, overallProgress, t, themeDocument, fmt } from '../../ui/state/app.svelte';
+  import { describeError } from '../../ui/state/errors';
   import { toast } from '../../ui/state/toasts.svelte';
   import Button from '../../ui/components/Button.svelte';
   import Empty from '../../ui/components/Empty.svelte';
@@ -67,7 +68,7 @@
   });
 
   async function run(id: string, action: () => Promise<unknown>, message?: string) {
-    // A second click before the button shows it is busy does nothing.
+    // One thing at a time.
     if (busy) return;
     busy = id;
     try {
@@ -78,7 +79,7 @@
       else if (made?.duplicate) toast(t('toast.alreadyQueued'), 'info');
       else if (message) toast(message, 'success');
     } catch (error) {
-      toast(error instanceof Error ? error.message : String(error), 'error');
+      toast(describeError(error), 'error');
     } finally {
       busy = null;
     }

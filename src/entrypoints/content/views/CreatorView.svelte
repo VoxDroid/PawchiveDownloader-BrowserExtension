@@ -229,7 +229,8 @@
     const { categories } = app.settings;
     linksController = new AbortController();
     const { signal } = linksController;
-    const partial = picked.filter((p) => p.incomplete);
+    // (So do those with a shortened text, which may have pictures further down.)
+    const partial = picked.filter((p) => p.incomplete || (p.partial && categories.image));
     const full = new Map<string, Post>();
     let unread = 0;
     for (const [done, p] of partial.entries()) {
@@ -253,8 +254,6 @@
   }
 
   async function downloadSelected(choice: FooterChoice) {
-    // A second click before the button shows it is busy queues nothing.
-    if (busy) return;
     busy = true;
     await queueJob(
       {
@@ -271,7 +270,6 @@
   }
 
   async function downloadEverything(choice: FooterChoice) {
-    if (busy) return;
     busy = true;
     await queueJob(
       {

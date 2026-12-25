@@ -309,7 +309,15 @@ describe('DownloadEngine: looking up posts', () => {
     expect(job.status).toBe('running');
     expect(job.title).toBe(post.title);
     expect(job.creator?.name).toBe('Histy');
-    expect(job.items).toHaveLength(5);
+    // The post that could not be read is a failed item, named with the reason.
+    expect(job.items).toHaveLength(6);
+    expect(job.items.at(-1)).toMatchObject({
+      kind: 'post',
+      label: '#gone',
+      status: 'failed',
+      error: 'HTTP 404 gone',
+    });
+    expect(job.postCount).toBe(2);
     expect(job.scan).toMatchObject({ posts: 2, matched: 1 });
   });
 
@@ -322,9 +330,10 @@ describe('DownloadEngine: looking up posts', () => {
       refs: [{ service: 'patreon', creatorId: '2581747', postId: post.id }],
     });
     await settle();
-    // The site was down: a failure, not "nothing found", and the request is kept.
-    expect(h.engine.get(id)).toMatchObject({ status: 'failed' });
-    expect(h.engine.get(id)!.request).toBeDefined();
+    // The site was down: a failure that says why, not "nothing found".
+    expect(h.engine.get(id)).toMatchObject({ status: 'failed', error: `HTTP 404 ${post.id}` });
+    expect(h.engine.get(id)!.refs).toHaveLength(1);
+    expect(h.history.at(-1)!.errors).toEqual([`#${post.id}: HTTP 404 ${post.id}`]);
     // Back up: Retry looks the post up again and downloads it.
     loaded.push(post);
     await h.engine.act(id, 'retry');

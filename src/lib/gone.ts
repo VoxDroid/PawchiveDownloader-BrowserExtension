@@ -2,6 +2,7 @@
  * Files the site's own server answered 404 or 410 for. Downloads do not ask for
  * them again for a while; a retry, or downloading again on purpose, does.
  */
+import { siteOfService } from './pawchive/sites';
 import { editor } from './storage/editor';
 
 export interface GoneFile {
@@ -12,10 +13,17 @@ export interface GoneFile {
 export const GONE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 export const GONE_LIMIT = 2000;
 
-/** By content where it is known; a thumbnail is not the file, so it goes by address. */
-export function goneKey(hash: string | null, url: string): string {
-  const address = url.split('?', 1)[0]!;
-  return hash && !address.includes('/thumbnail/') ? hash : address;
+/** A thumbnail stands in for a file: it has the file's name, not its content. */
+export function isThumbnail(url: string): boolean {
+  return url.split('?', 1)[0]!.includes('/thumbnail/');
+}
+
+/**
+ * By site and content where that is known: what one site lost another may
+ * still have. A thumbnail is not the file, so it goes by address.
+ */
+export function goneKey(service: string, hash: string | null, url: string): string {
+  return hash && !isThumbnail(url) ? `${siteOfService(service)}:${hash}` : url.split('?', 1)[0]!;
 }
 
 export class GoneFiles {

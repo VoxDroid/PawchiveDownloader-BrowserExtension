@@ -14,6 +14,8 @@ import {
   presenceFrom,
   recordDownloads,
   removeHistory,
+  wholePosts,
+  type FileRecord,
   type HistoryEntry,
 } from '../../src/lib/storage/db';
 import {
@@ -70,6 +72,72 @@ describe('download database', () => {
     expect([...(await knownPosts([post, 'other']))]).toEqual([post]);
     expect([...(await knownPosts([]))]).toEqual([]);
     expect(await countKnown()).toEqual({ files: 1, posts: 1, history: 0 });
+  });
+
+  it('keeps both places of a file: by itself and in an archive', async () => {
+    const own: FileRecord = { hash: 'h', post: 'p:1:1', path: 'x/a.png', at: 1, downloadId: 7 };
+    const zipped: FileRecord = {
+      hash: 'h',
+      post: 'p:1:2',
+      path: 'x/b.zip',
+      at: 2,
+      zipDownloadId: 8,
+    };
+    const only = (downloads: Array<[number, boolean]>, records: FileRecord[]) =>
+      presenceFrom(records, new Map(downloads)).size === 1;
+    const stored = async () => {
+      const db = await openDb();
+      return new Promise<FileRecord>((resolve) => {
+        const request = db.transaction('files').objectStore('files').get('h');
+        request.onsuccess = () => resolve(request.result as FileRecord);
+      });
+    };
+    // As 1.3.0 wrote it: an archive left no download behind.
+    await recordDownloads([{ hash: 'h', post: 'p:1:0', path: 'x/old.zip', at: 0 }], []);
+    await recordDownloads([zipped], []);
+    expect(await stored()).toEqual(zipped);
+    // Saved by itself: the archive is still known.
+    await recordDownloads([own], []);
+    expect(await stored()).toEqual({ ...own, zipDownloadId: 8 });
+    // And into an archive again: the file of its own stays what it was.
+    await recordDownloads([{ ...zipped, zipDownloadId: 9 }], []);
+    const both = await stored();
+    expect(both).toEqual({ ...own, zipDownloadId: 9 });
+    expect(only([[7, false]], [both])).toBe(true);
+    expect(
+      only(
+        [
+          [7, false],
+          [9, false],
+        ],
+        [both],
+      ),
+    ).toBe(false);
+    expect(only([[9, false]], [zipped])).toBe(true);
+    expect(only([[8, false]], [zipped])).toBe(false);
+    // Twice in one save, and saved anew by itself.
+    await recordDownloads(
+      [
+        { ...own, downloadId: 10 },
+        { ...zipped, zipDownloadId: 11 },
+      ],
+      [],
+    );
+    expect(await stored()).toEqual({ ...own, downloadId: 10, zipDownloadId: 11 });
+  });
+
+  it('remembers which posts were saved from the post read in full', async () => {
+    await recordDownloads(
+      [],
+      [
+        { key: 'whole', title: 'W', at: 1, whole: true },
+        // As 1.3.0 wrote every post.
+        { key: 'listed', title: 'L', at: 1 },
+      ],
+    );
+    await recordDownloads([], [{ key: 'whole', title: 'W', at: 2 }]);
+    expect([...(await wholePosts(['whole', 'listed', 'other']))]).toEqual(['whole']);
+    expect([...(await wholePosts([]))]).toEqual([]);
   });
 
   it('downloads files again that were deleted from disk', async () => {

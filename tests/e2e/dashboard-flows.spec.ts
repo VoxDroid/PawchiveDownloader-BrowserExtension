@@ -566,7 +566,8 @@ test.describe('dashboard: history', () => {
     const stat = (label: string) =>
       page.locator('.stat').filter({ hasText: label }).locator('.value');
     await expect(stat('Downloads')).toHaveText('2');
-    await expect(stat('Posts saved')).toHaveText('2');
+    // The post with a file that failed does not count as saved.
+    await expect(stat('Posts saved')).toHaveText('1');
     expect(Number(await stat('Files remembered').textContent())).toBeGreaterThan(0);
 
     const search = page.getByRole('searchbox', { name: 'Search by title, creator or folder' });

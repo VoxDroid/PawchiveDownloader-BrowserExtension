@@ -67,6 +67,36 @@ All notable changes to this project are documented here. The format follows
   four further pages are read, at most once a day. With automatic downloads
   on, more than 25 posts found that way at once (a back catalogue imported in
   one go) are listed as new without being downloaded by themselves.
+- On Kemono and Coomer, downloading a creator or selected posts saves the
+  whole post: the text, its links, passwords and pictures. Their lists only
+  have the first words, and that was all there was.
+- A post that cannot be loaded is shown in its download as failed, with the
+  reason, and Retry loads it. Before, it could be left out without a word.
+- A thumbnail that stands in for a file no longer marks the file itself as
+  downloaded.
+- A post counts as downloaded only when all of its files were saved.
+- Files of a ZIP you deleted are downloaded again, and saving a file into a
+  ZIP no longer forgets where it was saved by itself.
+- A ZIP is no longer saved with only the post's text in it when the files
+  could not be fetched. It fails, and Retry fills it.
+- "Download again" in the history takes the files you picked, with the choices
+  made for that download, not everything in the posts.
+- A preview-only file never gets another file of the same name, and one too
+  large for a ZIP can still be fetched after its link has expired.
+- A download whose files were all cancelled is shown as cancelled, not as
+  done. In Firefox, cancelling "Save as" no longer opens it again and again.
+- A download queued just before the browser closed is no longer lost.
+- A right-click menu entry, shortcut or notification that woke the extension
+  waits until it has loaded, so the download is kept and uses your settings.
+- The watchlist is checked as often as you set it, not again each time the
+  extension wakes up.
+- Deleting a post no longer makes an old post of a watched creator show as new.
+- Very long or unusual post texts no longer freeze the extension.
+- Sending many selected posts to the desktop app no longer fails.
+- With the desktop app 2.5.0 or later, the pairing is only sent to the app it
+  belongs to, and another program on this computer cannot end it.
+- Restoring a backup keeps the settings it does not name, and a backup with
+  impossible dates no longer breaks the history.
 
 ## [1.3.0] - 2026-12-24
 

@@ -1,4 +1,4 @@
-import type { CreatorInfo, JobStatus, PostRef } from '../jobs/types';
+import type { CreatorInfo, JobOptions, JobStatus, PostRef } from '../jobs/types';
 import type { DownloadMode } from '../settings';
 
 /**
@@ -14,6 +14,8 @@ export interface FileRecord {
   at: number;
   /** The browser's download id, to ask later whether the file still exists. */
   downloadId?: number;
+  /** The download id of an archive that holds the file. */
+  zipDownloadId?: number;
 }
 
 /** Tells which recorded files are still on disk (the rest download again). */
@@ -23,6 +25,11 @@ export interface PostRecord {
   key: string;
   title: string;
   at: number;
+  /**
+   * Saved from the post read in full. Records without it may come from a list,
+   * which shortens the text and so misses the pictures in it.
+   */
+  whole?: true;
 }
 
 export interface HistoryEntry {
@@ -43,6 +50,12 @@ export interface HistoryEntry {
   firstFile?: string;
   refs: PostRef[];
   errors: string[];
+  /**
+   * The options given for this download, and the files picked in its posts
+   * (by post key), so that "Download again" repeats exactly that.
+   */
+  asked?: Partial<JobOptions>;
+  picks?: Record<string, number[]>;
 }
 
 const DB_NAME = 'pawchive-downloader';
@@ -138,8 +151,9 @@ export function presenceFrom(
 ): Set<string> {
   const found = new Set<string>();
   for (const record of records) {
-    const id = record.downloadId;
-    if (id === undefined || exists.get(id) !== false) found.add(record.hash);
+    // There as long as one place that had it is: the file or the archive.
+    const ids = [record.downloadId, record.zipDownloadId].filter((id) => id !== undefined);
+    if (ids.length === 0 || ids.some((id) => exists.get(id) !== false)) found.add(record.hash);
   }
   return found;
 }
@@ -157,6 +171,35 @@ export async function knownPosts(keys: readonly string[]): Promise<Set<string>> 
   return found;
 }
 
+/** Which of these posts were saved from the post read in full. */
+export async function wholePosts(keys: readonly string[]): Promise<Set<string>> {
+  const found = new Set<string>();
+  if (keys.length === 0) return found;
+  const db = await openDb();
+  const store = db.transaction('posts', 'readonly').objectStore('posts');
+  await Promise.all(
+    keys.map(async (key) => {
+      const record = (await result(store.get(key))) as PostRecord | undefined;
+      if (record?.whole) found.add(key);
+    }),
+  );
+  return found;
+}
+
+/**
+ * The record of a file saved again. An archive holding it says nothing about
+ * the file saved by itself, and the other way round: both are kept.
+ */
+function merged(before: FileRecord | undefined, now: FileRecord): FileRecord {
+  if (!before) return now;
+  const zipDownloadId = now.zipDownloadId ?? before.zipDownloadId;
+  // Saved in an archive: what is known of the file by itself stays.
+  const alone = now.downloadId === undefined && before.downloadId !== undefined;
+  const record = alone ? { ...now, ...before } : { ...now };
+  if (zipDownloadId !== undefined) record.zipDownloadId = zipDownloadId;
+  return record;
+}
+
 export async function recordDownloads(
   files: readonly FileRecord[],
   posts: readonly PostRecord[],
@@ -166,8 +209,20 @@ export async function recordDownloads(
   const tx = db.transaction(['files', 'posts'], 'readwrite');
   const fileStore = tx.objectStore('files');
   const postStore = tx.objectStore('posts');
-  for (const file of files) fileStore.put(file);
-  for (const post of posts) postStore.put(post);
+  // Read all first: the writes then go out together.
+  const [filesBefore, postsBefore] = await Promise.all([
+    Promise.all(files.map((file) => result<FileRecord | undefined>(fileStore.get(file.hash)))),
+    Promise.all(posts.map((post) => result<PostRecord | undefined>(postStore.get(post.key)))),
+  ]);
+  const next = new Map<string, FileRecord>();
+  files.forEach((file, i) => {
+    next.set(file.hash, merged(next.get(file.hash) ?? filesBefore[i], file));
+  });
+  for (const file of next.values()) fileStore.put(file);
+  posts.forEach((post, i) => {
+    // Read in full once is enough, also when a later save did without it.
+    postStore.put(postsBefore[i]?.whole ? { ...post, whole: true } : post);
+  });
   await done(tx);
 }
 

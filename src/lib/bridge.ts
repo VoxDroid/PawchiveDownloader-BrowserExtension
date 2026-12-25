@@ -4,18 +4,24 @@
  * 49517 to 49519, accepts requests from browser-extension origins only, and
  * needs the token it handed out when the user paired with a six-digit code.
  *
+ * Any program can listen on those ports. From 2.5.0 on the app proves in its
+ * hello that it knows the token, and only then is the token sent to it.
+ *
  * Jobs are sent in the app's own JobRequest shape, which is the extension's
  * with its services qualified the same way (`patreon@kemono`), so the app
  * downloads exactly what the extension would have.
  */
 import type { CreatorRequest } from './jobs/creator';
 import type { JobOptions, JobRequest, JobSummary, PostRef } from './jobs/types';
+import { postKey } from './storage/db';
 
 export const BRIDGE_PORTS: readonly number[] = [49517, 49518, 49519];
 /** How long to wait for the app before deciding it is not running. */
 export const BRIDGE_TIMEOUT_MS = 1500;
 /** Posts named per job, well within the 2 MB the app reads. */
 export const REFS_PER_JOB = 5000;
+/** So much of whole posts goes into one job, for the same limit. */
+export const REQUEST_BYTES = 1_500_000;
 
 /**
  * Whether the app picks out a tag's posts itself (2.5.0 and later). An older
@@ -34,6 +40,8 @@ export interface BridgeState {
   port: number | null;
   appVersion: string | null;
   pairedAt: number | null;
+  /** The paired app gives proofs, so one that does not is not it. */
+  proofs: boolean;
 }
 
 export const EMPTY_BRIDGE: BridgeState = {
@@ -41,6 +49,7 @@ export const EMPTY_BRIDGE: BridgeState = {
   port: null,
   appVersion: null,
   pairedAt: null,
+  proofs: false,
 };
 
 export interface BridgeStatus {
@@ -116,6 +125,7 @@ export function toAppRequest(request: JobRequest): Record<string, unknown> {
         title: request.title ?? null,
         creator: request.creator ?? null,
         refs: request.refs,
+        ...(request.picks && Object.keys(request.picks).length > 0 ? { picks: request.picks } : {}),
         options,
       };
     case 'creator':
@@ -130,6 +140,44 @@ export function toAppRequest(request: JobRequest): Record<string, unknown> {
         options,
       };
   }
+}
+
+type PostsRequest = Extract<JobRequest, { kind: 'posts' }>;
+type SentJob = { jobId: string; duplicate: boolean };
+
+/** An app that answered on a port. */
+interface FoundApp {
+  port: number;
+  version: string;
+  /** Whether it gives proofs. */
+  proves: boolean;
+  /** Whether it knows this browser's token. */
+  paired: boolean;
+}
+
+const hex = (bytes: Uint8Array): string =>
+  Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+
+async function sha256(text: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return hex(new Uint8Array(digest));
+}
+
+/** The posts in groups small enough for the app to read. */
+function bySize(posts: PostsRequest['posts']): PostsRequest['posts'][] {
+  const encoder = new TextEncoder();
+  const parts: PostsRequest['posts'][] = [[]];
+  let size = 0;
+  for (const post of posts) {
+    const bytes = encoder.encode(JSON.stringify(post)).length + 1;
+    if (size + bytes > REQUEST_BYTES && size > 0) {
+      parts.push([]);
+      size = 0;
+    }
+    (parts.at(-1) as PostsRequest['posts']).push(post);
+    size += bytes;
+  }
+  return parts;
 }
 
 export interface BridgeDeps {
@@ -172,49 +220,108 @@ export class AppBridge {
     }
   }
 
-  /** The app's answer to /v1/hello on one port, or null when nothing (or something else) answers. */
+  /** The app's answer to a hello on one port, or null when nothing (or something else) answers. */
   private async hello(
     port: number,
+    path: string,
     token: string | null,
-  ): Promise<{ version: string; paired: boolean } | null> {
+  ): Promise<{ version?: unknown; paired?: unknown; proofs?: unknown } | null> {
     try {
-      const response = await this.request(port, '/v1/hello', { token });
+      const response = await this.request(port, path, { token });
       if (!response.ok) return null;
-      const body = (await response.json()) as { app?: string; version?: string; paired?: boolean };
-      if (body.app !== 'Pawchive Downloader') return null;
-      return { version: String(body.version ?? ''), paired: body.paired === true };
+      const body = (await response.json()) as {
+        app?: string;
+        version?: unknown;
+        paired?: unknown;
+        proofs?: unknown;
+      };
+      return body.app === 'Pawchive Downloader' ? body : null;
     } catch {
       return null;
     }
   }
 
-  /** Finds the app, trying the port it used last first. */
+  /**
+   * Asks a port who is there, without the token: an app that gives proofs shows
+   * with one that it has this browser's pairing.
+   */
+  private async probe(port: number, token: string | null): Promise<FoundApp | null> {
+    const nonce = hex(crypto.getRandomValues(new Uint8Array(32)));
+    const body = await this.hello(port, `/v1/hello?nonce=${nonce}`, null);
+    if (!body) return null;
+    const app = { port, version: String(body.version ?? '') };
+    const { proofs } = body;
+    if (!Array.isArray(proofs)) return { ...app, proves: false, paired: false };
+    const paired =
+      token !== null && proofs.includes(await sha256(`${nonce}:${await sha256(token)}`));
+    return { ...app, proves: true, paired };
+  }
+
+  /**
+   * The app to talk to, trying the port used last first: the one that proves to
+   * know this browser; else one too old for proofs that takes the token; else
+   * whichever answered.
+   */
+  private async find(state: BridgeState): Promise<FoundApp | null> {
+    const { token } = state;
+    const last = state.port;
+    const rounds = last ? [[last], BRIDGE_PORTS.filter((p) => p !== last)] : [[...BRIDGE_PORTS]];
+    const answered: FoundApp[] = [];
+    for (const ports of rounds) {
+      const apps = (await Promise.all(ports.map((port) => this.probe(port, token)))).filter(
+        // Once proofs came, an app without them is not the one paired with.
+        (app): app is FoundApp => app !== null && (app.proves || !state.proofs),
+      );
+      answered.push(...apps);
+      if (!token) {
+        if (apps.length > 0) break;
+        continue;
+      }
+      const proven = apps.find((app) => app.paired);
+      if (proven) return proven;
+      // An app older than 2.5.0 only says when it is shown the token.
+      for (const app of apps.filter((a) => !a.proves)) {
+        const body = await this.hello(app.port, '/v1/hello', token);
+        if (body?.paired === true) return { ...app, paired: true };
+      }
+    }
+    return answered[0] ?? null;
+  }
+
+  /** Finds the app, and remembers where it is and what it can. */
+  private async locate(state: BridgeState): Promise<FoundApp | null> {
+    const found = await this.find(state);
+    if (!found) return null;
+    const { port, version } = found;
+    const proofs = state.proofs || (found.proves && found.paired);
+    if (port !== state.port || version !== state.appVersion || proofs !== state.proofs) {
+      // Read again: the pairing may have been changed while the app was asked.
+      const now = await this.deps.load();
+      if (now.token === state.token)
+        await this.deps.save({ ...now, port, appVersion: version, proofs });
+    }
+    return found;
+  }
+
   async status(): Promise<BridgeStatus> {
     const state = await this.deps.load();
-    const ports = state.port
-      ? [state.port, ...BRIDGE_PORTS.filter((p) => p !== state.port)]
-      : [...BRIDGE_PORTS];
-    for (const port of ports) {
-      const found = await this.hello(port, state.token);
-      if (!found) continue;
-      if (port !== state.port || found.version !== state.appVersion) {
-        await this.deps.save({ ...state, port, appVersion: found.version });
-      }
-      return {
-        running: true,
-        paired: Boolean(state.token) && found.paired,
-        port,
-        version: found.version,
-      };
-    }
-    return { running: false, paired: false, port: null, version: state.appVersion };
+    const app = await this.locate(state);
+    if (!app) return { running: false, paired: false, port: null, version: state.appVersion };
+    return { running: true, paired: app.paired, port: app.port, version: app.version };
   }
 
   /** Pairs with the code the app shows in Settings > Browser extension. */
   async pair(code: string, name: string): Promise<BridgeStatus> {
-    const status = await this.status();
-    if (!status.running || status.port === null) throw new BridgeError('not-running');
-    const response = await this.request(status.port, '/v1/pair', {
+    const state = await this.deps.load();
+    const ports = [...new Set([...(state.port ? [state.port] : []), ...BRIDGE_PORTS])];
+    const apps = (await Promise.all(ports.map((port) => this.probe(port, null)))).filter(
+      (app) => app !== null,
+    );
+    // Only the code goes there, so any app may be asked, also an older one that
+    // took the place of a newer: one that gives proofs first.
+    const app = apps.find((a) => a.proves) ?? apps[0];
+    if (!app) throw new BridgeError('not-running');
+    const response = await this.request(app.port, '/v1/pair', {
       method: 'POST',
       body: { code: code.replace(/\D/g, ''), name },
     });
@@ -223,15 +330,15 @@ export class AppBridge {
     if (!response.ok) throw new BridgeError('http', `HTTP ${response.status}`);
     const { token } = (await response.json()) as { token?: string };
     if (!token) throw new BridgeError('http', 'No token in the answer');
-    const state = await this.deps.load();
     await this.deps.save({
-      ...state,
+      ...(await this.deps.load()),
       token,
-      port: status.port,
-      appVersion: status.version,
+      port: app.port,
+      appVersion: app.version,
       pairedAt: Date.now(),
+      proofs: app.proves,
     });
-    return { ...status, paired: true };
+    return { running: true, paired: true, port: app.port, version: app.version };
   }
 
   /** Forgets the pairing here, and asks the app to forget it too. */
@@ -239,9 +346,12 @@ export class AppBridge {
     const state = await this.deps.load();
     if (state.token && state.port !== null) {
       // Best effort: a closed app keeps the entry until it is removed there.
-      await this.request(state.port, '/v1/unpair', { method: 'POST', token: state.token }).catch(
-        () => null,
-      );
+      const app = await this.find(state);
+      if (app?.paired) {
+        await this.request(app.port, '/v1/unpair', { method: 'POST', token: state.token }).catch(
+          () => null,
+        );
+      }
     }
     await this.deps.save({ ...EMPTY_BRIDGE });
   }
@@ -252,30 +362,34 @@ export class AppBridge {
    */
   async checkIn(): Promise<void> {
     const state = await this.deps.load();
-    if (state.token) await this.status().catch(() => null);
+    if (!state.token) return;
+    const app = await this.locate(state).catch(() => null);
+    // Asking for a proof does not say who asks; the token does. (An older app
+    // was shown it while it was looked for.)
+    if (app?.paired && app.proves) await this.hello(app.port, '/v1/hello', state.token);
   }
 
-  /** Calls the app with the token, finding it first when needed. */
+  /** Calls the app with the token, once it has shown to be the one paired with. */
   private async authed(
     path: string,
     init: { method?: 'GET' | 'POST'; body?: unknown } = {},
   ): Promise<Response> {
     const state = await this.deps.load();
     if (!state.token) throw new BridgeError('not-paired');
-    let port = state.port;
-    let response: Response | null = null;
-    if (port !== null) {
-      response = await this.request(port, path, { ...init, token: state.token }).catch(() => null);
-    }
-    if (!response) {
-      // The app may have started on another port since.
-      const status = await this.status();
-      if (!status.running || status.port === null) throw new BridgeError('not-running');
-      port = status.port;
-      response = await this.request(port, path, { ...init, token: state.token }).catch(() => {
-        throw new BridgeError('network');
+    const call = async () => {
+      const app = await this.locate(await this.deps.load());
+      if (!app) throw new BridgeError('not-running');
+      // The token stays here: this may be another program, or another's app.
+      if (!app.paired) throw new BridgeError('not-paired');
+      return this.request(app.port, path, { ...init, token: state.token });
+    };
+    // Once more when the line breaks: the app may have started on another port.
+    const response = await call().catch((error: unknown) => {
+      if (error instanceof BridgeError) throw error;
+      return call().catch((again: unknown) => {
+        throw again instanceof BridgeError ? again : new BridgeError('network');
       });
-    }
+    });
     if (response.status === 401) {
       // The app forgot this browser (removed in its Settings): forget the
       // pairing here too, so the options page offers to pair again.
@@ -290,7 +404,8 @@ export class AppBridge {
   }
 
   /** Queues a download in the app. */
-  async send(request: JobRequest): Promise<{ jobId: string; duplicate: boolean }> {
+  async send(request: JobRequest): Promise<SentJob> {
+    if (request.kind === 'posts' && request.posts.length > 0) return this.sendPosts(request);
     if (request.kind === 'creator' && request.tag) {
       const status = await this.status();
       if (!status.running) throw new BridgeError('not-running');
@@ -299,29 +414,58 @@ export class AppBridge {
     return this.queue(request);
   }
 
-  /** A tag's posts named one by one, for an app that would take them all. */
-  private async sendByPost(
-    request: CreatorRequest,
-  ): Promise<{ jobId: string; duplicate: boolean }> {
-    const found = await this.deps.list(request).catch(() => null);
-    if (!found || found.refs.length === 0) throw new BridgeError('tag-list');
-    const { service, creatorId: id } = request;
-    const results = [];
-    for (let from = 0; from < found.refs.length; from += REFS_PER_JOB) {
-      results.push(
-        await this.queue({
-          kind: 'refs',
-          title: `${found.name} #${request.tag}`,
-          creator: { service, id, name: found.name },
-          refs: found.refs.slice(from, from + REFS_PER_JOB),
-          options: request.options,
-        }),
-      );
+  /**
+   * Posts the app reads itself: a list has not the whole of them. An app older
+   * than 2.5.0 cannot be told which files were picked, so it gets those posts
+   * whole, as many as it takes at a time.
+   */
+  private async sendPosts(request: PostsRequest): Promise<SentJob> {
+    const app = await this.status();
+    if (!app.running) throw new BridgeError('not-running');
+    const { title, creator, posts, options } = request;
+    // (The same versions that read tags take picks.)
+    if (!appReadsTags(app.version) && posts.some((p) => p.fileIndexes))
+      return this.queueAll(bySize(posts).map((part) => ({ ...request, posts: part })));
+    const parts: JobRequest[] = [];
+    for (let from = 0; from < posts.length; from += REFS_PER_JOB) {
+      const refs: PostRef[] = [];
+      const picks: Record<string, number[]> = {};
+      for (const { post, fileIndexes } of posts.slice(from, from + REFS_PER_JOB)) {
+        const ref = { service: post.service, creatorId: post.creatorId, postId: post.id };
+        refs.push(ref);
+        if (fileIndexes) picks[postKey(ref)] = fileIndexes;
+      }
+      parts.push({ kind: 'refs', title, creator, refs, picks, options });
     }
+    return this.queueAll(parts);
+  }
+
+  /** One job after the other; together they are a duplicate only if all are. */
+  private async queueAll(parts: readonly JobRequest[]): Promise<SentJob> {
+    const results: SentJob[] = [];
+    for (const part of parts) results.push(await this.queue(part));
     return { jobId: results[0]!.jobId, duplicate: results.every((r) => r.duplicate) };
   }
 
-  private async queue(request: JobRequest): Promise<{ jobId: string; duplicate: boolean }> {
+  /** A tag's posts named one by one, for an app that would take them all. */
+  private async sendByPost(request: CreatorRequest): Promise<SentJob> {
+    const found = await this.deps.list(request).catch(() => null);
+    if (!found || found.refs.length === 0) throw new BridgeError('tag-list');
+    const { service, creatorId: id } = request;
+    const parts: JobRequest[] = [];
+    for (let from = 0; from < found.refs.length; from += REFS_PER_JOB) {
+      parts.push({
+        kind: 'refs',
+        title: `${found.name} #${request.tag}`,
+        creator: { service, id, name: found.name },
+        refs: found.refs.slice(from, from + REFS_PER_JOB),
+        options: request.options,
+      });
+    }
+    return this.queueAll(parts);
+  }
+
+  private async queue(request: JobRequest): Promise<SentJob> {
     const response = await this.authed('/v1/jobs', { method: 'POST', body: toAppRequest(request) });
     const body = (await response.json()) as { jobId?: string; duplicate?: boolean };
     if (!body.jobId) throw new BridgeError('http', 'No job id in the answer');

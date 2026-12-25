@@ -273,7 +273,7 @@ test.describe('segmented choices', () => {
     await page.goto(extensionUrl(extensionId, 'options.html#settings'));
     const theme = page.getByRole('radiogroup', { name: 'Default format' });
     await expect(theme).toHaveAttribute('data-narrow', '');
-    await expect(theme.locator('[data-fit]').first()).toHaveAttribute('style', 'font-size: 0.6em;');
+    await expect(theme.locator('[data-fit]').first()).toHaveAttribute('style', /font-size: 0\.6em/);
   });
 });
 
@@ -653,6 +653,7 @@ test.describe('following the system', () => {
     const page = await context.newPage();
     await page.emulateMedia({ forcedColors: 'active' });
     await page.goto(extensionUrl(extensionId, 'options.html#settings'));
+    await expect(page.locator('.switch').first()).toBeVisible();
     await page.keyboard.press('Tab');
     await expect(page.locator(':focus-visible')).toHaveCSS('outline-style', 'solid');
     const knob = page.locator('.switch .thumb').first();

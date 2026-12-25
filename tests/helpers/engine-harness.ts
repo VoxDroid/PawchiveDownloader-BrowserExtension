@@ -8,7 +8,7 @@ import type { Announcement, Comment } from '../../src/lib/pawchive/types';
 import type { RelayIndex } from '../../src/lib/pawchive/relay';
 import type { Post } from '../../src/lib/pawchive/types';
 import { DEFAULT_SETTINGS, type Settings } from '../../src/lib/settings';
-import type { FileRecord, HistoryEntry } from '../../src/lib/storage/db';
+import type { FileRecord, HistoryEntry, PostRecord } from '../../src/lib/storage/db';
 
 export interface FakeDownload {
   id: number;
@@ -111,6 +111,8 @@ export class FakeDownloads {
 export interface HarnessOptions {
   settings?: Partial<Settings>;
   known?: string[];
+  /** Keys of the posts saved from the post read in full. */
+  whole?: string[];
   saved?: Job[];
   posts?: Post[];
   relay?: RelayIndex;
@@ -130,6 +132,7 @@ export function createHarness(options: HarnessOptions = {}) {
   const history: HistoryEntry[] = [];
   const recorded: string[] = [];
   const records: FileRecord[] = [];
+  const postRecords: PostRecord[] = [];
   const revoked: string[] = [];
   let ids = 1;
   const posts = options.posts ?? [];
@@ -211,9 +214,11 @@ export function createHarness(options: HarnessOptions = {}) {
     },
     history: {
       knownHashes: async (hashes) => new Set(hashes.filter((h) => options.known?.includes(h))),
-      record: async (files) => {
+      wholePosts: async (keys) => new Set(keys.filter((k) => options.whole?.includes(k))),
+      record: async (files, posts) => {
         recorded.push(...files.map((f) => f.hash));
         records.push(...files);
+        postRecords.push(...posts);
       },
       add: async (entry) => {
         history.push(entry);
@@ -243,6 +248,7 @@ export function createHarness(options: HarnessOptions = {}) {
     history,
     recorded,
     records,
+    postRecords,
     revoked,
     limiter,
     settings,
