@@ -121,7 +121,8 @@ All notable changes to this project are documented here. The format follows
 - A damaged backup file no longer stops the import with an error.
 - The log shows its times the way your language writes them.
 - With the desktop app 2.5.0 or later, the pairing is only sent to the app it
-  belongs to, and another program on this computer cannot end it.
+  belongs to, and another program on this computer cannot end it. When a second
+  program answers as the app, no pairing code is sent, and it says so.
 - Restoring a backup keeps the settings it does not name, and a backup with
   impossible dates no longer breaks the history.
 

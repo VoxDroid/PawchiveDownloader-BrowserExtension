@@ -487,6 +487,7 @@
   "bridge.pair": "연결",
   "bridge.paired": "Pawchive Downloader와 연결했습니다",
   "bridge.badCode": "코드가 틀렸거나 만료되었습니다. 앱에서 브라우저 연결을 눌러 새 코드를 받으세요.",
+  "bridge.crowded": "이 컴퓨터에서 둘 이상의 프로그램이 Pawchive Downloader로 응답하여 코드를 보내지 않았습니다. 다른 프로그램을 닫고 다시 시도하세요.",
   "bridge.notRunning": "Pawchive Downloader가 실행 중이 아니거나 브라우저 확장 프로그램 옵션이 꺼져 있습니다.",
   "bridge.getApp": "Pawchive Downloader 받기",
   "bridge.sendToApp": "다운로드를 앱으로 보내기",

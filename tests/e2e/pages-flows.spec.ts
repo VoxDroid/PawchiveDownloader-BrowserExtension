@@ -1035,6 +1035,10 @@ test.describe('desktop app settings', () => {
     await page.locator('.toast button.close').click();
     await expect(page.locator('.toast')).toHaveCount(0);
     app.running = true;
+    // Another program answers as the app: the code goes to neither.
+    await setRules(page, { 'bridge:pair': { data: { ok: false, code: 'crowded' } } });
+    await section.getByRole('button', { name: 'Pair', exact: true }).click();
+    await expect(toast(page, 'More than one program')).toBeVisible();
     await setRules(page, { 'bridge:pair': { fail: 'broken' } });
     await section.getByRole('button', { name: 'Pair', exact: true }).click();
     await expect(toast(page, 'Pawchive Downloader is not running')).toBeVisible();

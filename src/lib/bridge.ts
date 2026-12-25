@@ -77,7 +77,8 @@ export class BridgeError extends Error {
       | 'network'
       | 'unknown-action'
       | 'tag-list'
-      | 'tag-app',
+      | 'tag-app'
+      | 'crowded',
     message?: string,
   ) {
     super(message ?? code);
@@ -291,12 +292,15 @@ export class AppBridge {
     return answered[0] ?? null;
   }
 
-  /** Finds the app, and remembers where it is and what it can. */
+  /**
+   * Finds the app, and remembers where it is and what it can: only of the one
+   * paired with, as any program can answer on these ports.
+   */
   private async locate(state: BridgeState): Promise<FoundApp | null> {
     const found = await this.find(state);
-    if (!found) return null;
+    if (!found?.paired) return found;
     const { port, version } = found;
-    const proofs = state.proofs || (found.proves && found.paired);
+    const proofs = state.proofs || found.proves;
     if (port !== state.port || version !== state.appVersion || proofs !== state.proofs) {
       // Read again: the pairing may have been changed while the app was asked.
       const now = await this.deps.load();
@@ -313,17 +317,18 @@ export class AppBridge {
     return { running: true, paired: app.paired, port: app.port, version: app.version };
   }
 
-  /** Pairs with the code the app shows in Settings > Browser extension. */
+  /**
+   * Pairs with the code the app shows in Settings > Browser extension. Whoever
+   * gets the code can have the pairing, and the app that shows it runs. So when
+   * a second program answers in its name, neither gets the code.
+   */
   async pair(code: string, name: string): Promise<BridgeStatus> {
-    const state = await this.deps.load();
-    const ports = [...new Set([...(state.port ? [state.port] : []), ...BRIDGE_PORTS])];
-    const apps = (await Promise.all(ports.map((port) => this.probe(port, null)))).filter(
+    const apps = (await Promise.all(BRIDGE_PORTS.map((port) => this.probe(port, null)))).filter(
       (app) => app !== null,
     );
-    // Only the code goes there, so any app may be asked, also an older one that
-    // took the place of a newer: one that gives proofs first.
-    const app = apps.find((a) => a.proves) ?? apps[0];
+    const app = apps[0];
     if (!app) throw new BridgeError('not-running');
+    if (apps.length > 1) throw new BridgeError('crowded');
     const response = await this.request(app.port, '/v1/pair', {
       method: 'POST',
       body: { code: code.replace(/\D/g, ''), name },

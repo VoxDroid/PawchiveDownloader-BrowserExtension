@@ -39,6 +39,7 @@
       code = '';
       toast(t('bridge.paired'), 'success');
     } else if (result?.code === 'bad-code') toast(t('bridge.badCode'), 'error');
+    else if (result?.code === 'crowded') toast(t('bridge.crowded'), 'error');
     else toast(t('bridge.notRunning'), 'error');
     await refresh();
   }

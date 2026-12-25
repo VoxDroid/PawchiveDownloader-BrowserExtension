@@ -181,10 +181,27 @@ describe('proving the app', () => {
     expect(w.state()).toEqual(EMPTY_BRIDGE);
   });
 
-  it('pairs with an app that proves before an older one', async () => {
-    const w = world({ 49517: old([]), 49518: ours({ tokens: [] }) }, { token: null, port: null });
-    expect(await w.bridge.pair('123456', 'Test')).toMatchObject({ paired: true, port: 49518 });
-    expect(w.state()).toMatchObject({ proofs: true, port: 49518 });
+  it('sends the code to nobody when two programs answer as the app', async () => {
+    for (const other of [old([]), ours({ tokens: [] })]) {
+      const w = world({ 49517: other, 49518: ours({ tokens: [] }) }, { token: null, port: null });
+      await expect(w.bridge.pair('123456', 'Test')).rejects.toMatchObject({ code: 'crowded' });
+      expect(w.calls.every((c) => c.path === '/v1/hello')).toBe(true);
+      expect(w.state().token).toBeNull();
+    }
+  });
+
+  it('does not remember a program it is not paired with', async () => {
+    // One answers while the app is closed: with nothing paired, and in place of
+    // an older app.
+    const none = world({ 49519: ours({ tokens: [] }) }, { token: null, port: null });
+    expect(await none.bridge.status()).toMatchObject({ running: true, port: 49519 });
+    expect(none.state().port).toBeNull();
+    const w = world({ 49518: ours({ tokens: [] }) }, { appVersion: '2.4.0' });
+    expect(await w.bridge.status()).toMatchObject({ paired: false });
+    expect(w.state()).toMatchObject({ port: 49517, appVersion: '2.4.0', proofs: false });
+    delete w.programs[49518];
+    w.programs[49517] = old([TOKEN]);
+    expect(await w.bridge.status()).toMatchObject({ paired: true, port: 49517 });
   });
 
   it('pairs with an older app that took the place of a newer one', async () => {

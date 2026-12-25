@@ -553,6 +553,7 @@
   "bridge.pair": "Vincular",
   "bridge.paired": "Vinculado con Pawchive Downloader",
   "bridge.badCode": "El código no es correcto o ha caducado. Pulsa «Vincular un navegador» en la aplicación para obtener otro.",
+  "bridge.crowded": "Más de un programa de este equipo responde como Pawchive Downloader, así que el código no se envió. Cierra el otro e inténtalo de nuevo.",
   "bridge.notRunning": "Pawchive Downloader no está abierto o su opción de extensión del navegador está desactivada.",
   "bridge.getApp": "Obtener Pawchive Downloader",
   "bridge.sendToApp": "Enviar las descargas a la aplicación",

@@ -487,6 +487,7 @@
   "bridge.pair": "ペアリング",
   "bridge.paired": "Pawchive Downloader とペアリングしました",
   "bridge.badCode": "コードが違うか期限切れです。アプリで「ブラウザーをペアリング」を押して新しいコードを出してください。",
+  "bridge.crowded": "このコンピューターで複数のプログラムが Pawchive Downloader として応答しているため、コードは送信されませんでした。もう一方を閉じて、もう一度お試しください。",
   "bridge.notRunning": "Pawchive Downloader が起動していないか、ブラウザー拡張機能のオプションがオフです。",
   "bridge.getApp": "Pawchive Downloader を入手",
   "bridge.sendToApp": "ダウンロードをアプリに送る",

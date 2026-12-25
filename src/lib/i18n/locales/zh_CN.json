@@ -487,6 +487,7 @@
   "bridge.pair": "配对",
   "bridge.paired": "已与 Pawchive Downloader 配对",
   "bridge.badCode": "配对码错误或已过期。请在应用中点击“配对浏览器”获取新码。",
+  "bridge.crowded": "此电脑上有多个程序以 Pawchive Downloader 的身份响应，因此未发送代码。请关闭另一个程序后重试。",
   "bridge.notRunning": "Pawchive Downloader 未运行，或其浏览器扩展选项已关闭。",
   "bridge.getApp": "获取 Pawchive Downloader",
   "bridge.sendToApp": "把下载发送到应用",

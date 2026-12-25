@@ -99,12 +99,9 @@ describe('finding the app', () => {
     const fake = app({ port: BRIDGE_PORTS[2]! });
     const { bridge, state } = setup(fake);
     expect(await bridge.status()).toMatchObject({ running: true, port: 49519, version: '2.0.0' });
+    await bridge.pair('123456', 'Chrome');
     expect(state().port).toBe(49519);
-    // Next time the remembered port is asked first.
-    fake.calls.length = 0;
-    await bridge.status();
-    expect(fake.calls[0]?.url).toBe('/v1/hello');
-    expect(fake.calls).toHaveLength(1);
+    expect(await bridge.status()).toMatchObject({ paired: true, port: 49519 });
   });
 
   it('ignores something else answering on a port', async () => {
@@ -300,6 +297,7 @@ describe('answers the bridge cannot use', () => {
       fetch: (async (input: RequestInfo | URL) => {
         const url = new URL(String(input));
         paths.push(`${url.port}${url.pathname}`);
+        if (url.port !== '49517') throw new TypeError('refused');
         const result = url.pathname === '/v1/hello' ? greet() : answer(url.pathname);
         if (result instanceof Error) throw result;
         return result;
@@ -448,7 +446,11 @@ describe('an app that does not answer', () => {
     const bridge = new AppBridge({
       list: noList,
       fetch: (async () =>
-        Response.json({ app: 'Pawchive Downloader', version: '2.0.0' })) as typeof fetch,
+        Response.json({
+          app: 'Pawchive Downloader',
+          version: '2.0.0',
+          paired: true,
+        })) as typeof fetch,
       load: async () => ({ ...EMPTY_BRIDGE, token: 't' }),
       save,
     });

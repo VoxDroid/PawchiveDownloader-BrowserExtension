@@ -586,6 +586,7 @@
   "bridge.pair": "Сопрячь",
   "bridge.paired": "Сопряжено с Pawchive Downloader",
   "bridge.badCode": "Код неверный или устарел. Нажмите «Сопрячь браузер» в приложении, чтобы получить новый.",
+  "bridge.crowded": "На этом компьютере несколько программ отвечают как Pawchive Downloader, поэтому код не отправлен. Закройте другую и попробуйте снова.",
   "bridge.notRunning": "Pawchive Downloader не запущен или его параметр расширения браузера выключен.",
   "bridge.getApp": "Скачать Pawchive Downloader",
   "bridge.sendToApp": "Отправлять загрузки в приложение",

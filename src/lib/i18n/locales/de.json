@@ -520,6 +520,7 @@
   "bridge.pair": "Koppeln",
   "bridge.paired": "Mit Pawchive Downloader gekoppelt",
   "bridge.badCode": "Der Code ist falsch oder abgelaufen. Klicke in der App auf „Browser koppeln“, um einen neuen zu erhalten.",
+  "bridge.crowded": "Mehr als ein Programm auf diesem Computer meldet sich als Pawchive Downloader, daher wurde der Code nicht gesendet. Schließe das andere und versuche es erneut.",
   "bridge.notRunning": "Pawchive Downloader läuft nicht oder seine Option „Browser-Erweiterung“ ist aus.",
   "bridge.getApp": "Pawchive Downloader holen",
   "bridge.sendToApp": "Downloads an die App senden",

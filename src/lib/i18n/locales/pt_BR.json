@@ -553,6 +553,7 @@
   "bridge.pair": "Parear",
   "bridge.paired": "Pareado com o Pawchive Downloader",
   "bridge.badCode": "O código está errado ou expirou. Clique em “Parear um navegador” no aplicativo para gerar outro.",
+  "bridge.crowded": "Mais de um programa neste computador responde como Pawchive Downloader, então o código não foi enviado. Feche o outro e tente de novo.",
   "bridge.notRunning": "O Pawchive Downloader não está aberto ou a opção de extensão do navegador está desligada.",
   "bridge.getApp": "Baixar o Pawchive Downloader",
   "bridge.sendToApp": "Enviar os downloads para o aplicativo",

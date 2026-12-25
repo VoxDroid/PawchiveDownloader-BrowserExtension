@@ -553,6 +553,7 @@
   "bridge.pair": "Associer",
   "bridge.paired": "Associé à Pawchive Downloader",
   "bridge.badCode": "Le code est incorrect ou a expiré. Cliquez sur « Associer un navigateur » dans l'application pour en obtenir un nouveau.",
+  "bridge.crowded": "Plusieurs programmes de cet ordinateur répondent en tant que Pawchive Downloader : le code n'a donc pas été envoyé. Fermez l'autre et réessayez.",
   "bridge.notRunning": "Pawchive Downloader n'est pas ouvert ou son option d'extension du navigateur est désactivée.",
   "bridge.getApp": "Obtenir Pawchive Downloader",
   "bridge.sendToApp": "Envoyer les téléchargements à l'application",
