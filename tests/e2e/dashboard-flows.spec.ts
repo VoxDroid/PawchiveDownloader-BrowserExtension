@@ -1755,18 +1755,15 @@ test.describe('dashboard: settings', () => {
     const section = page.locator('#s-shortcuts');
     await expect(section.getByText('Open or close the panel')).toBeVisible();
     await expect(section.getByText('Download the post you are viewing')).toBeVisible();
-    // The panel's shortcut is set; the other may be taken by the browser and
-    // then shows as not set.
     // (A browser just started may still be setting them: coming back to the
     // page reads them again.)
     await expect(async () => {
       await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-      await expect(section.locator('.keys').first().locator('kbd')).toHaveText(
-        ['Alt', 'Shift', 'O'],
-        { timeout: 500 },
-      );
+      // (Neither may be one the browser keeps for itself.)
+      await expect(section.locator('.keys')).toHaveText(['AltShiftS', 'AltShiftO'], {
+        timeout: 500,
+      });
     }).toPass({ timeout: 10_000 });
-    await expect(section).toContainText(/Download the post you are viewing\s*(AltShiftS|Not set)/);
     const opened = context.waitForEvent('page');
     await section.getByRole('button', { name: 'Open browser settings' }).click();
     expect((await opened).url()).toMatch(/^chrome:\/\/extensions\/shortcuts/);
