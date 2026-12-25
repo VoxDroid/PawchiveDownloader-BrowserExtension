@@ -17,7 +17,8 @@
   import VirtualList from '../../../ui/components/VirtualList.svelte';
   import type { CardController } from '../cards';
   import { panel } from '../panel';
-  import { cardKey, describeError, page, siteClient } from '../page.svelte';
+  import { cardKey, page, siteClient } from '../page.svelte';
+  import { describeError } from '../../../ui/state/errors';
   import DownloadFooter, { type FooterChoice } from './DownloadFooter.svelte';
   import FavoriteStar from './FavoriteStar.svelte';
   import { bareService, siteName, siteOfService } from '../../../lib/pawchive/sites';

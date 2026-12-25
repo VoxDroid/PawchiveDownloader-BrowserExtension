@@ -762,8 +762,8 @@ test.describe('watchlist', () => {
     expect(nolan.asked).toBe(0);
     release();
 
-    expect(await first).toEqual({ found: 1 });
-    expect(await second).toEqual({ found: 1 });
+    expect(await first).toEqual({ found: 1, failed: 0 });
+    expect(await second).toEqual({ found: 1, failed: 0 });
     await expect.poll(() => nolan.asked).toBe(1);
     expect(mira.asked).toBe(1);
   });
@@ -784,7 +784,7 @@ test.describe('watchlist', () => {
     await expect.poll(() => mira.asked).toBe(1);
     await send(page, 'watch:remove', { key: 'patreon:111' });
     release();
-    expect(await check).toEqual({ found: 0 });
+    expect(await check).toEqual({ found: 0, failed: 0 });
     expect(await watchlist(page)).toEqual([]);
   });
 
@@ -864,7 +864,7 @@ test.describe('watchlist', () => {
     expect(await fresh()).toEqual([0, 0]);
   });
 
-  test('imported links leave out unknown creators and keep the ones that cannot be looked up', async ({
+  test('imported links leave out unknown creators, and say which could not be looked up', async ({
     context,
     extensionId,
   }) => {
@@ -877,8 +877,8 @@ test.describe('watchlist', () => {
       await send(page, 'watch:import', {
         lines: [link('111'), link('222'), link('333'), link('111'), 'not a link'],
       }),
-    ).toEqual({ added: 2 });
-    expect((await watchlist(page)).map((e) => e.name)).toEqual(['Mira', '222']);
+    ).toEqual({ added: 1, failed: 1, error: 'HTTP 403' });
+    expect((await watchlist(page)).map((e) => e.name)).toEqual(['Mira']);
   });
 });
 

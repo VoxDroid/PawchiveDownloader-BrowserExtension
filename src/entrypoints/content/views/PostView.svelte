@@ -15,7 +15,8 @@
   import Segmented from '../../../ui/components/Segmented.svelte';
   import Spinner from '../../../ui/components/Spinner.svelte';
   import { panel } from '../panel';
-  import { cardKey, describeError, page, siteClient } from '../page.svelte';
+  import { cardKey, page, siteClient } from '../page.svelte';
+  import { describeError } from '../../../ui/state/errors';
   import DownloadFooter, { type FooterChoice } from './DownloadFooter.svelte';
   import FileTile from './FileTile.svelte';
   import LinksView from './LinksView.svelte';

@@ -473,7 +473,7 @@ test.describe('dashboard: downloads', () => {
     await card.getByRole('radio', { name: 'Failed only' }).click();
     await expect(card.locator('.item')).toHaveCount(1);
     await expect(card.locator('.item.failed')).toContainText('Neverness to Everness - Elyms.rar');
-    await expect(card.locator('.item.failed')).toContainText('FILE_ACCESS_DENIED');
+    await expect(card.locator('.item.failed')).toContainText('The folder does not take files.');
     // A failed file has nothing to show in the folder.
     await expect(card.locator('.item.failed').getByRole('button')).toHaveCount(0);
 
@@ -525,7 +525,7 @@ test.describe('dashboard: downloads', () => {
     await expect(cards).toHaveCount(1);
     await expect(cards.first()).toContainText('Second post');
     await filter.getByRole('radio', { name: 'Finished' }).click();
-    await expect(page.getByRole('heading', { name: 'The queue is empty' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'No downloads of this kind' })).toBeVisible();
   });
 });
 
@@ -561,7 +561,7 @@ test.describe('dashboard: history', () => {
     await expect(partial).toHaveClass(/bad/);
     // Its error is listed.
     await partial.getByText('Show 1 error').click();
-    await expect(partial.locator('details li')).toContainText('FILE_ACCESS_DENIED');
+    await expect(partial.locator('details li')).toContainText('The folder does not take files.');
 
     const stat = (label: string) =>
       page.locator('.stat').filter({ hasText: label }).locator('.value');

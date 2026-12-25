@@ -603,9 +603,9 @@ test.describe('history page', () => {
 
     await page.locator('.toast button.close').click();
     await expect(page.locator('.toast')).toHaveCount(0);
-    await setRules(page, { 'history:requeue': { fail: 'broken' } });
+    await setRules(page, { 'history:requeue': { fail: 'HTTP 503' } });
     await row.getByRole('button', { name: 'Download again' }).click();
-    await expect(toast(page, 'This download cannot be repeated.')).toBeVisible();
+    await expect(toast(page, 'The server had a problem (HTTP 503)')).toBeVisible();
     expect(await send<unknown[]>(page, 'jobs:list')).toHaveLength(0);
   });
 

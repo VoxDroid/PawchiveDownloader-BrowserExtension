@@ -245,6 +245,7 @@
             class="theme-swatch"
             data-preview={theme}
             class:active={s.theme === theme}
+            aria-pressed={s.theme === theme}
             onclick={() => set('theme', theme as Settings['theme'])}
           >
             <span class="preview">
@@ -272,6 +273,7 @@
             type="button"
             class="accent"
             class:active={s.accent === color}
+            aria-pressed={s.accent === color}
             style={`--c:${color}`}
             aria-label={color}
             onclick={() => set('accent', color)}
@@ -280,6 +282,7 @@
         <label class="accent custom" style={`--c:${s.accent}`} data-tip={t('settings.customColor')}>
           <input
             type="color"
+            aria-label={t('settings.customColor')}
             value={s.accent}
             onchange={(e) => set('accent', (e.currentTarget as HTMLInputElement).value)}
           />

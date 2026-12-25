@@ -5,6 +5,7 @@
   import { call } from '../../../lib/messages';
   import type { Item, Job } from '../../../lib/jobs/types';
   import { app, fmt, overallProgress, t } from '../../../ui/state/app.svelte';
+  import { describeText } from '../../../ui/state/errors';
   import { toast } from '../../../ui/state/toasts.svelte';
   import type { IconName } from '../../../ui/icons';
   import Button from '../../../ui/components/Button.svelte';
@@ -154,7 +155,9 @@
   />
 </div>
 
-{#if jobs.length === 0}
+{#if jobs.length === 0 && app.jobs.length}
+  <Empty icon="queue" title={t('downloads.nothingHere')} />
+{:else if jobs.length === 0}
   <Empty icon="queue" title={t('downloads.emptyTitle')} body={t('downloads.emptyBody')} />
 {:else}
   <div class="list">
@@ -199,8 +202,13 @@
                           <div class="item-main">
                             <span class="truncate" title={item.path}>{item.label}</span>
                             {#if item.error || item.skipReason}
-                              <span class="item-note truncate" title={item.error}>
-                                {item.skipReason ? t(`skip.${item.skipReason}`) : item.error}
+                              <span
+                                class="item-note truncate"
+                                title={item.error && describeText(item.error)}
+                              >
+                                {item.skipReason
+                                  ? t(`skip.${item.skipReason}`)
+                                  : describeText(item.error!)}
                               </span>
                             {/if}
                           </div>

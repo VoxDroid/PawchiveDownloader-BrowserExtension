@@ -496,7 +496,7 @@
   "about.ethicsTitle": "Use com responsabilidade",
   "about.ethicsBody": "Os criadores dependem de seus apoiadores. Baixe só o que você tem direito, para uso pessoal, e apoie os criadores de que gosta nas páginas deles.",
   "about.privacyTitle": "Privado",
-  "about.privacyBody": "Sem contas, rastreamento ou análises. Configurações, histórico e registros ficam no seu navegador; a extensão só se comunica com pawchive.pw.",
+  "about.privacyBody": "Sem contas, rastreamento ou análises. Configurações, histórico e registros ficam no seu navegador. A extensão só se comunica com Pawchive, Kemono e Coomer, e com o Pawchive Downloader neste computador se você o conectar.",
   "about.source": "Código-fonte",
   "about.report": "Relatar um problema",
   "about.credits": "Fonte: JetBrains Mono Nerd Font (SIL Open Font License 1.1). Feito com WXT, Svelte e fflate. Sem vínculo com o Pawchive.",
@@ -611,5 +611,15 @@
   "error.http429": "O servidor pediu para ir mais devagar (HTTP {status})",
   "error.http5xx": "O servidor teve um problema (HTTP {status})",
   "error.http": "O servidor respondeu HTTP {status}",
-  "error.badAnswer": "Não foi possível ler a resposta do site. Tente novamente mais tarde."
+  "error.badAnswer": "Não foi possível ler a resposta do site. Tente novamente mais tarde.",
+  "error.connection": "A conexão foi interrompida",
+  "error.diskFull": "O disco está cheio.",
+  "error.folder": "A pasta não aceita arquivos.",
+  "watch.checkFailed_one": "Não foi possível verificar {count} criador. Verifique a conexão.",
+  "links.notAdded_one": "Não foi possível adicionar {count} link: {error}",
+  "watch.checkFailed_many": "Não foi possível verificar {count} criadores. Verifique a conexão.",
+  "links.notAdded_many": "Não foi possível adicionar {count} links. Primeiro problema: {error}",
+  "watch.checkFailed_other": "Não foi possível verificar {count} criadores. Verifique a conexão.",
+  "links.notAdded_other": "Não foi possível adicionar {count} links. Primeiro problema: {error}",
+  "downloads.nothingHere": "Nenhum download deste tipo"
 }

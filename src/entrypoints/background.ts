@@ -372,8 +372,8 @@ export default defineBackground({
 
     // ----------------------------------------------------------- watchlist
 
-    let checking: Promise<number> | null = null;
-    async function checkWatchlist(onlyKey?: string): Promise<number> {
+    let checking: Promise<{ found: number; failed: number }> | null = null;
+    async function checkWatchlist(onlyKey?: string): Promise<{ found: number; failed: number }> {
       if (checking) {
         // A creator just added is not in the running check: check it after.
         return onlyKey ? checking.then(() => checkWatchlist(onlyKey)) : checking;
@@ -384,6 +384,7 @@ export default defineBackground({
         // or changed meanwhile stay as they are.
         const targets = (await watchItem.getValue()).filter((e) => !onlyKey || e.key === onlyKey);
         let found = 0;
+        let failed = 0;
         const fresh: string[] = [];
         for (const target of targets) {
           let page: Awaited<ReturnType<typeof client.getCreatorPage>> | null = null;
@@ -410,6 +411,7 @@ export default defineBackground({
               log.warn(`Could not look for late posts of ${watchName(target)}`, late.error);
           } catch (error) {
             failure = error;
+            failed += 1;
             log.warn(`Could not check ${watchName(target)}`, error);
           }
           let entry: WatchEntry | null = null;
@@ -461,7 +463,7 @@ export default defineBackground({
         }
         broadcast({ type: 'watch', newCount: totalNew(entries) });
         void updateBadge();
-        return found;
+        return { found, failed };
       })().finally(() => {
         checking = null;
       });
@@ -726,7 +728,7 @@ export default defineBackground({
         await updateWatch(key, (e) => ({ ...e, ...patch }));
         return null;
       },
-      'watch:check': async ({ key }) => ({ found: await checkWatchlist(key) }),
+      'watch:check': ({ key }) => checkWatchlist(key),
       'watch:download-new': async ({ key }) => {
         // The posts are taken off the new ones in the same step they are
         // read, so two clicks (or two tabs) queue them once. Posts found
@@ -756,6 +758,7 @@ export default defineBackground({
       },
       'watch:import': async ({ lines }) => {
         let added = 0;
+        const failures: unknown[] = [];
         const existing = new Set(
           (await watchItem.getValue()).map((e) => watchId(e.service, e.creatorId, e.tag)),
         );
@@ -764,19 +767,26 @@ export default defineBackground({
           if (ref.kind !== 'creator' && ref.kind !== 'post') continue;
           const tag = ref.kind === 'creator' ? ref.tag : null;
           if (existing.has(watchId(ref.service, ref.creatorId, tag))) continue;
-          let name = ref.creatorId;
+          let name;
           try {
             name = (await client.getCreator(ref.service, ref.creatorId)).name;
           } catch (error) {
             // A creator the site does not know is no creator to watch. One
-            // that could not be looked up (offline) is kept under its id.
-            if (error instanceof ApiError && error.notFound) continue;
+            // that could not be looked up would have its id for a name, for
+            // good.
+            if (!(error instanceof ApiError && error.notFound)) failures.push(error);
+            continue;
           }
           await addWatch(ref.service, ref.creatorId, name, tag);
           existing.add(watchId(ref.service, ref.creatorId, tag));
           added += 1;
         }
-        return { added };
+        const [first] = failures;
+        return {
+          added,
+          failed: failures.length,
+          ...(first ? { error: first instanceof Error ? first.message : String(first) } : {}),
+        };
       },
       'media:check': async ({ url }) => checkMedia(url),
       'reads:mark': async ({ key }) => {

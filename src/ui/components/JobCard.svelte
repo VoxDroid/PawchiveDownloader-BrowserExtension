@@ -4,7 +4,7 @@
   import type { JobAction } from '../../lib/jobs/engine';
   import { call } from '../../lib/messages';
   import { fmt, t } from '../state/app.svelte';
-  import { toast } from '../state/toasts.svelte';
+  import { describeText, sayError } from '../state/errors';
   import IconButton from './IconButton.svelte';
   import Progress from './Progress.svelte';
 
@@ -57,7 +57,7 @@
     try {
       await call('jobs:action', { jobId: job.id, action });
     } catch (error) {
-      toast(String(error instanceof Error ? error.message : error), 'error');
+      sayError(error);
     }
   }
 </script>
@@ -152,7 +152,7 @@
   </div>
   {#if job.error}
     <p class="error">
-      {job.error === 'nothing-found' ? t('error.nothingFound') : job.error}
+      {describeText(job.error)}
     </p>
   {/if}
   {@render details?.()}

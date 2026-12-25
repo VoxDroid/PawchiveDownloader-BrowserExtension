@@ -7,6 +7,7 @@
   import { pageUrls } from '../../../lib/pawchive/urls';
   import { watchName, type WatchEntry } from '../../../lib/watch';
   import { app, fmt, t } from '../../../ui/state/app.svelte';
+  import { describeText, sayError } from '../../../ui/state/errors';
   import { toast } from '../../../ui/state/toasts.svelte';
   import Button from '../../../ui/components/Button.svelte';
   import Dialog from '../../../ui/components/Dialog.svelte';
@@ -35,9 +36,13 @@
 
   async function remove(entry: WatchEntry) {
     removing = null;
-    await call('watch:remove', { key: entry.key });
-    toast(t('watch.removed', { name: watchName(entry) }));
-    await load();
+    try {
+      await call('watch:remove', { key: entry.key });
+      toast(t('watch.removed', { name: watchName(entry) }));
+      await load();
+    } catch (error) {
+      sayError(error);
+    }
   }
 
   async function load() {
@@ -54,27 +59,34 @@
   async function check(key?: string) {
     checking = key ?? 'all';
     try {
-      const { found } = await call('watch:check', key ? { key } : {});
-      toast(
-        found > 0 ? t('watch.foundNew', { count: found }) : t('watch.nothingNew'),
-        found > 0 ? 'success' : 'info',
-      );
+      const { found, failed } = await call('watch:check', key ? { key } : {});
+      if (found) toast(t('watch.foundNew', { count: found }), 'success');
+      if (failed) toast(t('watch.checkFailed', { count: failed }), 'warning');
+      else if (!found) toast(t('watch.nothingNew'), 'info');
       await load();
+    } catch (error) {
+      sayError(error);
     } finally {
       checking = null;
     }
   }
 
+  const sayNotAdded = (count: number, error = '') =>
+    toast(t('links.notAdded', { count, error: describeText(error) }), 'warning');
+
   async function add() {
     if (!link.trim()) return;
     adding = true;
     try {
-      const { added } = await call('watch:import', { lines: [link] });
+      const { added, failed, error } = await call('watch:import', { lines: [link] });
       if (added) {
         toast(t('watch.addedCount', { count: added }), 'success');
         link = '';
         await load();
-      } else toast(t('watch.addInvalid'), 'warning');
+      } else if (failed) sayNotAdded(failed, error);
+      else toast(t('watch.addInvalid'), 'warning');
+    } catch (error) {
+      sayError(error);
     } finally {
       adding = false;
     }
@@ -86,19 +98,29 @@
   async function downloadNew(entry: WatchEntry) {
     if (queuing === entry.key) return;
     queuing = entry.key;
-    const result = await call('watch:download-new', { key: entry.key }).finally(
-      () => (queuing = null),
-    );
-    if (result) toast(t('toast.queuedPosts', { count: entry.newPosts.length }), 'success');
-    await load();
+    try {
+      const result = await call('watch:download-new', { key: entry.key });
+      if (result) toast(t('toast.queuedPosts', { count: entry.newPosts.length }), 'success');
+      await load();
+    } catch (error) {
+      sayError(error);
+    } finally {
+      queuing = null;
+    }
   }
 
   async function importList() {
     const text = await pickTextFile('.txt,text/plain');
     if (text === null) return;
-    const { added } = await call('watch:import', { lines: text.split(/\r?\n/) });
-    toast(t('watch.addedCount', { count: added }), added ? 'success' : 'info');
-    await load();
+    try {
+      const lines = text.split(/\r?\n/);
+      const { added, failed, error } = await call('watch:import', { lines });
+      toast(t('watch.addedCount', { count: added }), added ? 'success' : 'info');
+      if (failed) sayNotAdded(failed, error);
+      await load();
+    } catch (error) {
+      sayError(error);
+    }
   }
 
   function exportList() {
@@ -134,7 +156,7 @@
     icon="link"
     type="url"
     bind:value={link}
-    onkeydown={(e) => e.key === 'Enter' && add()}
+    onkeydown={(e) => e.key === 'Enter' && !e.isComposing && add()}
   />
   <Button icon="plus" loading={adding} disabled={!link.trim()} onclick={add}>
     {t('watch.add')}
@@ -177,7 +199,7 @@
           <span class="faint checked">
             {`${entry.service}, ${entry.lastCheckedAt ? t('watch.checked', { time: fmt.relative(entry.lastCheckedAt) }) : t('watch.neverChecked')}`}
           </span>
-          {#if entry.error}<p class="error">{entry.error}</p>{/if}
+          {#if entry.error}<p class="error">{describeText(entry.error)}</p>{/if}
           {#if entry.newPosts.length}
             <button
               type="button"

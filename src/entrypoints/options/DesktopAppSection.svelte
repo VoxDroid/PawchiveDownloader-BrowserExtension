@@ -91,7 +91,7 @@
           mono
           value={code}
           oninput={(v) => (code = v)}
-          onkeydown={(e) => e.key === 'Enter' && void pair()}
+          onkeydown={(e) => e.key === 'Enter' && !e.isComposing && void pair()}
         />
         <Button variant="primary" icon="link" loading={busy} onclick={pair}>
           {t('bridge.pair')}

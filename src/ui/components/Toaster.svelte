@@ -28,7 +28,7 @@
   class={`toaster ${position} ${beside ? `beside-${beside}` : ''}`}
   role="region"
   aria-live="polite"
-  aria-label="Notifications"
+  aria-label={t('settings.notifications')}
 >
   {#each toasts as item (item.id)}
     <div
@@ -129,6 +129,7 @@
   .message {
     flex: 1;
     min-width: 0;
+    overflow-wrap: anywhere;
   }
   .action {
     border: 0;

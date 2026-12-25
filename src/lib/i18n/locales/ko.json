@@ -432,7 +432,7 @@
   "about.ethicsTitle": "책임감 있게 사용하세요",
   "about.ethicsBody": "크리에이터는 후원자의 지원으로 활동합니다. 권리가 있는 것만 다운로드해 개인적으로만 사용하고, 좋아하는 크리에이터는 그들의 페이지에서 후원해 주세요.",
   "about.privacyTitle": "개인 정보 보호",
-  "about.privacyBody": "계정, 추적, 분석이 없습니다. 설정, 기록, 로그는 브라우저에만 남으며 확장 프로그램은 pawchive.pw와만 통신합니다.",
+  "about.privacyBody": "계정, 추적, 분석이 없습니다. 설정, 기록, 로그는 브라우저에만 남습니다. 확장 프로그램은 Pawchive, Kemono, Coomer, 그리고 연결한 경우 이 컴퓨터의 Pawchive Downloader와만 통신합니다.",
   "about.source": "소스 코드",
   "about.report": "문제 신고",
   "about.credits": "글꼴: JetBrains Mono Nerd Font (SIL Open Font License 1.1). WXT, Svelte, fflate로 제작. Pawchive와 무관합니다.",
@@ -539,5 +539,11 @@
   "error.http429": "서버가 속도를 줄이라고 요청했습니다 (HTTP {status})",
   "error.http5xx": "서버에 문제가 있습니다 (HTTP {status})",
   "error.http": "서버 응답: HTTP {status}",
-  "error.badAnswer": "사이트의 응답을 읽을 수 없습니다. 나중에 다시 시도하세요."
+  "error.badAnswer": "사이트의 응답을 읽을 수 없습니다. 나중에 다시 시도하세요.",
+  "error.connection": "연결이 끊어졌습니다",
+  "error.diskFull": "디스크가 가득 찼습니다.",
+  "error.folder": "폴더에 파일을 저장할 수 없습니다.",
+  "watch.checkFailed_other": "크리에이터 {count}명을 확인하지 못했습니다. 연결을 확인하세요.",
+  "links.notAdded_other": "링크 {count}개를 추가하지 못했습니다. 첫 번째 문제: {error}",
+  "downloads.nothingHere": "해당하는 다운로드가 없습니다"
 }

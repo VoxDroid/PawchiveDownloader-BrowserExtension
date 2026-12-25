@@ -464,7 +464,7 @@
   "about.ethicsTitle": "Verantwortungsvoll nutzen",
   "about.ethicsBody": "Creator leben von ihren Unterstützern. Lade nur herunter, wozu du berechtigt bist, nutze es privat und unterstütze die Creator, die du magst, auf ihren eigenen Seiten.",
   "about.privacyTitle": "Privat",
-  "about.privacyBody": "Keine Konten, kein Tracking, keine Analysen. Einstellungen, Verlauf und Protokoll bleiben in deinem Browser; die Erweiterung spricht nur mit pawchive.pw.",
+  "about.privacyBody": "Keine Konten, kein Tracking, keine Analysen. Einstellungen, Verlauf und Protokoll bleiben in deinem Browser. Die Erweiterung spricht nur mit Pawchive, Kemono und Coomer, und mit Pawchive Downloader auf diesem Computer, wenn du ihn verbindest.",
   "about.source": "Quellcode",
   "about.report": "Problem melden",
   "about.credits": "Schrift: JetBrains Mono Nerd Font (SIL Open Font License 1.1). Gebaut mit WXT, Svelte und fflate. Nicht mit Pawchive verbunden.",
@@ -575,5 +575,13 @@
   "error.http429": "Der Server bittet um langsamere Anfragen (HTTP {status})",
   "error.http5xx": "Fehler auf dem Server (HTTP {status})",
   "error.http": "Der Server antwortete mit HTTP {status}",
-  "error.badAnswer": "Die Antwort der Seite war nicht lesbar. Versuche es später erneut."
+  "error.badAnswer": "Die Antwort der Seite war nicht lesbar. Versuche es später erneut.",
+  "error.connection": "Die Verbindung wurde unterbrochen",
+  "error.diskFull": "Der Datenträger ist voll.",
+  "error.folder": "Der Ordner nimmt keine Dateien an.",
+  "watch.checkFailed_one": "{count} Creator konnte nicht geprüft werden. Prüfe die Verbindung.",
+  "links.notAdded_one": "{count} Link konnte nicht hinzugefügt werden: {error}",
+  "watch.checkFailed_other": "{count} Creator konnten nicht geprüft werden. Prüfe die Verbindung.",
+  "links.notAdded_other": "{count} Links konnten nicht hinzugefügt werden. Erstes Problem: {error}",
+  "downloads.nothingHere": "Keine Downloads dieser Art"
 }

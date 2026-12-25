@@ -496,7 +496,7 @@
   "about.ethicsTitle": "Utilisez-le de façon responsable",
   "about.ethicsBody": "Les créateurs vivent grâce à leurs soutiens. Ne téléchargez que ce à quoi vous avez droit, pour un usage personnel, et soutenez les créateurs que vous aimez sur leurs propres pages.",
   "about.privacyTitle": "Confidentiel",
-  "about.privacyBody": "Ni compte, ni pistage, ni statistiques. Paramètres, historique et journal restent dans votre navigateur ; l'extension ne communique qu'avec pawchive.pw.",
+  "about.privacyBody": "Ni compte, ni pistage, ni statistiques. Paramètres, historique et journal restent dans votre navigateur. L'extension ne communique qu'avec Pawchive, Kemono et Coomer, et avec Pawchive Downloader sur cet ordinateur si vous le connectez.",
   "about.source": "Code source",
   "about.report": "Signaler un problème",
   "about.credits": "Police : JetBrains Mono Nerd Font (SIL Open Font License 1.1). Conçu avec WXT, Svelte et fflate. Sans lien avec Pawchive.",
@@ -611,5 +611,15 @@
   "error.http429": "Le serveur demande de ralentir (HTTP {status})",
   "error.http5xx": "Le serveur a rencontré un problème (HTTP {status})",
   "error.http": "Le serveur a répondu HTTP {status}",
-  "error.badAnswer": "La réponse du site est illisible. Réessayez plus tard."
+  "error.badAnswer": "La réponse du site est illisible. Réessayez plus tard.",
+  "error.connection": "La connexion a été interrompue",
+  "error.diskFull": "Le disque est plein.",
+  "error.folder": "Le dossier n'accepte pas de fichiers.",
+  "watch.checkFailed_one": "Impossible de vérifier {count} créateur. Vérifiez la connexion.",
+  "links.notAdded_one": "{count} lien n'a pas pu être ajouté : {error}",
+  "watch.checkFailed_many": "Impossible de vérifier {count} créateurs. Vérifiez la connexion.",
+  "links.notAdded_many": "{count} liens n'ont pas pu être ajoutés. Premier problème : {error}",
+  "watch.checkFailed_other": "Impossible de vérifier {count} créateurs. Vérifiez la connexion.",
+  "links.notAdded_other": "{count} liens n'ont pas pu être ajoutés. Premier problème : {error}",
+  "downloads.nothingHere": "Aucun téléchargement de ce type"
 }

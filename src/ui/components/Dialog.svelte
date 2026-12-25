@@ -37,7 +37,7 @@
     // Round and round in here: what is behind the dialog is out of reach.
     const stops = [
       ...event.currentTarget.querySelectorAll<HTMLElement>(
-        'button:enabled, input:enabled, a[href]',
+        'button:enabled, input:enabled, a[href], [role=checkbox]',
       ),
     ];
     const end = event.shiftKey ? stops[0] : stops.at(-1);

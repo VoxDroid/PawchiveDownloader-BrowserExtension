@@ -432,7 +432,7 @@
   "about.ethicsTitle": "负责任地使用",
   "about.ethicsBody": "创作者依靠支持者生活。只下载你有权获取的内容，仅供个人使用，并在创作者自己的页面上支持你喜欢的创作者。",
   "about.privacyTitle": "注重隐私",
-  "about.privacyBody": "没有账户、跟踪或统计分析。设置、历史记录和日志都保存在你的浏览器中，扩展只与 pawchive.pw 通信。",
+  "about.privacyBody": "没有账户、跟踪或统计分析。设置、历史记录和日志都保存在你的浏览器中。扩展只与 Pawchive、Kemono 和 Coomer 通信；如果你连接了应用，还会与这台电脑上的 Pawchive Downloader 通信。",
   "about.source": "源代码",
   "about.report": "报告问题",
   "about.credits": "字体：JetBrains Mono Nerd Font（SIL Open Font License 1.1）。基于 WXT、Svelte 和 fflate 构建。与 Pawchive 无关。",
@@ -539,5 +539,11 @@
   "error.http429": "服务器要求降低速度（HTTP {status}）",
   "error.http5xx": "服务器出现问题（HTTP {status}）",
   "error.http": "服务器返回 HTTP {status}",
-  "error.badAnswer": "无法读取网站的响应。请稍后再试。"
+  "error.badAnswer": "无法读取网站的响应。请稍后再试。",
+  "error.connection": "连接中断",
+  "error.diskFull": "磁盘已满。",
+  "error.folder": "该文件夹无法写入。",
+  "watch.checkFailed_other": "有 {count} 位创作者无法检查。请检查网络连接。",
+  "links.notAdded_other": "{count} 个链接无法添加。第一个问题：{error}",
+  "downloads.nothingHere": "没有这类下载"
 }

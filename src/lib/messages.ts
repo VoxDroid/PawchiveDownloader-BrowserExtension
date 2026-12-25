@@ -47,13 +47,17 @@ export interface BackgroundApi {
     req: { key: string; patch: Partial<Pick<WatchEntry, 'autoDownload' | 'name'>> };
     res: null;
   };
-  'watch:check': { req: { key?: string }; res: { found: number } };
+  'watch:check': { req: { key?: string }; res: { found: number; failed: number } };
   'watch:download-new': {
     req: { key: string };
     res: { duplicate: boolean; inApp: boolean } | null;
   };
   'watch:mark-seen': { req: { key?: string; ids?: string[] }; res: null };
-  'watch:import': { req: { lines: string[] }; res: { added: number } };
+  /** `failed` could not be looked up, the first for the reason `error`. */
+  'watch:import': {
+    req: { lines: string[] };
+    res: { added: number; failed: number; error?: string };
+  };
   'media:check': { req: { url: string }; res: { reachable: boolean; host: string } };
   'reads:mark': { req: { key: string }; res: null };
   'favorites:list': { req: Record<string, never>; res: Favorite[] };

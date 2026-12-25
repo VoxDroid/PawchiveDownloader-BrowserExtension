@@ -32,7 +32,7 @@
     invalid={error !== null}
     bind:value={draft}
     onchange={() => commit()}
-    onkeydown={(e) => e.key === 'Enter' && commit()}
+    onkeydown={(e) => e.key === 'Enter' && !e.isComposing && commit()}
   />
   {#if error}<span class="error">{t(`template.${error}`)}</span>{/if}
   <div class="presets">

@@ -464,7 +464,7 @@
   "about.ethicsTitle": "Use it responsibly",
   "about.ethicsBody": "Creators rely on their supporters. Download only what you have the right to, keep it for personal use, and support the creators you enjoy on their own pages.",
   "about.privacyTitle": "Private",
-  "about.privacyBody": "No accounts, tracking or analytics. Settings, history and logs stay in your browser; the extension only talks to pawchive.pw.",
+  "about.privacyBody": "No accounts, tracking or analytics. Settings, history and logs stay in your browser. The extension only talks to Pawchive, Kemono and Coomer, and to Pawchive Downloader on this computer if you connect it.",
   "about.source": "Source code",
   "about.report": "Report a problem",
   "about.credits": "Font: JetBrains Mono Nerd Font (SIL Open Font License 1.1). Built with WXT, Svelte and fflate. Not affiliated with Pawchive.",
@@ -575,5 +575,13 @@
   "error.http429": "The server asked to slow down (HTTP {status})",
   "error.http5xx": "The server had a problem (HTTP {status})",
   "error.http": "The server answered HTTP {status}",
-  "error.badAnswer": "The site sent an answer that could not be read. Try again later."
+  "error.badAnswer": "The site sent an answer that could not be read. Try again later.",
+  "error.connection": "The connection was interrupted",
+  "error.diskFull": "The disk is full.",
+  "error.folder": "The folder does not take files.",
+  "watch.checkFailed_one": "Could not check {count} creator. Check the connection.",
+  "links.notAdded_one": "{count} link could not be added: {error}",
+  "watch.checkFailed_other": "Could not check {count} creators. Check the connection.",
+  "links.notAdded_other": "{count} links could not be added. First problem: {error}",
+  "downloads.nothingHere": "No downloads of this kind"
 }

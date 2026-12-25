@@ -432,7 +432,7 @@
   "about.ethicsTitle": "責任ある利用を",
   "about.ethicsBody": "クリエイターは支援者に支えられています。権利のあるものだけをダウンロードして個人利用にとどめ、気に入ったクリエイターは本人のページで支援してください。",
   "about.privacyTitle": "プライバシー",
-  "about.privacyBody": "アカウント、トラッキング、解析は一切ありません。設定、履歴、ログはブラウザー内に保存され、通信先は pawchive.pw だけです。",
+  "about.privacyBody": "アカウント、トラッキング、解析は一切ありません。設定、履歴、ログはブラウザー内に保存されます。通信先は Pawchive、Kemono、Coomer と、接続した場合はこのコンピューターの Pawchive Downloader だけです。",
   "about.source": "ソースコード",
   "about.report": "問題を報告",
   "about.credits": "フォント: JetBrains Mono Nerd Font (SIL Open Font License 1.1)。WXT、Svelte、fflate で構築。Pawchive とは無関係です。",
@@ -539,5 +539,11 @@
   "error.http429": "サーバーから速度を落とすよう求められました（HTTP {status}）",
   "error.http5xx": "サーバーで問題が発生しました（HTTP {status}）",
   "error.http": "サーバーの応答: HTTP {status}",
-  "error.badAnswer": "サイトの応答を読み取れませんでした。しばらくしてからもう一度お試しください。"
+  "error.badAnswer": "サイトの応答を読み取れませんでした。しばらくしてからもう一度お試しください。",
+  "error.connection": "接続が途切れました",
+  "error.diskFull": "ディスクがいっぱいです。",
+  "error.folder": "フォルダーに保存できません。",
+  "watch.checkFailed_other": "{count} 人のクリエイターを確認できませんでした。接続を確認してください。",
+  "links.notAdded_other": "{count} 件のリンクを追加できませんでした。最初の問題: {error}",
+  "downloads.nothingHere": "該当するダウンロードはありません"
 }
