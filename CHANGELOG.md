@@ -49,6 +49,10 @@ All notable changes to this project are documented here. The format follows
 - All files of a post go into one folder. A post with a long title and a file
   with a long name got a second, shortened folder.
 - The watchlist shows names whole where there is room for them.
+- After a failed check of a watched creator, an old post that moved up the page
+  is not taken for a new one.
+- A download cancelled while its posts were still being looked up fetches all of
+  them when it is tried again.
 - What went wrong is said in plain words everywhere, in your language. Some
   failures said nothing at all, and "Check all now" said "No new posts" when no
   creator could be checked.

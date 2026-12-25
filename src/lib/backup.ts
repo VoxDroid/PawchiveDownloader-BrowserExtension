@@ -141,6 +141,7 @@ export function coerceWatchlist(input: unknown): WatchEntry[] {
         ...(tag ? { tag } : {}),
         addedAt: time(r.addedAt, Date.now()),
         lastCheckedAt: timeOrNull(r.lastCheckedAt),
+        ...(numOrNull(r.goodAt) === null ? {} : { goodAt: time(r.goodAt) }),
         seenIds: [...new Set(strings(r.seenIds, SEEN_LIMIT, 128))],
         newPosts,
         error: typeof r.error === 'string' ? r.error.slice(0, 500) : null,

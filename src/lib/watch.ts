@@ -11,6 +11,8 @@ export interface WatchEntry {
   tag?: string;
   addedAt: number;
   lastCheckedAt: number | null;
+  /** The last check that worked. */
+  goodAt?: number;
   /** Ids of the newest posts already seen (bounded). */
   seenIds: string[];
   newPosts: NewPost[];
@@ -155,11 +157,11 @@ function movedUp(entry: WatchEntry, page: readonly Post[]): Set<string> {
   const known = new Set([...entry.seenIds, ...entry.newPosts.map((p) => p.id)]);
   const last = page.findLastIndex((p) => known.has(p.id));
   if (last < 0) return new Set();
-  // By the site's own clock, up to where all was looked through; else since the
+  // By the site's own clock, up to where all was looked through, and since the
   // last check. (A failed one says nothing of what came before it.)
-  const looked = timeOf(entry.updated);
-  const checked = entry.error === null ? (entry.lastCheckedAt ?? 0) : 0;
-  const since = Number.isNaN(looked) ? checked : Math.min(looked, checked);
+  const checked = entry.error === null ? entry.lastCheckedAt : entry.goodAt;
+  const times = [timeOf(entry.updated), checked ?? Number.NaN].filter((at) => !Number.isNaN(at));
+  const since = times.length === 0 ? 0 : Math.min(...times);
   const old = page.slice(last + 1).filter((p) => {
     const added = timeOf(p.added);
     return Number.isNaN(added) || added <= since;
@@ -214,6 +216,7 @@ export function applyCheck(
       seenIds,
       newPosts,
       lastCheckedAt: now,
+      goodAt: now,
       error: null,
       ...(late.updated !== undefined ? { updated: late.updated } : {}),
       ...(late.lateAt !== undefined ? { lateAt: late.lateAt } : {}),

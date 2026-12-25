@@ -311,6 +311,8 @@ export class DownloadEngine {
   private loaded = false;
   /** How often the saved jobs could not be read; 0 once they are here. */
   private unread = 0;
+  /** They are being read again right now. */
+  private reading: Promise<void> | null = null;
 
   constructor(private readonly deps: EngineDeps) {
     this.now = deps.now ?? (() => Date.now());
@@ -454,7 +456,8 @@ export class DownloadEngine {
     // Saving would write over saved jobs that could not be read: they are read
     // first. Those that stay unreadable are lost, and no reason to lose more.
     if (this.unread > 0 && this.unread < 5) {
-      void this.loadJobs().then(() => {
+      this.reading ??= this.loadJobs().then(() => {
+        this.reading = null;
         this.changed();
         this.pump();
       });
@@ -643,9 +646,9 @@ export class DownloadEngine {
           fileIndexes: request.picks?.[postKey(ref)],
         }));
         const untitled = !request.title;
-        const rest = (left: Wanted[]): JobRequest => ({
+        const rest = (left: Wanted[], named: boolean): JobRequest => ({
           ...request,
-          title: untitled && left.length === wanted.length ? undefined : job.title,
+          title: named ? job.title : undefined,
           refs: left.map((w) => w.ref),
         });
         await this.readPosts(job, wanted, rest, signal, untitled);
@@ -775,7 +778,7 @@ export class DownloadEngine {
   private async readPosts(
     job: Job,
     wanted: readonly Wanted[],
-    rest: (left: Wanted[]) => JobRequest,
+    rest: (left: Wanted[], named: boolean) => JobRequest,
     signal: AbortSignal,
     untitled = false,
   ): Promise<void> {
@@ -807,7 +810,9 @@ export class DownloadEngine {
         job.refs.push(item.post);
         job.postCount += 1;
       }
-      job.request = rest(wanted.slice(done));
+      // (Broken off at the first post, it is not called like that one.)
+      if (untitled && loaded === 1 && done < wanted.length) job.title = given;
+      job.request = rest(wanted.slice(done), !untitled || loaded > 0);
       this.changed();
     };
     for (const [i, w] of wanted.entries()) {
@@ -1675,19 +1680,12 @@ export class DownloadEngine {
       case 'retry':
         // (It is looking them up right now.)
         if (job.status === 'resolving') return;
-        if (job.request) {
-          job.status = 'resolving';
-          job.error = undefined;
-          job.finishedAt = undefined;
-          void this.resolve(job);
-          break;
-        }
         {
           const again = job.items.filter(
             (i) => i.status === 'failed' || i.status === 'cancelled' || i.skipReason === 'gone',
           );
           // Nothing to try again would leave it waiting for ever.
-          if (again.length === 0) return;
+          if (again.length === 0 && !job.request) return;
           for (const item of again) {
             backToFullFile(item);
             item.status = 'pending';
@@ -1699,9 +1697,10 @@ export class DownloadEngine {
             item.askAgain = true;
           }
         }
-        job.status = 'queued';
+        job.status = job.request ? 'resolving' : 'queued';
         job.finishedAt = undefined;
         job.error = undefined;
+        if (job.request) void this.resolve(job);
         break;
       case 'remove':
         if (!FINISHED.has(job.status)) {

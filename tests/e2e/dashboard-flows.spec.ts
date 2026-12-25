@@ -1764,6 +1764,20 @@ test.describe('dashboard: settings', () => {
         timeout: 500,
       });
     }).toPass({ timeout: 10_000 });
+    // One that was taken away in the browser's settings is not set.
+    await page.evaluate(async () => {
+      const { commands } = (
+        globalThis as unknown as {
+          chrome: { commands: { getAll(): Promise<Array<{ shortcut: string }>> } };
+        }
+      ).chrome;
+      const all = await commands.getAll();
+      commands.getAll = () => Promise.resolve(all.map((c) => ({ ...c, shortcut: '' })));
+      window.dispatchEvent(new Event('focus'));
+    });
+    await expect(section.getByText('Not set')).toHaveCount(2);
+    await expect(section.locator('.keys')).toHaveCount(0);
+
     const opened = context.waitForEvent('page');
     await section.getByRole('button', { name: 'Open browser settings' }).click();
     expect((await opened).url()).toMatch(/^chrome:\/\/extensions\/shortcuts/);
