@@ -73,7 +73,7 @@ Pawchive Downloader adds a download panel to every post and creator page on Pawc
 | Comments and announcements | `comments.txt` with replies under their parent, and the creator's announcements once per download.                                                                                                                             |
 | Dead media servers         | Before a Kemono or Coomer download, the media server is checked; when it is down you choose: cancel, thumbnails instead, or queue the full files.                                                                              |
 | Skip what you have         | Files are recognised by their content hash across posts and creators, so nothing downloads twice, and files you deleted from disk are downloaded again. Posts you saved get a badge on the site.                               |
-| Context menu and shortcuts | Right-click any post or creator link to download or watch it. `Alt+Shift+D` toggles the panel, `Alt+Shift+A` downloads the open post.                                                                                          |
+| Context menu and shortcuts | Right-click any post or creator link to download or watch it. `Alt+Shift+O` toggles the panel, `Alt+Shift+S` downloads the open post.                                                                                          |
 
 **Managing**
 
@@ -162,7 +162,7 @@ The unpacked extensions are written to `.output/chrome-mv3` and `.output/firefox
 ## Using it
 
 1. Open a post or a creator on [pawchive.pw](https://pawchive.pw), [kemono.cr](https://kemono.cr) or [coomer.st](https://coomer.st).
-2. Click the paw button in the corner, press `Alt+Shift+D`, or open the toolbar popup.
+2. Click the paw button in the corner, press `Alt+Shift+O`, or open the toolbar popup.
 3. On a post, pick files; on a creator, load the post list and pick posts; on any list, switch on **Select posts on the page** and tick cards.
 4. Choose **Separate files** or **ZIP archive** and press **Download**.
 5. Follow progress in the panel, the popup or the dashboard. Downloads keep going in the background.

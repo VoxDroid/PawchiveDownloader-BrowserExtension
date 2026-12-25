@@ -72,11 +72,11 @@ export default defineConfig({
     },
     commands: {
       'toggle-panel': {
-        suggested_key: { default: 'Alt+Shift+D' },
+        suggested_key: { default: 'Alt+Shift+O' },
         description: '__MSG_cmdTogglePanel__',
       },
       'download-page': {
-        suggested_key: { default: 'Alt+Shift+A' },
+        suggested_key: { default: 'Alt+Shift+S' },
         description: '__MSG_cmdDownloadPage__',
       },
     },

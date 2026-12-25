@@ -71,8 +71,8 @@ export interface BackgroundApi {
     res: { favorite: boolean };
   };
   'favorites:remove': { req: { keys: string[] }; res: null };
-  /** Puts one back that was removed, as it was. */
-  'favorites:restore': { req: { favorite: Favorite }; res: null };
+  /** Puts one back that was removed, as it was and where it was in the list. */
+  'favorites:restore': { req: { favorite: Favorite; at: number }; res: null };
   'favorites:update': { req: { key: string; title?: string; note?: string }; res: null };
   'favorites:import': { req: { text: string }; res: { added: number; found: number } };
   'reads:known': { req: { keys: string[] }; res: string[] };

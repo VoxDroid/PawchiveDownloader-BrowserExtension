@@ -259,12 +259,43 @@ function newerCopy(page: Page, extensionId: string) {
   }, extensionId);
 }
 
-/** Clicks twice before the panel had a chance to redraw the button. */
-const clickTwice = (button: Locator) =>
-  button.evaluate((el: HTMLElement) => {
-    el.click();
-    el.click();
+/**
+ * Presses these buttons of the panel, all before it had a chance to redraw. The
+ * page's scripts may not press anything there, so it is done where the content
+ * script runs, as the shield does it.
+ */
+async function pressAtOnce(page: Page, names: string[]): Promise<void> {
+  const cdp = await page.context().newCDPSession(page);
+  const worlds: number[] = [];
+  cdp.on('Runtime.executionContextCreated', ({ context }) => {
+    if ((context.auxData as { type?: string }).type === 'isolated') worlds.push(context.id);
   });
+  await cdp.send('Runtime.enable');
+  const press = `(() => {
+    const root = document.querySelector('pawchive-downloader')?.shadowRoot;
+    if (!root || !globalThis.pdlPresses) return false;
+    const all = [...root.querySelectorAll('button')];
+    const found = ${JSON.stringify(names)}.map((n) => all.find((b) => b.textContent.trim() === n));
+    for (const button of found) {
+      const click = new MouseEvent('click', { bubbles: true, cancelable: true });
+      pdlPresses.add(click);
+      button.dispatchEvent(click);
+    }
+    return true;
+  })()`;
+  const done = [];
+  for (const contextId of worlds)
+    done.push((await cdp.send('Runtime.evaluate', { expression: press, contextId })).result.value);
+  expect(done).toContain(true);
+  await cdp.detach();
+}
+
+/** Clicks twice before the panel had a chance to redraw the button. */
+const clickTwice = async (button: Locator) => {
+  await expect(button).toBeEnabled();
+  const name = (await button.textContent())!.trim();
+  await pressAtOnce(button.page(), [name, name]);
+};
 
 const jobCards = (panel: Locator) => panel.locator('section.jobs article.job');
 
@@ -648,11 +679,7 @@ test.describe('picking posts on the page', () => {
     await pick(page, '175580645');
     await expect(panel.getByRole('button', { name: 'Download 1 post' })).toBeEnabled();
     // Both clicks land before the button could turn itself off.
-    await panel.evaluate((root) => {
-      const buttons = [...root.querySelectorAll<HTMLButtonElement>('.selection button')];
-      buttons.find((b) => b.textContent?.trim() === 'Clear')!.click();
-      buttons.find((b) => b.textContent?.trim() === 'Download 1 post')!.click();
-    });
+    await pressAtOnce(page, ['Clear', 'Download 1 post']);
     await expect(panel.getByRole('button', { name: 'Download 0 posts' })).toBeDisabled();
     await expect(jobCards(panel)).toHaveCount(0);
     expect((await localValue(worker, 'jobs')) ?? []).toEqual([]);
@@ -1165,10 +1192,10 @@ test.describe('a creator', () => {
 
     const filters = panel.getByRole('button', { name: 'Filters' });
     await filters.click();
-    await panel.locator('input[type="date"]').nth(1).fill('2026-10-31');
+    await panel.locator('input[type="date"]').nth(1).pressSequentially('10312026');
     // Newer posts go; one without a date is not newer than anything.
     await expect(rows).toHaveCount(3);
-    await panel.locator('input[type="date"]').nth(1).fill('');
+    await panel.locator('input[type="date"]').nth(1).press('Delete');
     await panel.getByRole('checkbox', { name: 'Hide downloaded posts' }).click();
     await filters.click();
     await expect(filters).toHaveAttribute('aria-pressed', 'true');

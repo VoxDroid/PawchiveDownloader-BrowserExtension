@@ -1470,7 +1470,8 @@ test.describe('what goes wrong', () => {
     await fails('favorites:remove', () => button('Remove from favorites').click());
     await button('Remove from favorites').click();
     await fails('favorites:restore', () => button('Undo').click());
-    await send(page, 'favorites:import', { text: CREATOR_URL });
+    await field.first().fill(CREATOR_URL);
+    await button('Add to favorites').click();
     await expect(page.locator('li.row')).toHaveCount(1);
     await page.getByRole('searchbox').fill('nothing like it');
     await expect(page.getByRole('heading', { name: 'Nothing matches your search' })).toBeVisible();

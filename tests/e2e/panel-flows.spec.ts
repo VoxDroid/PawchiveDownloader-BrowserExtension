@@ -755,9 +755,13 @@ test.describe('creator page', () => {
     await expect(rows).toHaveCount(2);
 
     // Dates: every post is from 2026-11-17.
-    await panel.locator('input[type="date"]').first().fill('2026-11-18');
+    const from = panel.locator('input[type="date"]').first();
+    await from.pressSequentially('11182026');
+    await expect(from).toHaveValue('2026-11-18');
     await expect(panel.getByText('No posts match these filters')).toBeVisible();
-    await panel.locator('input[type="date"]').first().fill('2026-11-17');
+    await from.press('ArrowLeft');
+    await from.press('ArrowDown');
+    await expect(from).toHaveValue('2026-11-17');
     await expect(rows).toHaveCount(2);
 
     // Select all, none, one.

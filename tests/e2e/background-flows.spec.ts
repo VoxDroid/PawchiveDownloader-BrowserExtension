@@ -1067,8 +1067,12 @@ test.describe('requests from the pages', () => {
     await waitForJob(page, jobId, 'done');
     await expect.poll(() => send(page, 'history:stats')).toMatchObject({ history: 1 });
     const [entry] = await send<Array<{ id: string }>>(page, 'history:list');
-    const again = await send<{ jobId: string }>(page, 'history:requeue', { id: entry!.id });
-    await waitForJob(page, again.jobId, 'done');
+    expect(await send(page, 'history:requeue', { id: entry!.id })).toEqual({
+      duplicate: false,
+      inApp: false,
+    });
+    const again = (await jobList(page)).find((j) => j.id !== jobId)!;
+    await waitForJob(page, again.id, 'done');
     const names = (await recordedDownloads(worker)).map((d) => d.filename.split('/').pop());
     expect(names).toHaveLength(2);
     expect(names[0]).toContain('b');

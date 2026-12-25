@@ -31,6 +31,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- The keyboard shortcuts are now `Alt+Shift+O` for the panel and `Alt+Shift+S`
+  to download the open post. Chrome 160 keeps the old ones for itself, so they
+  would do nothing there. Any others can be set in the browser's settings.
 - Preview-only files, which are only there for a limited time, are downloaded
   before other files waiting in the queue. Downloads under way are left alone.
 

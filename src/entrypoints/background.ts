@@ -885,11 +885,13 @@ export default defineBackground({
         await editFavorites((list) => list.filter((f) => !drop.has(f.key)));
         return null;
       },
-      'favorites:restore': async ({ favorite }) => {
+      'favorites:restore': async ({ favorite, at }) => {
         await editFavorites((list) => {
           const rest = list.filter((f) => f.key !== favorite.key);
-          const at = rest.findIndex((f) => f.addedAt < favorite.addedAt);
-          return rest.toSpliced(at < 0 ? rest.length : at, 0, favorite);
+          // The newest come first; those of one import share their time.
+          const newer = rest.filter((f) => f.addedAt > favorite.addedAt).length;
+          const same = rest.filter((f) => f.addedAt === favorite.addedAt).length;
+          return rest.toSpliced(Math.min(Math.max(at, newer), newer + same), 0, favorite);
         });
         return null;
       },

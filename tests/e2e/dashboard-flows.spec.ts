@@ -1762,11 +1762,11 @@ test.describe('dashboard: settings', () => {
     await expect(async () => {
       await page.evaluate(() => window.dispatchEvent(new Event('focus')));
       await expect(section.locator('.keys').first().locator('kbd')).toHaveText(
-        ['Alt', 'Shift', 'D'],
+        ['Alt', 'Shift', 'O'],
         { timeout: 500 },
       );
     }).toPass({ timeout: 10_000 });
-    await expect(section).toContainText(/Download the post you are viewing\s*(AltShiftA|Not set)/);
+    await expect(section).toContainText(/Download the post you are viewing\s*(AltShiftS|Not set)/);
     const opened = context.waitForEvent('page');
     await section.getByRole('button', { name: 'Open browser settings' }).click();
     expect((await opened).url()).toMatch(/^chrome:\/\/extensions\/shortcuts/);

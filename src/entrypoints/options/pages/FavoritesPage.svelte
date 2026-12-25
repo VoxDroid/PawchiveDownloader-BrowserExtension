@@ -73,10 +73,11 @@
   }
 
   async function remove(f: Favorite) {
+    const at = all.indexOf(f);
     try {
       await call('favorites:remove', { keys: [f.key] });
       toast(t('favorites.removed'), 'info', {
-        action: { label: t('common.undo'), run: () => void putBack(f) },
+        action: { label: t('common.undo'), run: () => void putBack(f, at) },
         duration: 10_000,
       });
       await refresh();
@@ -85,9 +86,9 @@
     }
   }
 
-  async function putBack(f: Favorite) {
+  async function putBack(f: Favorite, at: number) {
     try {
-      await call('favorites:restore', { favorite: $state.snapshot(f) });
+      await call('favorites:restore', { favorite: $state.snapshot(f), at });
       await refresh();
     } catch (error) {
       sayError(error);
