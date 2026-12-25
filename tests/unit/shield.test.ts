@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { HOST, shieldPress } from '../../src/lib/shield';
+import { byHand, HOST, shieldPress } from '../../src/lib/shield';
 
 /** The interface with a button in it, and what reaches the page and the button. */
 function setUp() {
@@ -57,6 +57,9 @@ describe('presses on the interface', () => {
     expect(click.defaultPrevented).toBe(true);
     expect(got).not.toHaveBeenCalled();
     await vi.waitFor(() => expect(got).toHaveBeenCalledTimes(1));
+    // The copy counts as the person's, a click made by a script does not.
+    expect(byHand(got.mock.calls[0]![0] as Event)).toBe(true);
+    expect(byHand(new MouseEvent('click'))).toBe(false);
     expect(got.mock.calls[0]![0]).toMatchObject({ shiftKey: true, clientX: 7, composed: false });
     expect(outside).not.toHaveBeenCalled();
   });

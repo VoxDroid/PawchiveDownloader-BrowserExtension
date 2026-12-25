@@ -318,6 +318,12 @@ describe('sending selected posts', () => {
     expect(sent(w.calls)).toHaveLength(1);
   });
 
+  it('looks no tag up for an app this browser is not paired with', async () => {
+    const w = world({ 49517: theirs() });
+    const tagged = { kind: 'creator', service: 'patreon', creatorId: '7', tag: 'mod' } as const;
+    await expect(w.bridge.send(tagged)).rejects.toMatchObject({ code: 'not-paired' });
+  });
+
   it('says when the app is closed', async () => {
     const w = world({});
     await expect(

@@ -3,7 +3,7 @@ import { browser } from 'wxt/browser';
 import { defineContentScript } from 'wxt/utils/define-content-script';
 import { createShadowRootUi } from 'wxt/utils/content-script-ui/shadow-root';
 import type { TabMessage } from '../../lib/messages';
-import { HOST } from '../../lib/shield';
+import { byHand, HOST } from '../../lib/shield';
 import { installFonts } from '../../ui/styles/fonts';
 import { startApp } from '../../ui/state/app.svelte';
 import { page, setUrl } from './page.svelte';
@@ -60,7 +60,7 @@ export default defineContentScript({
       ui.shadow.addEventListener(
         type,
         (event) => {
-          if (event.isTrusted) return;
+          if (byHand(event)) return;
           event.preventDefault();
           event.stopImmediatePropagation();
         },

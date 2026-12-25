@@ -236,6 +236,12 @@ describe('a post taken down on a full page', () => {
     expect(newIds(all)).toHaveLength(50);
   });
 
+  it('goes by the last check where the late posts were never looked for', () => {
+    const entry = { ...known(), updated: undefined };
+    const found = applyCheck(entry, full50([], post('added', AFTER), post('moved'))).found;
+    expect(found.map((p) => p.id)).toEqual(['added']);
+  });
+
   it('works for an entry that was never dated, as old ones are', () => {
     const found = applyCheck({ ...known(), lastCheckedAt: null }, full50([], post('moved'))).found;
     expect(found.length).toBeLessThanOrEqual(1);

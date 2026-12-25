@@ -20,6 +20,16 @@ export const PRESSES = [
   'dblclick',
 ] as const;
 
+/**
+ * The copies made here. The extension's content scripts share a world that the
+ * page's scripts cannot look into: none of theirs gets in.
+ */
+const world = globalThis as { pdlPresses?: WeakSet<Event> };
+const copies = (world.pdlPresses ??= new WeakSet());
+
+/** Whether a person did it, and no script of the page. */
+export const byHand = (event: Event): boolean => event.isTrusted || copies.has(event);
+
 /** The same press again, one that never leaves the shadow root it is sent in. */
 function copyOf(event: MouseEvent): MouseEvent {
   const init: PointerEventInit = {
@@ -53,6 +63,7 @@ export function shieldPress(event: Event): void {
   // Nothing in the interface listens for touches; clicks follow them.
   if (event.type.startsWith('touch')) return;
   const copy = copyOf(event as MouseEvent);
+  copies.add(copy);
   if (event.type === 'click') {
     // A copied click also does what the browser does for one (follow a link,
     // tick a box), so the real one must not do it, too. The browser takes back

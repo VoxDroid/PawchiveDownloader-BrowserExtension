@@ -229,6 +229,53 @@ describe('posts a list has cut short', () => {
       expect(job).not.toHaveProperty('request');
     });
 
+    it('goes on with posts named by their numbers, too', async () => {
+      const h = await start({ settings: quiet });
+      const { asked, answer } = await slowly(h);
+      const job = await h.create({ kind: 'refs', refs: refs(...ids) });
+      await answer(10);
+      await h.engine.act(job.id, 'pause');
+      await settle();
+      expect(job.request).toMatchObject({ kind: 'refs', title: '60 posts' });
+      asked.length = 0;
+      await h.engine.act(job.id, 'resume');
+      await settle();
+      await answer(51);
+      expect(asked).toEqual(ids.slice(10));
+      expect(job).toMatchObject({ title: '60 posts', postCount: 60 });
+    });
+
+    it('is still without a title when paused before the first is there', async () => {
+      const h = await start({ settings: quiet });
+      const { answer } = await slowly(h);
+      const job = await h.create({ kind: 'refs', refs: refs('1') });
+      await h.engine.act(job.id, 'pause');
+      await settle();
+      await h.engine.act(job.id, 'resume');
+      await settle();
+      await answer(2);
+      expect(job.title).toBe('P1');
+    });
+
+    it('keeps nothing of a look-up that is cancelled', async () => {
+      const h = await start({ settings: quiet });
+      const { answer } = await slowly(h);
+      const job = await h.create({
+        kind: 'refs',
+        refs: refs(...ids),
+        picks: { 'patreon:7:1': [1] },
+      });
+      await answer(3);
+      await h.engine.act(job.id, 'cancel');
+      await settle();
+      expect(job).toMatchObject({ status: 'cancelled', items: [], refs: [] });
+    });
+
+    it('calls a download of one post without a title by its number', async () => {
+      const h = await start({ settings: quiet, posts: [{ ...post('5', []), title: '' }] });
+      expect((await h.create({ kind: 'refs', refs: refs('5') })).title).toBe('5');
+    });
+
     it('does not ask one by one while the site is down', async () => {
       const h = await start({ settings: quiet });
       h.lists(...ids.map((id) => listed(id, [])));
@@ -304,7 +351,15 @@ describe('posts a list has cut short', () => {
       const history = {
         knownHashes: async () => new Set<string>(),
         wholePosts: async (keys: string[]) =>
-          new Map(keys.map((k) => [k, { hashes: [], took: [] }])),
+          new Map(
+            keys.map((k) => [
+              k,
+              {
+                hashes: [],
+                took: ['image', 'video', 'audio', 'archive', 'document', 'other', 'text', 'links'],
+              },
+            ]),
+          ),
         record: async () => undefined,
         add: async () => undefined,
         [broken]: closed,
@@ -508,14 +563,19 @@ describe('what counts as downloaded', () => {
   });
 
   it('remembers what was taken of a post, and nothing of some picked files', async () => {
-    const settings = { ...quiet, saveContent: 'both' as const };
+    const settings = {
+      saveContent: 'both' as const,
+      saveLinks: true,
+      saveMetadata: true,
+      saveComments: true,
+    };
     const h = await start({ settings, posts: [whole('1')] });
     await h.create(posts(whole('1')));
     await h.finish();
     await h.finish();
     expect(h.postRecords.at(-1)!.whole).toEqual({
       hashes: [H('a'), H('b')],
-      took: expect.arrayContaining(['image', 'text', 'html']),
+      took: expect.arrayContaining(['image', 'text', 'html', 'links', 'metadata', 'comments']),
     });
     await h.create({
       kind: 'refs',
