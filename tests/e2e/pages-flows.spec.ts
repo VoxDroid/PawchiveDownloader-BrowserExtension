@@ -1485,3 +1485,16 @@ test('what is ticked for clearing the history is not kept for the next time', as
   await open.click();
   await expect(box).not.toBeChecked();
 });
+
+test("the popup's footer shrinks a long word instead of breaking it", async ({
+  context,
+  extensionId,
+}) => {
+  const page = await context.newPage();
+  await page.setViewportSize({ width: 400, height: 600 });
+  await page.goto(popupUrl(extensionId));
+  await page.evaluate(() => chrome.storage.sync.set({ settings: { language: 'de' } }));
+  const label = page.locator('footer [data-fit]').nth(1);
+  await expect(label).toHaveText('Beobachtungsliste');
+  expect((await label.boundingBox())!.height).toBeLessThan(30);
+});

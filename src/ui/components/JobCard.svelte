@@ -162,6 +162,7 @@
   .job {
     --tone: var(--second, var(--accent));
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 12px;
     padding: 20px 0 14px;
     animation: pdl-rise var(--dur-slow) var(--ease-out);
@@ -247,7 +248,7 @@
     word-break: break-word;
   }
   .current {
-    max-width: 320px;
+    max-width: min(320px, 100%);
   }
   .under {
     display: flex;
