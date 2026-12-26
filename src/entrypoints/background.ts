@@ -708,16 +708,18 @@ export default defineBackground({
           });
           return;
         }
-        if (target.kind !== 'creator') return;
+        // (These two are there on the link of a post, too: its creator is meant.)
+        if (target.kind !== 'creator' && target.kind !== 'post') return;
+        const tag = target.kind === 'creator' ? target.tag : undefined;
         if (info.menuItemId === 'download-creator-link') {
           await startDownload({
             kind: 'creator',
             service: target.service,
             creatorId: target.creatorId,
-            ...(target.tag ? { tag: target.tag } : {}),
+            ...(tag ? { tag } : {}),
           });
         } else if (info.menuItemId === 'watch-creator-link') {
-          await addWatch(target.service, target.creatorId, undefined, target.tag);
+          await addWatch(target.service, target.creatorId, undefined, tag);
         }
       })().catch((error) => {
         log.error('Context menu action failed', error);

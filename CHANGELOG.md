@@ -6,7 +6,7 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
-## [1.4.0] - 2026-12-31
+## [1.4.0] - 2026-12-26
 
 ### Added
 
@@ -31,7 +31,7 @@ All notable changes to this project are documented here. The format follows
   "Download again" from the history and unticking "Skip already downloaded" ask
   again.
 - The video or page a post embeds is listed with its outside links and saved
-  to `links.txt`, once. The desktop app gets it too.
+  to `links.txt`, once. The desktop app gets it too, from its version 2.5.0 on.
 
 ### Changed
 
@@ -58,6 +58,8 @@ All notable changes to this project are documented here. The format follows
   works for ZIPs and announcements, too. They ended up loose in the downloads
   folder.
 - The watchlist shows names whole where there is room for them.
+- In the right-click menu of a post's link, "Download all posts from this
+  creator" and "Watch this creator" did nothing. They take the post's creator.
 - After a failed check of a watched creator, an old post that moved up the page
   is not taken for a new one.
 - A download cancelled while its posts were still being looked up fetches all of
@@ -65,7 +67,7 @@ All notable changes to this project are documented here. The format follows
 - What went wrong is said in plain words everywhere, in your language. Some
   failures said nothing at all, and "Check all now" said "No new posts" when no
   creator could be checked.
-- "Also forget downloaded files" no longer stays ticked after "Cancel", and the
+- "Also forget which files I downloaded" no longer stays ticked after "Cancel", and the
   keyboard gets to it.
 - The popup shows both queues, the browser's and the desktop app's, however
   long they are. Several downloads in the app pushed the browser's own out.
@@ -173,7 +175,8 @@ All notable changes to this project are documented here. The format follows
 - The log shows its times the way your language writes them.
 - With the desktop app 2.5.0 or later, the pairing is only sent to the app it
   belongs to, and another program on this computer cannot end it. When a second
-  program answers as the app, no pairing code is sent, and it says so.
+  program answers as the app, no pairing code is sent, and it says so. A browser
+  removed in the app can be paired again at once.
 - Restoring a backup or a settings file keeps the settings it does not name, and
   a backup with impossible dates no longer breaks the history.
 

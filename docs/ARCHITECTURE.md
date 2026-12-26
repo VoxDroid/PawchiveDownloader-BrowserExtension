@@ -19,7 +19,7 @@ Chrome, Edge and Firefox packages.
  popup / dashboard (Svelte) ---- messages / live ------>|
                                                         | ZIP jobs
                                       +-----------------v------------------+
-                                      | offscreen document (Chrome only)   |
+                                      | offscreen document (Chrome, Edge)  |
                                       |  streams files into fflate ZIPs    |
                                       +------------------------------------+
 ```
@@ -35,8 +35,8 @@ Chrome, Edge and Firefox packages.
   context menus, keyboard commands, the badge and notifications. Messages
   reach only its own handlers. With the desktop app paired, `src/lib/bridge.ts`
   hands jobs to the app on `127.0.0.1` instead (see the app's `docs/BRIDGE.md`);
-  when the app answers that it no longer knows this browser, the pairing is
-  forgotten here too.
+  when the app that runs does not know this browser any more, nothing is sent
+  and the options page offers to pair again.
 - **Offscreen document** (`src/entrypoints/offscreen`). Chrome's service
   worker cannot create object URLs, so ZIP archives are built in an offscreen
   page. Before each request it asks the background to pace it, so one limiter

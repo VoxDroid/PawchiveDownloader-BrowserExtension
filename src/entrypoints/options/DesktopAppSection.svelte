@@ -19,6 +19,8 @@
   let checking = $state(false);
   /** Paired once, and nobody ended it: the app may just be closed. */
   const paired = $derived(Boolean(status?.paired || status?.pairedAt));
+  /** An app runs, but it is none that knows this browser: it can be paired (again). */
+  const unknown = $derived(Boolean(status?.running && !status.paired));
 
   async function refresh() {
     checking = true;
@@ -85,7 +87,8 @@
     <SettingRow label={t('bridge.unpair')} description={t('bridge.unpairHint')}>
       <Button variant="ghost" icon="close" onclick={unpair}>{t('bridge.unpair')}</Button>
     </SettingRow>
-  {:else if status || !checking}
+  {/if}
+  {#if unknown || (!paired && (status || !checking))}
     <SettingRow label={t('bridge.code')} description={t('bridge.pairSteps')} stacked>
       <div class="pair">
         <TextInput

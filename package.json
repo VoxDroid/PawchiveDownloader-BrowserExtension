@@ -12,7 +12,7 @@
     "url": "https://github.com/VoxDroid/PawchiveDownloader-BrowserExtension.git"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22.22.2"
   },
   "scripts": {
     "dev": "wxt",

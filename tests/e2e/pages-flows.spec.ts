@@ -1048,6 +1048,26 @@ test.describe('desktop app settings', () => {
     await expect(section.getByRole('textbox', { name: 'Pairing code' })).toBeVisible();
   });
 
+  test('a browser removed in the app can be paired again at once', async ({
+    context,
+    worker,
+    extensionId,
+  }) => {
+    const app = await fakeApp(context, { version: '2.5.0' });
+    await paired(worker, app);
+    // The app has no proof for a browser it does not know any more.
+    app.token = 'another';
+    const page = await open(context, extensionId);
+    const section = page.locator('#s-app');
+    await expect(section.getByText('2.5.0 is running, but not paired yet')).toBeVisible();
+    await expect(section.getByRole('button', { name: 'Unpair' })).toBeVisible();
+    const code = section.getByRole('textbox', { name: 'Pairing code' });
+    await code.fill('123456');
+    await section.getByRole('button', { name: 'Pair', exact: true }).click();
+    await expect(section.locator('.status')).toContainText('Paired with Pawchive Downloader 2.5.0');
+    await expect(code).toHaveCount(0);
+  });
+
   test('pairing with an app that is not there says so', async ({ context, extensionId }) => {
     const app = await fakeApp(context, { running: false });
     const page = await open(context, extensionId);

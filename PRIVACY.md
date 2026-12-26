@@ -34,9 +34,10 @@ The extension contacts only:
   and thumbnail servers, to show and download the posts you choose and to
   check creators on your watchlist. Requests use your browser's normal
   session, exactly like visiting the sites.
-- `127.0.0.1` (this computer only), and only after you pair it with the
-  Pawchive Downloader desktop app, to hand it downloads and creators to watch.
-  Nothing leaves your computer this way.
+- `127.0.0.1` (this computer only). The popup and Settings ask there whether the
+  Pawchive Downloader desktop app is running. It is handed downloads and
+  creators to watch only after you pair it. Nothing leaves your computer this
+  way.
 
 Outside links in posts (Mega, Google Drive and the like) are only listed and
 saved to `links.txt`; the extension does not open them unless you click them.

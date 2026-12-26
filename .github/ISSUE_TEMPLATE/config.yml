@@ -3,6 +3,6 @@ contact_links:
   - name: Private security report
     url: https://github.com/VoxDroid/PawchiveDownloader-BrowserExtension/security/advisories/new
     about: Report a vulnerability privately; only the maintainers can see it.
-  - name: KemonoDownloader (desktop app)
-    url: https://github.com/VoxDroid/KemonoDownloader
+  - name: Pawchive Downloader (desktop app)
+    url: https://github.com/VoxDroid/PawchiveDownloader/issues
     about: Issues with the desktop app belong in its own repository.

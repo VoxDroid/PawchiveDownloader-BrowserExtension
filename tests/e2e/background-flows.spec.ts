@@ -1057,7 +1057,7 @@ test.describe('context menu and shortcuts', () => {
 
     // Links the menu item does not fit add nothing.
     await menu(worker, 'download-post-link', 'https://pawchive.pw/posts');
-    await menu(worker, 'watch-creator-link', POST_URL);
+    await menu(worker, 'watch-creator-link', 'https://pawchive.pw/posts');
     await menu(worker, 'something-else', CREATOR_URL);
 
     await menu(worker, 'download-post-link', POST_URL);
@@ -1071,6 +1071,12 @@ test.describe('context menu and shortcuts', () => {
     await menu(worker, 'watch-creator-link', 'https://pawchive.pw/patreon/user/333');
     await expect.poll(names).toEqual(['Mira', '333']);
     expect(await titles()).toHaveLength(2);
+    // On the link of a post they mean its creator.
+    await serveCreator(context, '444', 'Noor');
+    await menu(worker, 'watch-creator-link', 'https://pawchive.pw/patreon/user/444/post/9');
+    await expect.poll(names).toEqual(['Mira', '333', 'Noor']);
+    await menu(worker, 'download-creator-link', 'https://pawchive.pw/patreon/user/444/post/9');
+    await expect.poll(titles).toEqual(['Mira', 'Noor', BASE_POST.title].sort());
   });
 
   test('a menu action that fails is written to the log', async ({

@@ -39,8 +39,8 @@ operating system.
 ## Design notes
 
 - The extension only talks to Pawchive, Kemono and Coomer (current and old
-  domains, and their file servers) and, once you pair it, to the desktop app on
-  `127.0.0.1`.
+  domains, and their file servers) and to `127.0.0.1`: it asks there whether the
+  desktop app is running, and hands it downloads once you pair it.
 - Every file name from the site is sanitized; `..` and absolute paths can
   never leave the downloads folder.
 - Post HTML is never injected into extension pages; text is converted to
