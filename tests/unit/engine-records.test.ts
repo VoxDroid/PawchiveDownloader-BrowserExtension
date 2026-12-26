@@ -384,6 +384,7 @@ describe('posts a list has cut short', () => {
               },
             ]),
           ),
+        savedTexts: async () => new Map<string, string[]>(),
         record: async () => undefined,
         add: async () => undefined,
         [broken]: closed,
@@ -879,5 +880,148 @@ describe('a queue written by 1.3.0', () => {
       expect.objectContaining({ key: 'patreon:7:1', whole: expect.anything() }),
     );
     expect(h.history[0]).not.toHaveProperty('asked');
+  });
+});
+
+describe('the texts of a post whose files are there', () => {
+  const text = post('1', [file('a', 'a.png')], {
+    content: 'See https://mega.nz/folder/abc#key',
+  });
+
+  it('are saved when they were turned on only now, and then count as saved', async () => {
+    const h = await start({ remembers: true });
+    await h.create(posts(text, quiet));
+    await h.finish();
+    expect(h.postRecords[0]).toMatchObject({ key: 'patreon:7:1', texts: [] });
+    const again = await h.create(posts(text));
+    expect(labels(again)).toEqual(['a.png', 'content.txt', 'links.txt']);
+    await h.finish();
+    await h.finish();
+    expect(h.postRecords.at(-1)!.texts).toEqual(['text', 'links']);
+    expect(labels(await h.create(posts(text)))).toEqual(['a.png']);
+  });
+
+  it('are saved the next time when they failed', async () => {
+    const h = await start({ remembers: true, settings: { maxRetries: 0 } });
+    const plain = post('1', [file('a', 'a.png')], { content: 'Words' });
+    await h.create(posts(plain));
+    for (const d of [...h.downloads.running])
+      if (d.filename.endsWith('.txt')) h.downloads.fail(d.id, 'FILE_FAILED');
+      else h.downloads.finish(d.id);
+    await settle();
+    expect(h.postRecords).toEqual([]);
+    h.engine.clearFinished();
+    const again = await h.create(posts(plain));
+    expect(again.items.map((i) => [i.label, i.status])).toEqual([
+      ['a.png', 'skipped'],
+      ['content.txt', 'active'],
+    ]);
+  });
+
+  it('are written again when it cannot be told', async () => {
+    const h = await start({
+      known: [H('a')],
+      deps: {
+        history: {
+          knownHashes: async () => new Set([H('a')]),
+          wholePosts: async () => new Map(),
+          savedTexts: () => Promise.reject(new Error('closed')),
+          record: async () => undefined,
+          add: async () => undefined,
+        },
+      },
+    });
+    const plain = post('1', [file('a', 'a.png')], { content: 'Words' });
+    expect(labels(await h.create(posts(plain)))).toEqual(['a.png', 'content.txt']);
+  });
+});
+
+describe('one post in two downloads at a time', () => {
+  const one = post('1', [file('a', 'a.png'), file('c', 'c.png')], { content: 'Words' });
+  const names = (h: Awaited<ReturnType<typeof start>>) =>
+    h.downloads.all.map((d) => d.filename.split('/').at(-1));
+  /** The post by itself, and then with its creator. */
+  const twice = async (options: HarnessOptions = {}, extra: object = {}) => {
+    const h = await start({ posts: [one], remembers: true, ...options });
+    await h.create({ kind: 'refs', refs: refs('1') });
+    const creators = await h.create({
+      kind: 'creator',
+      service: 'patreon',
+      creatorId: '7',
+      options: extra,
+    });
+    return { h, creators };
+  };
+
+  it('is saved once: the other waits, and finds it there', async () => {
+    const { h, creators } = await twice({ settings: { concurrency: 5 } });
+    expect(names(h).toSorted()).toEqual(['01_a.png', '02_c.png', 'content.txt']);
+    expect(creators.items.map((i) => i.status)).toEqual(['pending', 'pending', 'pending']);
+    await h.finish();
+    await h.finish();
+    expect(names(h)).toHaveLength(3);
+    expect(creators.status).toBe('done');
+    expect(creators.items.map((i) => i.skipReason)).toEqual([
+      'duplicate',
+      'duplicate',
+      'duplicate',
+    ]);
+  });
+
+  it('is one archive, too', async () => {
+    const { h, creators } = await twice({ settings: { downloadMode: 'zip' } });
+    await h.finish();
+    await h.finish();
+    expect(names(h)).toHaveLength(1);
+    expect(creators.items[0]).toMatchObject({ kind: 'zip', skipReason: 'duplicate' });
+    expect(h.postRecords.at(-1)!.key).toBe('patreon:7:1');
+  });
+
+  it('is taken by the other where the first had no text, or failed', async () => {
+    const h = await start({ posts: [one], remembers: true, settings: { maxRetries: 0 } });
+    await h.create({ kind: 'refs', refs: refs('1'), options: quiet });
+    const full = await h.create({ kind: 'creator', service: 'patreon', creatorId: '7' });
+    const [first, second] = h.downloads.running;
+    h.downloads.finish(first!.id);
+    h.downloads.fail(second!.id, 'FILE_FAILED');
+    await settle();
+    await h.finish();
+    await h.finish();
+    expect(names(h).toSorted()).toEqual(['01_a.png', '02_c.png', '02_c.png', 'content.txt']);
+    expect(full.items.map((i) => i.skipReason ?? i.status)).toEqual(['duplicate', 'done', 'done']);
+  });
+
+  it('is saved by both where it was asked for on purpose', async () => {
+    const { h } = await twice({}, { skipDownloaded: false });
+    for (let i = 0; i < 3; i++) await h.finish();
+    expect(names(h)).toHaveLength(6);
+  });
+
+  it('is saved again where it was deleted since, or the records cannot be read', async () => {
+    const closed = () => Promise.reject(new Error('closed'));
+    /** How many files come, when only these files and texts are found to be there. */
+    const come = async (there: () => Promise<Set<string>>, texts: () => Promise<never>) => {
+      let planned = false;
+      const { h } = await twice({
+        deps: {
+          history: {
+            knownHashes: () => (planned ? there() : Promise.resolve(new Set<string>())),
+            wholePosts: async () => new Map(),
+            savedTexts: texts,
+            record: async () => undefined,
+            add: async () => undefined,
+          },
+        },
+      });
+      planned = true;
+      for (let i = 0; i < 4; i++) await h.finish();
+      return names(h);
+    };
+    expect(await come(async () => new Set(), closed)).toHaveLength(6);
+    expect(await come(closed, closed)).toHaveLength(6);
+    // The files are there; of the text nobody knows.
+    const text = await come(async () => new Set([H('a'), H('c')]), closed);
+    expect(text.filter((name) => name === 'content.txt')).toHaveLength(2);
+    expect(text).toHaveLength(4);
   });
 });

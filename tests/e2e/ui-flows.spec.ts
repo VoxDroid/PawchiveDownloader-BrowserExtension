@@ -325,6 +325,42 @@ test.describe('tooltips', () => {
     }
   });
 
+  test('words that are cut off say themselves in full, others say nothing', async ({
+    context,
+    worker,
+    extensionId,
+  }) => {
+    const long = 'A favorite with a very long title that no phone has the room to show';
+    await worker.evaluate(
+      async (titles) => {
+        const favorites = titles.map((title, i) => ({
+          key: `p:patreon:1:${i + 1}`,
+          kind: 'post',
+          service: 'patreon',
+          creatorId: '1',
+          postId: String(i + 1),
+          title,
+          note: '',
+          addedAt: 2 - i,
+        }));
+        await chrome.storage.local.set({ favorites });
+      },
+      [long, 'Short'],
+    );
+    const page = await context.newPage();
+    await page.setViewportSize({ width: 390, height: 800 });
+    await page.goto(extensionUrl(extensionId, 'options.html#favorites'));
+    // (While the page is still settling, a tip goes away again.)
+    await expect(async () => {
+      await page.mouse.move(2, 2);
+      await page.getByRole('link', { name: long }).hover();
+      await expect(tip(page)).toHaveClass(/visible/, { timeout: 1000 });
+    }).toPass();
+    await expect(tip(page)).toHaveText(long);
+    await page.getByRole('link', { name: 'Short' }).hover();
+    await expect(tip(page)).not.toHaveClass(/visible/);
+  });
+
   test('show for the keyboard and go with the focus', async ({ context, extensionId }) => {
     const page = await openPopup(context, extensionId);
     const downloads = page.getByRole('button', { name: 'Downloads', exact: true });

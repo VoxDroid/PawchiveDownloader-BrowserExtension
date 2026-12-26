@@ -191,14 +191,31 @@ describe('outside links and passwords (same cases as the desktop app)', () => {
     const html = `<p>Full set: <a href="https://mega.nz/folder/abc#key">mega</a></p>
       <p>Mirror https://drive.google.com/file/d/xyz/view?usp=sharing.</p>
       <p>https://mega.nz/folder/abc#key and https://www.dropbox.com/s/q/a.zip?dl=0</p>
-      <p>https://bunkr.si/a/zz https://twitter.com/me https://docs.google.com/document/d/1</p>
-      <p>https://docs.google.com/file/d/2</p>`;
+      <p>https://bunkr.si/a/zz http://bunkr.local/a.zip https://twitter.com/me https://docs.google.com/forms/d/1AbCdEfGhIjK</p>
+      <p>https://docs.google.com/file/d/2</p>
+      <p>https://docs.google.com/document/d/1AbCdEfGhIjK/edit</p>`;
     expect(fileHostLinks(html)).toEqual([
       'https://mega.nz/folder/abc#key',
       'https://drive.google.com/file/d/xyz/view?usp=sharing',
       'https://www.dropbox.com/s/q/a.zip?dl=0',
       'https://bunkr.si/a/zz',
       'https://docs.google.com/file/d/2',
+      'https://docs.google.com/document/d/1AbCdEfGhIjK/edit',
+    ]);
+  });
+
+  it('reads each address as it is, and once', () => {
+    const html = `<a href="https://docs.google.com/document/d/1AbCdEfGhIjK/edit?usp=sharing">https://docs.google.com/document/d/1AbCdEfGhIjK/edit?usp=sharing</a>Vote now
+      <a href="https://docs.google.com/document/d/1AbCdEfGhIjK/edit?tab=t.0">again</a>
+      <a href="https://www.mediafire.com/file/x/It's+(Dark+Version).mp3/file">https://www.mediafire.com/file/x/It's+(Dark+Version).mp3/file</a>
+      <a href='https://mega.nz/folder/abc#key/file/x'>one</a> https://mega.nz/folder/abc#key
+      <a href="https://pixeldrain.com/l/D1phWtov">https://pixeldrain.com/l/D1phWtov</a>UPLOAD`;
+    expect(fileHostLinks(html)).toEqual([
+      'https://docs.google.com/document/d/1AbCdEfGhIjK/edit?usp=sharing',
+      "https://www.mediafire.com/file/x/It's+(Dark+Version).mp3/file",
+      'https://mega.nz/folder/abc#key/file/x',
+      'https://pixeldrain.com/l/D1phWtov',
+      'https://mega.nz/folder/abc#key',
     ]);
   });
 

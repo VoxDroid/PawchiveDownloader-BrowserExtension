@@ -14,6 +14,7 @@ import {
   presenceFrom,
   recordDownloads,
   removeHistory,
+  savedTexts,
   wholePosts,
   type FileRecord,
   type HistoryEntry,
@@ -25,6 +26,7 @@ import {
   resetSettings,
   saveSettings,
   watchSettings,
+  settingsReader,
 } from '../../src/lib/storage/settings-store';
 import { supportCardDismissed } from '../../src/lib/storage/prefs';
 import { DEFAULT_SETTINGS } from '../../src/lib/settings';
@@ -396,5 +398,61 @@ describe('interface state', () => {
     expect(await fakeBrowser.storage.local.get('supportCardDismissed')).toEqual({
       supportCardDismissed: true,
     });
+  });
+});
+
+describe('the texts saved with a post', () => {
+  const at = { title: 'P', at: 1 };
+  const texts = async (key: string) => (await savedTexts([key])).get(key);
+
+  it('are those of all its downloads', async () => {
+    expect(await savedTexts([])).toEqual(new Map());
+    await recordDownloads([], [{ key: 'patreon:9:1', ...at, texts: ['text'] }]);
+    await recordDownloads([], [{ key: 'patreon:9:1', ...at, texts: ['links'] }]);
+    expect(await texts('patreon:9:1')).toEqual(['text', 'links']);
+    expect(await texts('patreon:9:none')).toBeUndefined();
+  });
+
+  it('are taken as saved where an old record does not say, unless they were cut short', async () => {
+    // As 1.3 wrote them.
+    const db = await openDb();
+    const store = db.transaction('posts', 'readwrite').objectStore('posts');
+    store.put({ key: 'patreon:9:2', ...at });
+    store.put({ key: 'patreon@kemono:9:2', ...at });
+    expect(await texts('patreon:9:2')).toContain('text');
+    expect(await texts('patreon@kemono:9:2')).toEqual([]);
+    await recordDownloads([], [{ key: 'patreon:9:2', ...at, texts: [] }]);
+    expect(await texts('patreon:9:2')).toContain('links');
+    // One that names none, saved again, still names what it has.
+    await recordDownloads([], [{ key: 'patreon@kemono:9:2', ...at }]);
+    expect(await texts('patreon@kemono:9:2')).toEqual([]);
+  });
+});
+
+describe('a database the browser closes by itself', () => {
+  it('is opened again', async () => {
+    await recordDownloads([{ hash: 'closed', post: 'p', path: 'x', at: 1 }], []);
+    const db = await openDb();
+    db.close();
+    db.onclose!(new Event('close'));
+    expect(await knownHashes(['closed'])).toEqual(new Set(['closed']));
+  });
+});
+
+describe('settings that cannot be read at first', () => {
+  it('are read again the next time, and then no more', async () => {
+    await saveSettings({ theme: 'plum' });
+    const get = vi.spyOn(fakeBrowser.storage.sync, 'get');
+    get.mockRejectedValueOnce(new Error('in use'));
+    const taken: string[] = [];
+    const failed = vi.fn();
+    const read = settingsReader((settings) => taken.push(settings.theme), { error: failed });
+    await read();
+    expect(failed).toHaveBeenCalledOnce();
+    expect(taken).toEqual([]);
+    await read();
+    await read();
+    expect(taken).toEqual(['plum']);
+    expect(failed).toHaveBeenCalledOnce();
   });
 });

@@ -536,7 +536,14 @@ test.describe('history page', () => {
     await restoreHistory(page, [
       entry('partly', {
         files: { done: 1, failed: 2, skipped: 3 },
-        errors: ['boom', 'a.png: HTTP 404', 'b: odd'],
+        errors: [
+          'boom',
+          'a.png: HTTP 404',
+          'b: odd',
+          'c.png: SERVER_UNAUTHORIZED',
+          'd.png: SERVER_FORBIDDEN',
+          'e.png: The server sent a web page instead of the file',
+        ],
       }),
       entry('broke', { status: 'failed', files: { done: 0, failed: 1, skipped: 0 } }),
       entry('stopped', { status: 'cancelled' }),
@@ -552,6 +559,9 @@ test.describe('history page', () => {
     await row('partly').locator('summary').click();
     await expect(row('partly')).toContainText('a.png: Not on the server (HTTP 404)');
     await expect(row('partly')).toContainText('b: odd');
+    await expect(row('partly')).toContainText(/c\.png: Access denied.*401/);
+    await expect(row('partly')).toContainText(/d\.png: Access denied.*403/);
+    await expect(row('partly')).toContainText('e.png: The server did not send the file.');
     await expect(row('broke').locator('.status')).toHaveText('Failed');
     await expect(row('stopped').locator('.status')).toHaveText('Cancelled');
     await expect(page.locator('article.row').filter({ hasText: 'Untitled' })).toHaveCount(1);
@@ -1020,6 +1030,22 @@ test.describe('desktop app settings', () => {
     await section.getByRole('button', { name: 'Unpair' }).click();
     await expect(section.getByText('is running, but not paired yet')).toBeVisible();
     expect((await storedSettings(page)).sendToApp).toBeUndefined();
+  });
+
+  test('an app that is only closed stays paired, and can be unpaired', async ({
+    context,
+    worker,
+    extensionId,
+  }) => {
+    const app = await fakeApp(context, { running: false });
+    await paired(worker, app);
+    const page = await open(context, extensionId);
+    const section = page.locator('#s-app');
+    await expect(section.getByText('Pawchive Downloader is not running')).toBeVisible();
+    await expect(section.getByRole('switch', { name: 'Send downloads to the app' })).toBeVisible();
+    await expect(section.getByRole('textbox', { name: 'Pairing code' })).toHaveCount(0);
+    await section.getByRole('button', { name: 'Unpair' }).click();
+    await expect(section.getByRole('textbox', { name: 'Pairing code' })).toBeVisible();
   });
 
   test('pairing with an app that is not there says so', async ({ context, extensionId }) => {

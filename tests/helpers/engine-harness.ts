@@ -58,6 +58,7 @@ export class FakeDownloads {
     removeFile: async (id: number) => {
       this.removedFiles.push(id);
     },
+    running: async () => this.running.map((d) => d.id),
     get: async (id: number): Promise<DownloadSnapshot | null> => {
       const d = this.find(id);
       return d
@@ -117,6 +118,10 @@ export interface HarnessOptions {
   /** Keys of the posts read in full, of which everything was taken, or what. */
   whole?: string[];
   took?: Partial<Whole>;
+  /** The kinds of text saved with them; all when left out. */
+  texts?: string[];
+  /** What was downloaded is known from then on, as it is outside of a test. */
+  remembers?: boolean;
   saved?: Job[];
   posts?: Post[];
   relay?: RelayIndex;
@@ -193,6 +198,7 @@ export function createHarness(options: HarnessOptions = {}) {
   let goneList: GoneFile[] = [];
   const statusOf = vi.fn(async (_url: string): Promise<number | null> => null);
   const onFinished = vi.fn();
+  const onUnsaved = vi.fn();
   const limiter = new SiteLimiter({
     maxActive: 5,
     minIntervalMs: 0,
@@ -217,7 +223,19 @@ export function createHarness(options: HarnessOptions = {}) {
       },
     },
     history: {
-      knownHashes: async (hashes) => new Set(hashes.filter((h) => options.known?.includes(h))),
+      knownHashes: async (hashes) =>
+        new Set(
+          hashes.filter(
+            (h) => options.known?.includes(h) || (options.remembers && recorded.includes(h)),
+          ),
+        ),
+      savedTexts: async (keys) =>
+        new Map([
+          ...keys
+            .filter((k) => options.whole?.includes(k))
+            .map((k) => [k, options.texts ?? ALL] as const),
+          ...(options.remembers ? postRecords.map((p) => [p.key, p.texts!] as const) : []),
+        ]),
       wholePosts: async (keys) =>
         new Map(
           keys
@@ -244,6 +262,7 @@ export function createHarness(options: HarnessOptions = {}) {
     },
     onChange: () => undefined,
     onJobFinished: onFinished,
+    onUnsaved,
     newId: () => `job-${ids++}`,
     ...options.deps,
   };
@@ -262,6 +281,7 @@ export function createHarness(options: HarnessOptions = {}) {
     limiter,
     settings,
     onFinished,
+    onUnsaved,
     gone,
     statusOf,
     goneList: () => goneList,

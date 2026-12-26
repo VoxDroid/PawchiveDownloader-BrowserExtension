@@ -185,6 +185,10 @@ export interface Job {
   picks?: Record<string, number[]>;
   /** The request this job came from, so the same one is not queued twice. */
   signature?: string;
+  /** Automatic retries a look-up that failed has had. */
+  autoRetries?: number;
+  /** The look-up failed because the site does not have the creator. */
+  gone?: boolean;
 }
 
 /** What the UI sends to start a job. */

@@ -419,3 +419,37 @@ describe('buildZip when a transfer goes wrong', () => {
     expect(result.failed).toEqual([{ name, error: expect.stringMatching(/filename too long/i) }]);
   });
 });
+
+describe('files whose size the server does not say', () => {
+  const unsized = (size: number) => () =>
+    new Response(
+      new ReadableStream({
+        start(controller) {
+          controller.enqueue(bytes(size));
+          controller.close();
+        },
+      }),
+    );
+  const build = (extra: Partial<ZipSpec>) =>
+    buildZip(
+      spec(
+        [1, 2, 3, 4].map((n) => ({ name: `${n}.png`, url: `u:${n}`, category: 'image' as const })),
+        extra,
+      ),
+      callbacks(Object.fromEntries([1, 2, 3, 4].map((n) => [`u:${n}`, [unsized(900)]]))),
+      new AbortController().signal,
+    );
+
+  it('begin a new part once one is full', async () => {
+    const result = await build({ maxPartBytes: 1500, separateOverBytes: 1000 });
+    expect(result.parts.map((p) => p.names)).toEqual([
+      ['1.png', '2.png'],
+      ['3.png', '4.png'],
+    ]);
+  });
+
+  it('go alone where they could be more than an archive can hold', async () => {
+    const result = await build({ maxPartBytes: 0xffffffff, separateOverBytes: 0xffffffff });
+    expect(result.parts).toHaveLength(4);
+  });
+});

@@ -406,3 +406,25 @@ describe('backup corners', () => {
     expect(found.map((f) => f.key)).toEqual(['c:fanbox:9']);
   });
 });
+
+describe('long lists', () => {
+  it('keep every entry, and every letter of a tag or a note', () => {
+    const text = Array.from(
+      { length: 20_100 },
+      (_, i) => `https://kemono.cr/patreon/user/${i + 1}\tCreator ${i + 1}`,
+    ).join('\n');
+    const favorites = parseFavorites(text);
+    expect(coerceFavorites(favorites)).toHaveLength(20_100);
+
+    const tag = 'a long tag '.repeat(30).trim();
+    const link = `https://kemono.cr/patreon/user/1?tag=${encodeURIComponent(tag)}`;
+    const [favorite] = parseFavorites(link);
+    const noted = { ...favorite!, note: 'n'.repeat(60_000) };
+    expect(coerceFavorites([noted])).toEqual([noted]);
+
+    const watched = Array.from({ length: 5100 }, (_, i) =>
+      createWatchEntry('patreon', String(i + 1), 'N', 1, tag),
+    );
+    expect(coerceWatchlist(watched)).toEqual(watched);
+  });
+});

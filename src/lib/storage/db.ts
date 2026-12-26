@@ -1,4 +1,5 @@
 import type { CreatorInfo, JobOptions, JobStatus, PostRef } from '../jobs/types';
+import { siteOfService } from '../pawchive/sites';
 import type { DownloadMode } from '../settings';
 
 /**
@@ -38,6 +39,8 @@ export interface PostRecord {
    * which shortens the text and so misses the pictures in it.
    */
   whole?: Whole;
+  /** The kinds of text saved with it. Records of 1.3 and before do not say. */
+  texts?: string[];
 }
 
 export interface HistoryEntry {
@@ -86,6 +89,10 @@ export function openDb(): Promise<IDBDatabase> {
       const db = request.result;
       db.onversionchange = () => {
         db.close();
+        opening = null;
+      };
+      // Closed by the browser itself (its data cleared, the disk failed).
+      db.onclose = () => {
         opening = null;
       };
       resolve(db);
@@ -194,20 +201,42 @@ export async function knownPosts(keys: readonly string[]): Promise<Set<string>> 
   return found;
 }
 
-/** What was taken of those of these posts that were read in full. */
-export async function wholePosts(keys: readonly string[]): Promise<Map<string, Whole>> {
-  const found = new Map<string, Whole>();
+/** Something of the records of these posts, where they have it. */
+async function ofPosts<T>(
+  keys: readonly string[],
+  pick: (record: PostRecord) => T | undefined,
+): Promise<Map<string, T>> {
+  const found = new Map<string, T>();
   if (keys.length === 0) return found;
   const db = await openDb();
   const store = db.transaction('posts', 'readonly').objectStore('posts');
   await Promise.all(
     keys.map(async (key) => {
       const record = (await result(store.get(key))) as PostRecord | undefined;
-      if (record?.whole) found.set(key, record.whole);
+      const value = record && pick(record);
+      if (value) found.set(key, value);
     }),
   );
   return found;
 }
+
+/** What was taken of those of these posts that were read in full. */
+export const wholePosts = (keys: readonly string[]): Promise<Map<string, Whole>> =>
+  ofPosts(keys, (record) => record.whole);
+
+/**
+ * The kinds of text saved with a post. Where an old record does not say, all of
+ * them count as saved; but on Kemono and Coomer they were cut short then.
+ */
+function textsWith({ key, texts }: PostRecord): string[] {
+  if (texts) return texts;
+  const [service] = key.split(':', 1) as [string];
+  return siteOfService(service) === 'pawchive' ? ['text', 'html', 'links', 'comments'] : [];
+}
+
+/** The kinds of text saved with these posts. */
+export const savedTexts = (keys: readonly string[]): Promise<Map<string, string[]>> =>
+  ofPosts(keys, textsWith);
 
 /**
  * The record of a file saved again. An archive holding it says nothing about
@@ -244,8 +273,11 @@ export async function recordDownloads(
   for (const file of next.values()) fileStore.put(file);
   posts.forEach((post, i) => {
     // Read in full once is enough, also when a later save did without it.
-    const whole = post.whole ?? postsBefore[i]?.whole;
-    postStore.put(whole ? { ...post, whole } : post);
+    const before = postsBefore[i];
+    const whole = post.whole ?? before?.whole;
+    // A text once saved is there, also when a later save was not asked for it.
+    const texts = [...new Set([...(before ? textsWith(before) : []), ...(post.texts ?? [])])];
+    postStore.put({ ...post, texts, ...(whole ? { whole } : {}) });
   });
   await done(tx);
 }

@@ -374,6 +374,17 @@ test.describe('pages that are neither a post nor a creator', () => {
     await expect(panel.getByText('Open a post or a creator')).toBeVisible();
     // No cards here, so there is nothing to pick.
     await expect(panel.getByRole('switch')).toHaveCount(0);
+    // It names the site it is on.
+    await expect(panel.getByText('creator page on Pawchive to choose')).toBeVisible();
+    const kemono = await openPanel(context, 'https://kemono.cr/artists');
+    await expect(kemono.panel.getByText('creator page on Kemono to choose')).toBeVisible();
+    // The popular posts are a list like any other.
+    await kemono.page.close();
+    const popular = await openPanel(context, 'https://kemono.cr/posts/popular');
+    await expect(popular.panel.getByRole('heading', { level: 1 })).toHaveText(
+      'Pick posts to download',
+    );
+    await popular.page.close();
 
     await panel.getByRole('button', { name: 'Browse posts' }).click();
     await expect(page).toHaveURL(`${SITE}/posts`);
@@ -1459,6 +1470,13 @@ test.describe('with downloads sent to the desktop app', () => {
     await expect(ui.getByText('Pawchive Downloader already has this download')).toBeVisible();
 
     await context.unroute('http://127.0.0.1:49517/v1/jobs');
+    // It took something, but did not say what: the browser must not do it, too.
+    app.failWith['/v1/jobs'] = 200;
+    await download.click();
+    await expect(ui.getByText('did not say whether it took this download')).toBeVisible();
+    await expect(jobCards(panel)).toHaveCount(0);
+    delete app.failWith['/v1/jobs'];
+
     app.running = false;
     await download.click();
     await expect(
@@ -1474,7 +1492,8 @@ test.describe('with downloads sent to the desktop app', () => {
     await unanswered(page, extensionId, ['bridge:send']);
     await panel.getByRole('checkbox', { name: 'Save post text' }).click();
     await download.click();
-    await expect(jobCards(panel)).toHaveCount(2);
+    await expect(ui.getByText('Extension context invalidated')).toBeVisible();
+    await expect(jobCards(panel)).toHaveCount(1);
   });
 
   test('a creator watched here is watched by the app too, when it can', async ({

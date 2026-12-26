@@ -6,6 +6,7 @@ import {
   buildArchivePath,
   buildFilePath,
   buildFolderPath,
+  templateLevels,
   type NameContext,
 } from '../download/template';
 import type {
@@ -50,6 +51,18 @@ export function optionsFromSettings(
 }
 
 export const DEFAULT_JOB_OPTIONS: JobOptions = optionsFromSettings({ ...DEFAULT_SETTINGS });
+
+/** The kinds of text a download saves beside the files. */
+export function textsOf(options: JobOptions): string[] {
+  const { saveContent: text } = options;
+  return [
+    ...(text === 'txt' || text === 'both' ? ['text'] : []),
+    ...(text === 'html' || text === 'both' ? ['html'] : []),
+    ...(options.saveMetadata ? ['metadata'] : []),
+    ...(options.saveLinks ? ['links'] : []),
+    ...(options.saveComments ? ['comments'] : []),
+  ];
+}
 
 function nameContext(
   post: Post,
@@ -190,7 +203,8 @@ function baseItem(post: Post) {
  * item holding them), plus the post text and metadata when asked for.
  *
  * `fileIndexes` is an explicit user selection and wins over the category
- * filter; without it the job's categories decide.
+ * filter; without it the job's categories decide. Where all files are there
+ * already, so are the texts in `savedTexts`: they are not written again.
  */
 export function planPost(
   post: Post,
@@ -199,6 +213,7 @@ export function planPost(
   fileIndexes: number[] | undefined,
   knownHashes: Set<string> = new Set(),
   now: Date = new Date(),
+  savedTexts: readonly string[] = [],
 ): Item[] {
   const chosen = fileIndexes
     ? post.files.filter((f) => fileIndexes.includes(f.index))
@@ -210,19 +225,19 @@ export function planPost(
 
   const texts: Array<{ name: string; text: string; mime: string }> = [];
   const alreadySaved = planned.length > 0 && planned.every((p) => p.skip === 'duplicate');
-  const hasContent = !alreadySaved && htmlToText(post.contentHtml).length > 0;
-  if (hasContent && (options.saveContent === 'txt' || options.saveContent === 'both')) {
+  const wanted = new Set(textsOf(options).filter((k) => !alreadySaved || !savedTexts.includes(k)));
+  const hasContent = htmlToText(post.contentHtml).length > 0;
+  if (hasContent && wanted.has('text')) {
     texts.push({ name: 'content.txt', text: contentText(post), mime: 'text/plain' });
   }
-  if (hasContent && (options.saveContent === 'html' || options.saveContent === 'both')) {
+  if (hasContent && wanted.has('html')) {
     texts.push({ name: 'content.html', text: contentHtmlDocument(post), mime: 'text/html' });
   }
   if (options.saveMetadata)
     texts.push({ name: 'post.json', text: metadataJson(post, creator), mime: 'application/json' });
-  const links =
-    options.saveLinks && !alreadySaved
-      ? linksText(post.title || post.id, post.url, post.links, post.passwords)
-      : null;
+  const links = wanted.has('links')
+    ? linksText(post.title || post.id, post.url, post.links, post.passwords)
+    : null;
   if (links) texts.push({ name: 'links.txt', text: links, mime: 'text/plain' });
 
   // A file that is already its preview has nothing to fall back to.
@@ -242,22 +257,21 @@ export function planPost(
   });
 
   // Comments are fetched when the item runs, so they stay a file of their own.
-  const comments: TextItem[] =
-    options.saveComments && !alreadySaved
-      ? [
-          {
-            ...baseItem(post),
-            id: `${post.id}:comments.txt`,
-            kind: 'text',
-            label: 'comments.txt',
-            path: inFolder('comments.txt'),
-            text: '',
-            mime: 'text/plain',
-            fetch: 'comments',
-            meta: { title: post.title || post.id, url: post.url, name: creator?.name ?? '' },
-          },
-        ]
-      : [];
+  const comments: TextItem[] = wanted.has('comments')
+    ? [
+        {
+          ...baseItem(post),
+          id: `${post.id}:comments.txt`,
+          kind: 'text',
+          label: 'comments.txt',
+          path: inFolder('comments.txt'),
+          text: '',
+          mime: 'text/plain',
+          fetch: 'comments',
+          meta: { title: post.title || post.id, url: post.url, name: creator?.name ?? '' },
+        },
+      ]
+    : [];
 
   if (options.mode === 'individual') {
     const items: Item[] = planned.map(fileItem);
@@ -336,7 +350,7 @@ export function perPostSegment(segment: string): boolean {
 /** The creator's own folder: the folder template up to the first per-post part. */
 export function creatorFolder(options: JobOptions, creator: CreatorInfo, now: Date): string {
   const shared: string[] = [];
-  for (const segment of options.folderTemplate.split('/')) {
+  for (const segment of templateLevels(options.folderTemplate)) {
     if (perPostSegment(segment)) break;
     shared.push(segment);
   }

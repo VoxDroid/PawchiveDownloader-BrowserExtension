@@ -1,4 +1,5 @@
 import { storage } from 'wxt/utils/storage';
+import type { Logger } from '../log';
 import { coerceSettings, DEFAULT_SETTINGS, type Settings } from '../settings';
 
 /**
@@ -13,6 +14,26 @@ const item = storage.defineItem<Partial<Settings>>('sync:settings', {
 
 export async function loadSettings(): Promise<Settings> {
   return coerceSettings({ ...DEFAULT_SETTINGS, ...(await item.getValue()) });
+}
+
+/**
+ * Gives the stored settings to `take` when it is called for the first time.
+ * Where they cannot be read, they are read again at each call until they are.
+ */
+export function settingsReader(
+  take: (settings: Settings) => void,
+  log: Pick<Logger, 'error'>,
+): () => Promise<void> {
+  let read = false;
+  return async () => {
+    if (read) return;
+    try {
+      take(await loadSettings());
+      read = true;
+    } catch (error) {
+      log.error('Could not read the settings', error);
+    }
+  };
 }
 
 let saving: Promise<unknown> = Promise.resolve();
@@ -65,5 +86,11 @@ export function parseSettingsFile(text: string, current: Settings = DEFAULT_SETT
   ) {
     throw new Error('Not a settings file');
   }
-  return coerceSettings({ ...current, ...body });
+  // Also one by one: a file that names one kind of file keeps the others.
+  const { categories } = body as Partial<Settings>;
+  return coerceSettings({
+    ...current,
+    ...body,
+    categories: { ...current.categories, ...categories },
+  });
 }

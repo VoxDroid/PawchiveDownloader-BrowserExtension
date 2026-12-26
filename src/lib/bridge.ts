@@ -13,11 +13,14 @@
  */
 import type { CreatorRequest } from './jobs/creator';
 import type { JobOptions, JobRequest, JobSummary, PostRef } from './jobs/types';
+import { isAbortError } from './net/limiter';
 import { postKey } from './storage/db';
 
 export const BRIDGE_PORTS: readonly number[] = [49517, 49518, 49519];
 /** How long to wait for the app before deciding it is not running. */
 export const BRIDGE_TIMEOUT_MS = 1500;
+/** How long the app may take to put a download in its queue. */
+export const QUEUE_TIMEOUT_MS = 10_000;
 /** Posts named per job, well within the 2 MB the app reads. */
 export const REFS_PER_JOB = 5000;
 /** So much of whole posts goes into one job, for the same limit. */
@@ -78,7 +81,9 @@ export class BridgeError extends Error {
       | 'unknown-action'
       | 'tag-list'
       | 'tag-app'
-      | 'crowded',
+      | 'crowded'
+      /** It is not known whether the app took a download. */
+      | 'unsure',
     message?: string,
   ) {
     super(message ?? code);
@@ -181,6 +186,13 @@ function bySize(posts: PostsRequest['posts']): PostsRequest['posts'][] {
   return parts;
 }
 
+/** An answer read in full; `body` is undefined where it is not JSON. */
+interface Answer {
+  status: number;
+  ok: boolean;
+  body: unknown;
+}
+
 export interface BridgeDeps {
   fetch: typeof fetch;
   load: () => Promise<BridgeState>;
@@ -188,27 +200,32 @@ export interface BridgeDeps {
   /** The creator's name and the posts a request means, read from the site. */
   list: (request: CreatorRequest) => Promise<{ name: string; refs: PostRef[] }>;
   timeoutMs?: number;
+  queueTimeoutMs?: number;
 }
 
 export class AppBridge {
   private readonly timeoutMs: number;
+  private readonly queueTimeoutMs: number;
 
   constructor(private readonly deps: BridgeDeps) {
     this.timeoutMs = deps.timeoutMs ?? BRIDGE_TIMEOUT_MS;
+    this.queueTimeoutMs = deps.queueTimeoutMs ?? QUEUE_TIMEOUT_MS;
   }
 
+  /** One request with its whole answer: a program that never ends one is given up, too. */
   private async request(
     port: number,
     path: string,
     init: { method?: 'GET' | 'POST'; token?: string | null; body?: unknown } = {},
-  ): Promise<Response> {
+    timeoutMs = this.timeoutMs,
+  ): Promise<Answer> {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
     const headers: Record<string, string> = {};
     if (init.token) headers.Authorization = `Bearer ${init.token}`;
     if (init.body !== undefined) headers['Content-Type'] = 'application/json';
     try {
-      return await this.deps.fetch(`http://127.0.0.1:${port}${path}`, {
+      const response = await this.deps.fetch(`http://127.0.0.1:${port}${path}`, {
         method: init.method ?? 'GET',
         headers,
         body: init.body === undefined ? undefined : JSON.stringify(init.body),
@@ -216,6 +233,14 @@ export class AppBridge {
         credentials: 'omit',
         cache: 'no-store',
       });
+      const text = await response.text();
+      let body: unknown;
+      try {
+        body = JSON.parse(text);
+      } catch {
+        // Left undefined.
+      }
+      return { status: response.status, ok: response.ok, body };
     } finally {
       clearTimeout(timer);
     }
@@ -230,7 +255,7 @@ export class AppBridge {
     try {
       const response = await this.request(port, path, { token });
       if (!response.ok) return null;
-      const body = (await response.json()) as {
+      const body = response.body as {
         app?: string;
         version?: unknown;
         paired?: unknown;
@@ -336,7 +361,7 @@ export class AppBridge {
     if (response.status === 401) throw new BridgeError('bad-code');
     if (response.status === 403) throw new BridgeError('forbidden');
     if (!response.ok) throw new BridgeError('http', `HTTP ${response.status}`);
-    const { token } = (await response.json()) as { token?: string };
+    const { token } = (response.body ?? {}) as { token?: string };
     if (!token) throw new BridgeError('http', 'No token in the answer');
     await this.deps.save({
       ...(await this.deps.load()),
@@ -381,7 +406,9 @@ export class AppBridge {
   private async authed(
     path: string,
     init: { method?: 'GET' | 'POST'; body?: unknown } = {},
-  ): Promise<Response> {
+    /** It puts a download in the queue, which must not be in two places. */
+    queues = false,
+  ): Promise<Answer> {
     /** The token shown last: the pairing may change while the app is asked. */
     let shown: string | null = null;
     const call = async () => {
@@ -392,12 +419,16 @@ export class AppBridge {
       // The token stays here: this may be another program, or another's app.
       if (!app.paired) throw new BridgeError('not-paired');
       shown = state.token;
-      return this.request(app.port, path, { ...init, token: shown });
+      const time = queues ? this.queueTimeoutMs : this.timeoutMs;
+      return this.request(app.port, path, { ...init, token: shown }, time);
     };
     // Once more when the line breaks: the app may have started on another port.
     const response = await call().catch((error: unknown) => {
       if (error instanceof BridgeError) throw error;
+      // It had its time, and may have taken the download.
+      if (queues && isAbortError(error)) throw new BridgeError('unsure');
       return call().catch((again: unknown) => {
+        if (queues) throw new BridgeError('unsure');
         throw again instanceof BridgeError ? again : new BridgeError('network');
       });
     });
@@ -456,7 +487,13 @@ export class AppBridge {
   /** One job after the other; together they are a duplicate only if all are. */
   private async queueAll(parts: readonly JobRequest[]): Promise<SentJob> {
     const results: SentJob[] = [];
-    for (const part of parts) results.push(await this.queue(part));
+    for (const part of parts) {
+      const sent = await this.queue(part).catch((error: unknown) => {
+        // The app has some of it already: this is not for the browser any more.
+        throw results.length > 0 ? new BridgeError('unsure') : error;
+      });
+      results.push(sent);
+    }
     return { jobId: results[0]!.jobId, duplicate: results.every((r) => r.duplicate) };
   }
 
@@ -479,16 +516,16 @@ export class AppBridge {
   }
 
   private async queue(request: JobRequest): Promise<SentJob> {
-    const response = await this.authed('/v1/jobs', { method: 'POST', body: toAppRequest(request) });
-    const body = (await response.json()) as { jobId?: string; duplicate?: boolean };
-    if (!body.jobId) throw new BridgeError('http', 'No job id in the answer');
+    const init = { method: 'POST', body: toAppRequest(request) } as const;
+    const answer = await this.authed('/v1/jobs', init, true);
+    const body = (answer.body ?? {}) as { jobId?: string; duplicate?: boolean };
+    if (!body.jobId) throw new BridgeError('unsure');
     return { jobId: body.jobId, duplicate: body.duplicate === true };
   }
 
   /** The app's download queue. */
   async jobs(): Promise<AppJobSummary[]> {
-    const response = await this.authed('/v1/jobs');
-    const body = (await response.json()) as unknown;
+    const { body } = await this.authed('/v1/jobs');
     return Array.isArray(body) ? (body as AppJobSummary[]) : [];
   }
 
@@ -511,7 +548,6 @@ export class AppBridge {
       method: 'POST',
       body: { service, creatorId, name, ...(tag ? { tag } : {}) },
     });
-    const body = (await response.json()) as { added?: boolean };
-    return body.added === true;
+    return (response.body as { added?: boolean } | undefined)?.added === true;
   }
 }

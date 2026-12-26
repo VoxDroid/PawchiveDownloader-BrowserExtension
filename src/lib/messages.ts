@@ -144,6 +144,8 @@ export type LiveEvent =
   | { type: 'jobs'; jobs: JobSummary[] }
   /** A finished download is in the history, and its files count as saved. */
   | { type: 'saved' }
+  /** The queue cannot be written: it is gone when the browser closes. */
+  | { type: 'unsaved' }
   | { type: 'watch'; newCount: number }
   | { type: 'log'; entry: LogEntry };
 

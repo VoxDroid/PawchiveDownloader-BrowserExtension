@@ -279,3 +279,29 @@ describe('SiteLimiter: a caller that gives up waiting for a slot', () => {
     expect(limiter.activeCount).toBe(1);
   });
 });
+
+describe('SiteLimiter: several sites', () => {
+  it('lets one site go on while another asked for a pause', async () => {
+    const clock = new FakeClock();
+    const limiter = new SiteLimiter({ clock, minIntervalMs: 0, policy: { resumeSpreadMs: 0 } });
+    limiter.note(FILE, 429, '300');
+    const started: string[] = [];
+    void limiter.acquire(FILE).then(() => started.push('pawchive'));
+    void limiter.acquire('https://kemono.cr/data/b.png').then(() => started.push('kemono'));
+    void limiter.pace('https://coomer.st/data/c.png').then(() => started.push('coomer'));
+    await clock.advance(1000);
+    expect(started.toSorted()).toEqual(['coomer', 'kemono']);
+    await clock.advance(300_000);
+    expect(started.at(-1)).toBe('pawchive');
+  });
+
+  it('keeps the pause between two starts, whatever their sites', async () => {
+    const clock = new FakeClock();
+    const limiter = new SiteLimiter({ clock, minIntervalMs: 1000 });
+    const at: number[] = [];
+    for (const url of [FILE, 'https://kemono.cr/data/b.png', 'https://coomer.st/data/c.png'])
+      void limiter.acquire(url).then(() => at.push(clock.now()));
+    await clock.advance(5000);
+    expect(at).toEqual([0, 1000, 2000]);
+  });
+});

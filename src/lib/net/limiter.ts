@@ -8,7 +8,8 @@
  *   pauses until the cooldown ends: the server's Retry-After when given,
  *   otherwise an exponential, jittered backoff.
  *
- * Acquisitions are served first come, first served. Time, sleeping and
+ * Acquisitions of one site are served first come, first served; a site that
+ * asked for a pause does not hold up the others. Time, sleeping and
  * randomness are injectable so the behaviour is testable without waiting.
  */
 
@@ -53,6 +54,15 @@ export function abortError(signal?: AbortSignal): Error {
 
 export function isAbortError(error: unknown): boolean {
   return error instanceof Error && error.name === 'AbortError';
+}
+
+/** What the promise comes to, or the abort where that comes first. */
+export function untilAborted<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const onAbort = () => reject(abortError(signal));
+    signal.addEventListener('abort', onAbort, { once: true });
+    void promise.then(resolve, reject).finally(() => signal.removeEventListener('abort', onAbort));
+  });
 }
 
 export interface RateLimitPolicy {
@@ -128,7 +138,8 @@ export class SiteLimiter {
   private nextStartAt = 0;
   private readonly cooldownUntil = new Map<string, number>();
   private readonly strikes = new Map<string, number>();
-  private chain: Promise<void> = Promise.resolve();
+  /** The last in line, by site. */
+  private readonly chains = new Map<string, Promise<void>>();
   private slotWaiters: Array<() => void> = [];
 
   constructor(options: LimiterOptions = {}) {
@@ -160,12 +171,7 @@ export class SiteLimiter {
    * called once the transfer ends; calling it twice is harmless.
    */
   acquire(url: string, signal?: AbortSignal): Promise<Release> {
-    const turn = this.chain.then(() => this.waitForTurn(url, signal));
-    this.chain = turn.then(
-      () => undefined,
-      () => undefined,
-    );
-    return turn.then(() => {
+    return this.inLine(url, signal, true).then(() => {
       let released = false;
       return () => {
         if (released) return;
@@ -182,10 +188,17 @@ export class SiteLimiter {
    * row, such as building a ZIP archive.
    */
   pace(url: string, signal?: AbortSignal): Promise<void> {
-    const turn = this.chain.then(() => this.waitForTurn(url, signal, false));
-    this.chain = turn.then(
-      () => undefined,
-      () => undefined,
+    return this.inLine(url, signal, false);
+  }
+
+  private inLine(url: string, signal: AbortSignal | undefined, takeSlot: boolean): Promise<void> {
+    const key = siteKey(url);
+    const turn = (this.chains.get(key) ?? Promise.resolve()).then(() =>
+      this.waitForTurn(url, signal, takeSlot),
+    );
+    this.chains.set(
+      key,
+      turn.catch(() => undefined),
     );
     return turn;
   }
@@ -202,7 +215,11 @@ export class SiteLimiter {
     }
   }
 
-  private async waitForTurn(url: string, signal?: AbortSignal, takeSlot = true): Promise<void> {
+  private async waitForTurn(
+    url: string,
+    signal: AbortSignal | undefined,
+    takeSlot: boolean,
+  ): Promise<void> {
     for (;;) {
       if (signal?.aborted) throw abortError(signal);
       if (this.remaining(url) > 0) {

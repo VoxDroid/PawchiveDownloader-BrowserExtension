@@ -22,6 +22,7 @@ import {
 } from '../../lib/settings';
 import { loadSettings, saveSettings, watchSettings } from '../../lib/storage/settings-store';
 import { isHandLook, LOOK_INFO } from '../looks/looks';
+import { toast } from './toasts.svelte';
 
 /**
  * Shared reactive state for every UI surface: settings (synced with storage),
@@ -223,6 +224,7 @@ function connectLive(): void {
     const event = message as LiveEvent;
     if (event.type === 'jobs') app.jobs = event.jobs;
     else if (event.type === 'saved') app.saved += 1;
+    else if (event.type === 'unsaved') toast(t('downloads.unsaved'), 'error');
     else if (event.type === 'watch') app.watchNew = event.newCount;
     else if (event.type === 'log') for (const listener of logListeners) listener(event.entry);
   });

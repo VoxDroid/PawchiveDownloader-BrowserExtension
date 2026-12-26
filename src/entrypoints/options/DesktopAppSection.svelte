@@ -17,6 +17,8 @@
   let code = $state('');
   let busy = $state(false);
   let checking = $state(false);
+  /** Paired once, and nobody ended it: the app may just be closed. */
+  const paired = $derived(Boolean(status?.paired || status?.pairedAt));
 
   async function refresh() {
     checking = true;
@@ -72,7 +74,7 @@
     </Button>
   </div>
 
-  {#if status?.paired}
+  {#if paired}
     <SettingRow label={t('bridge.sendToApp')} description={t('bridge.sendToAppHint')}>
       <Switch
         label={t('bridge.sendToApp')}
@@ -83,7 +85,7 @@
     <SettingRow label={t('bridge.unpair')} description={t('bridge.unpairHint')}>
       <Button variant="ghost" icon="close" onclick={unpair}>{t('bridge.unpair')}</Button>
     </SettingRow>
-  {:else}
+  {:else if status || !checking}
     <SettingRow label={t('bridge.code')} description={t('bridge.pairSteps')} stacked>
       <div class="pair">
         <TextInput

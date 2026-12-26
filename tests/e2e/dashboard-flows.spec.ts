@@ -1033,7 +1033,7 @@ test.describe('dashboard: favorites', () => {
     await expect(input).toHaveValue('');
     const rows = page.locator('li.row');
     await expect(rows).toHaveCount(2);
-    await expect(rows.filter({ hasText: /Posts\s*Pawchive\s*patreon/ })).toBeVisible();
+    await expect(rows.filter({ hasText: /Post\s*Pawchive\s*patreon/ })).toBeVisible();
     await expect(rows.filter({ hasText: /Creator\s*Pawchive\s*patreon/ })).toBeVisible();
     await expect(page.getByRole('link', { name: BASE_POST.id })).toHaveAttribute('href', POST_URL);
 
@@ -1047,14 +1047,20 @@ test.describe('dashboard: favorites', () => {
     await input.fill('https://kemono.cr/fanbox/user/9/post/77');
     await add.click();
     await expect(toast(page, 'Added 1 favorite')).toBeVisible();
-    await expect(rows.filter({ hasText: /Posts\s*Kemono\s*fanbox/ })).toBeVisible();
+    await expect(rows.filter({ hasText: /Post\s*Kemono\s*fanbox/ })).toBeVisible();
 
     // Filter by kind.
     await page.getByRole('radio', { name: 'Creators' }).click();
     await expect(rows).toHaveCount(1);
     await page.getByRole('radio', { name: 'Posts' }).click();
     await expect(rows).toHaveCount(2);
-    await page.getByRole('radio', { name: 'All' }).click();
+    const all = page.getByRole('radio', { name: 'All' });
+    await all.click();
+    await expect(rows).toHaveCount(3);
+    // The one that is chosen stays so.
+    await expect(all).toBeChecked();
+    await all.click();
+    await expect(all).toBeChecked();
     await expect(rows).toHaveCount(3);
   });
 
@@ -2066,10 +2072,14 @@ test.describe('dashboard in a narrow window', () => {
     await expect(back).toBeHidden();
 
     // The wheel, turned twice in a row: both turns count.
-    await bar.hover();
-    await page.mouse.wheel(0, 100);
-    await page.mouse.wheel(0, 100);
+    // (In one step: on a busy computer they would come too far apart.)
+    await bar.evaluate((e) => {
+      const turn = () => new WheelEvent('wheel', { deltaY: 100, cancelable: true });
+      e.dispatchEvent(turn());
+      e.dispatchEvent(turn());
+    });
     await expect.poll(at).toBe(200);
+    await bar.hover();
     await expect(back).toBeVisible();
     // Sideways, the browser moves it; with Ctrl held it is no turn for the bar.
     await page.mouse.wheel(40, 0);

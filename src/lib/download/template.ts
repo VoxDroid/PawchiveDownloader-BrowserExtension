@@ -1,5 +1,5 @@
 import { siteName, splitService } from '../pawchive/sites';
-import { sanitizePath, sanitizeSegment } from './sanitize';
+import { sanitizeFolder, sanitizePath, sanitizeSegment } from './sanitize';
 
 /**
  * Path templates such as `Pawchive/{creator}/{published:YYYY-MM-DD} {title}`.
@@ -226,9 +226,12 @@ export function buildFilePath(
 }
 
 export function buildFolderPath(folderTemplate: string, ctx: NameContext): string {
-  const folder = renderTemplate(folderTemplate, ctx);
-  return folder.trim() ? sanitizePath(folder) : '';
+  return sanitizeFolder(renderTemplate(folderTemplate, ctx));
 }
+
+/** The levels of a folder template, written with either slash. */
+export const templateLevels = (folderTemplate: string): string[] =>
+  folderTemplate.split(/[\\/]+/).filter(Boolean);
 
 /** Name of a post's ZIP archive (folder template + archive template + .zip). */
 export function buildArchivePath(
@@ -238,12 +241,11 @@ export function buildArchivePath(
 ): string {
   // The archive replaces the post's own folder, so drop the last folder level
   // when it is the per-post one (it contains a post-specific token).
-  const segments = folderTemplate.split('/');
-  const postLevel = /\{(post_id|title|published|added)/i.test(
-    segments[segments.length - 1] as string,
-  );
-  const parent = postLevel ? segments.slice(0, -1).join('/') : folderTemplate;
-  const folder = renderTemplate(parent, ctx);
+  const last = templateLevels(folderTemplate).at(-1) ?? '';
+  let folder = buildFolderPath(folderTemplate, ctx);
+  // (One without a date may be no level at all.)
+  if (/\{(post_id|title|published|added)/i.test(last) && buildFolderPath(last, ctx))
+    folder = folder.split('/').slice(0, -1).join('/');
   const name =
     renderTemplate(archiveTemplate || DEFAULT_ARCHIVE_TEMPLATE, ctx).replace(/[\\/]/g, '_') ||
     ctx.postId;

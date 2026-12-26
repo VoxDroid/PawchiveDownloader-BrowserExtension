@@ -25,6 +25,7 @@ const CODES: Array<[RegExp, string]> = [
   [/^No download link$/, 'error.noLink'],
   [/^Cancelled in the browser$/, 'error.cancelled'],
   [/^SERVER_[A-Z_]+$/, 'error.notSent'],
+  [/^unsure$/, 'bridge.unsure'],
 ];
 
 /**

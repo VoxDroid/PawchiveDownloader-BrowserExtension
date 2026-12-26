@@ -40,6 +40,9 @@ export const LATE_LOOK_MS = 24 * 60 * 60 * 1000;
 /** More late posts than this are a bulk import, not to be downloaded unasked. */
 export const LATE_AUTO_LIMIT = 25;
 
+/** Pages read at most until one with a known post, when there is none on the first. */
+export const NEW_PAGES = 10;
+
 /** What looking for posts added late came to. */
 export interface LateLook {
   /** Posts of the later pages that arrived since the stored time. */
@@ -100,6 +103,29 @@ export async function lookForLatePosts(
     look.error = error;
   }
   return look;
+}
+
+/**
+ * A first page without one known post: more is new than fits on it. Reads on
+ * until a page has a known one: what comes before that is new. Where none
+ * turns up it cannot be told, and the further pages count as added late.
+ */
+export async function readOn(
+  entry: WatchEntry,
+  first: { posts: Post[]; sent: number },
+  next: LateSource['page'],
+): Promise<{ page: Post[]; late: Post[] }> {
+  const known = new Set([...entry.seenIds, ...entry.newPosts.map((p) => p.id)]);
+  const more: Post[] = [];
+  let { posts, sent } = first;
+  // (Nothing known at all is a first check.)
+  for (let n = 1; known.size > 0; n++) {
+    if (posts.some((p) => known.has(p.id))) return { page: [...first.posts, ...more], late: [] };
+    if (sent < PAGE_SIZE || n >= NEW_PAGES) break;
+    ({ posts, sent } = await next(n * PAGE_SIZE));
+    more.push(...posts);
+  }
+  return { page: first.posts, late: more };
 }
 
 /** One creator can be followed whole and by tags side by side. */
@@ -188,7 +214,7 @@ export function applyCheck(
   const baseline =
     entry.seenIds.length === 0 && (entry.lastCheckedAt === null || entry.error !== null);
   // A page can list a post twice (the site's paging shifts while posts
-  // are added); it is new once.
+  // are added), or the late ones again; it is new once.
   const posts = [...page, ...late.posts];
   const moved = movedUp(entry, page);
   const found: NewPost[] = baseline

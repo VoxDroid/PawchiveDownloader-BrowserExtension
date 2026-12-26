@@ -416,3 +416,19 @@ describe('PawchiveClient: pacing and failures', () => {
     });
   });
 });
+
+describe('a site that does not turn the page', () => {
+  it('is not asked for ever', async () => {
+    const same = Array.from({ length: 50 }, (_, i) => ({
+      id: String(i + 1),
+      user: '1',
+      service: 'patreon',
+    }));
+    const fetchImpl = vi.fn(async () => Response.json(same));
+    const clock = new FakeClock();
+    const client = new PawchiveClient({ fetch: fetchImpl, clock, minIntervalMs: 0 });
+    const posts = await settle(client.getAllCreatorPosts('patreon', '1'), clock);
+    expect(posts).toHaveLength(50);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+});

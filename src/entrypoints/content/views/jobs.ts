@@ -53,12 +53,17 @@ export async function queueJob(
     // With the desktop app paired and running, it downloads instead; when it
     // is closed, the extension does it itself.
     if (app.settings.sendToApp) {
-      const sent = await call('bridge:send', { request: checked }).catch(() => null);
-      if (sent?.ok) {
+      const sent = await call('bridge:send', { request: checked });
+      if (sent.ok) {
         toast(sent.duplicate ? t('bridge.sentDuplicate') : t('bridge.sent'), 'success');
         return true;
       }
-      const code = sent && !sent.ok ? sent.code : null;
+      const { code } = sent;
+      // It may have the download: it must not be in both.
+      if (code === 'unsure') {
+        toast(t('bridge.unsure'), 'warning');
+        return false;
+      }
       toast(
         code === 'not-paired'
           ? t('bridge.fallbackUnpaired')

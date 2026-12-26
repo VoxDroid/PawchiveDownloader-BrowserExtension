@@ -34,7 +34,7 @@ declare const chrome: {
     search: (query: { id?: number }) => Promise<unknown[]>;
     erase: () => Promise<unknown[]>;
     removeFile: (id: number) => Promise<void>;
-    cancel: () => Promise<void>;
+    cancel: (id: number) => Promise<void>;
     onErased: Dispatch<[number]>;
     onChanged: Dispatch<[object]>;
   };
@@ -46,7 +46,9 @@ declare const chrome: {
   };
   offscreen: { createDocument(options: object): Promise<void> };
   runtime: {
+    id: string;
     sendMessage: (message: unknown) => Promise<unknown>;
+    getPlatformInfo: () => Promise<unknown>;
     connect(info: { name: string }): Port;
     onConnect: { addListener(listener: (port: Port) => void): void };
     onInstalled: Dispatch<[{ reason: string }]>;
@@ -308,6 +310,14 @@ async function fakeNotifications(worker: Worker): Promise<void> {
   });
 }
 
+/** From now on this list cannot be written, as on a full disk. */
+const refuse = (worker: Worker, list: string) =>
+  worker.evaluate((list) => {
+    const set = chrome.storage.local.set.bind(chrome.storage.local);
+    chrome.storage.local.set = (items) =>
+      list in items ? Promise.reject(new Error('Disk full')) : set(items);
+  }, list);
+
 const fire = (worker: Worker, alarm: string) =>
   worker.evaluate((name) => chrome.alarms.onAlarm.dispatch({ name }), alarm);
 
@@ -339,6 +349,14 @@ test.describe('the desktop app', () => {
         body: 'hello',
       }),
     );
+    expect(await send(page, 'bridge:pair', { code: app.code })).toEqual({
+      ok: false,
+      code: 'http',
+    });
+    await context.unroute(garbled);
+
+    // Or it breaks off.
+    await context.route(garbled, (route) => route.abort('connectionreset'));
     expect(await send(page, 'bridge:pair', { code: app.code })).toEqual({
       ok: false,
       code: 'network',
@@ -646,6 +664,44 @@ test.describe('downloads', () => {
       .toMatchObject([{ status: 'failed', error: 'FILE_ACCESS_DENIED' }]);
   });
 
+  test('a queue that cannot be saved is said on the page and by the browser', async ({
+    context,
+    worker,
+    extensionId,
+  }) => {
+    await fakeNotifications(worker);
+    await backgroundReady(worker);
+    const page = await openDashboard(context, extensionId);
+    await refuse(worker, 'jobs');
+    await send(page, 'jobs:clear-finished');
+    const said = 'The queue could not be saved. Is the disk full?';
+    await expect(page.getByText(said)).toBeVisible();
+    await expect.poll(() => kept(worker, '__notes')).toHaveLength(1);
+    expect((await kept(worker, '__notes'))[0]!.message).toContain(said);
+  });
+
+  test('a download that belongs to nothing in the queue is ended', async ({ worker }) => {
+    await backgroundReady(worker);
+    // What a server answered only after the worker that had asked for it was stopped.
+    await worker.evaluate(() => {
+      const g = globalThis as unknown as { __ended: number[] };
+      g.__ended = [];
+      const { id } = chrome.runtime;
+      const items = [
+        { id: 7, byExtensionId: id, url: 'https://n1.pawchive.pw/data/a.png' },
+        { id: 8, byExtensionId: 'another', url: 'https://n1.pawchive.pw/data/b.png' },
+        { id: 9, byExtensionId: id, url: 'data:text/plain,links' },
+      ];
+      chrome.downloads.search = async (query) => ('state' in query ? items : []);
+      chrome.downloads.cancel = async (id) => void g.__ended.push(id);
+      chrome.downloads.erase = async () => [];
+    });
+    await fire(worker, 'auto-retry');
+    await expect
+      .poll(() => worker.evaluate(() => (globalThis as unknown as { __ended: number[] }).__ended))
+      .toEqual([7]);
+  });
+
   test('a file recorded without a browser download still counts as downloaded', async ({
     context,
     extensionId,
@@ -832,6 +888,71 @@ test.describe('watchlist', () => {
     expect(await watchlist(page)).toMatchObject([{ error: 'the connection dropped' }]);
   });
 
+  test('a check goes on while a site takes its time, and begins with the one checked longest ago', async ({
+    context,
+    worker,
+    extensionId,
+  }) => {
+    const mira = await serveCreator(context, '111', 'Mira');
+    const nolan = await serveCreator(context, '222', 'Nolan');
+    await backgroundReady(worker);
+    await store(worker, {
+      watchlist: [
+        { ...watched('111', 'Mira'), lastCheckedAt: 5 },
+        watched('222', 'Nolan'),
+        {
+          ...watched('111', 'Mira'),
+          key: 'patreon:111?sketch',
+          tag: 'sketch',
+          lastCheckedAt: null,
+        },
+      ],
+    });
+    const page = await openDashboard(context, extensionId);
+    let release = () => {};
+    nolan.hold = new Promise((done) => (release = done));
+    const beats = () =>
+      worker.evaluate(() => {
+        const g = globalThis as unknown as { __beats?: number };
+        if (g.__beats === undefined) {
+          g.__beats = 0;
+          const info = chrome.runtime.getPlatformInfo;
+          chrome.runtime.getPlatformInfo = () => {
+            g.__beats! += 1;
+            return info();
+          };
+        }
+        return g.__beats;
+      });
+    await beats();
+    const check = send(page, 'watch:check');
+    await expect.poll(() => nolan.asked).toBe(1);
+    expect(mira.asked, 'the tag was never checked, all of Mira last').toBe(1);
+    // Each keeps the browser from stopping the worker while nothing else happens.
+    await expect.poll(beats).toBeGreaterThan(1);
+    release();
+    expect(await check).toMatchObject({ failed: 0 });
+    expect(mira.asked).toBe(2);
+    const after = await beats();
+    await page.waitForTimeout(1200);
+    expect(await beats()).toBeLessThanOrEqual(after + 1);
+  });
+
+  test('a creator whose check cannot be written down does not end it for the others', async ({
+    context,
+    worker,
+    extensionId,
+  }) => {
+    const mira = await serveCreator(context, '111', 'Mira');
+    const nolan = await serveCreator(context, '222', 'Nolan');
+    await backgroundReady(worker);
+    await store(worker, { watchlist: [watched('111', 'Mira'), watched('222', 'Nolan')] });
+    const page = await openDashboard(context, extensionId);
+    await refuse(worker, 'watchlist');
+    expect(await send(page, 'watch:check')).toEqual({ found: 0, failed: 2 });
+    expect([mira.asked, nolan.asked]).toEqual([1, 1]);
+  });
+
   test('adding a creator twice keeps the first entry', async ({ context, extensionId }) => {
     await serveCreator(context, '111', 'Mira');
     const page = await openDashboard(context, extensionId);
@@ -960,11 +1081,7 @@ test.describe('context menu and shortcuts', () => {
     await serveCreator(context, '111', 'Mira');
     await backgroundReady(worker);
     const page = await openDashboard(context, extensionId);
-    await worker.evaluate(() => {
-      const set = chrome.storage.local.set.bind(chrome.storage.local);
-      chrome.storage.local.set = (items) =>
-        'watchlist' in items ? Promise.reject(new Error('Disk full')) : set(items);
-    });
+    await refuse(worker, 'watchlist');
     await menu(worker, 'watch-creator-link', 'https://pawchive.pw/patreon/user/111');
     await expect.poll(() => logs(page)).toContain('Context menu action failed');
   });
@@ -1369,7 +1486,7 @@ test.describe('starting again', () => {
     expect(await kept(worker, '__refused')).toEqual(['watchlist', 'favorites']);
     const messages = await logs(page);
     expect(messages).toContain('Background ready');
-    expect(messages).not.toContain('Startup failed');
+    expect(messages).toContain('Could not read the watchlist');
   });
 
   test('settings changed while it is still starting are applied', async ({
@@ -1480,9 +1597,31 @@ test.describe('starting again', () => {
     await backgroundReady(worker);
     const page = await openDashboard(context, extensionId);
     // A damaged log: not a list at all.
-    await store(worker, { logs: { damaged: true } });
+    const waiting = { id: 'waiting', title: 'Waiting', status: 'paused', options: {}, items: [] };
+    await store(worker, { logs: { damaged: true }, jobs: [waiting] });
     await stopWorker(context, worker, page);
-    expect(await logs(page)).toContain('Startup failed');
+    expect(await logs(page)).toContain('Could not read the log');
+    // The queue is there all the same, and is not written over.
+    expect(await jobList(page)).toMatchObject([{ id: 'waiting', status: 'paused' }]);
+  });
+
+  test('the history works again after the browser closed its database', async ({
+    context,
+    worker,
+    extensionId,
+  }) => {
+    await backgroundReady(worker);
+    const page = await openDashboard(context, extensionId, 'about');
+    const stats = { files: 0, posts: 0, history: 0 };
+    expect(await send(page, 'history:stats')).toEqual(stats);
+    const session = await context.newCDPSession(page);
+    await session.send('Storage.clearDataForOrigin', {
+      origin: `chrome-extension://${extensionId}`,
+      storageTypes: 'indexeddb',
+    });
+    await expect
+      .poll(() => send(page, 'history:stats').catch((error: Error) => error.message))
+      .toEqual(stats);
   });
 });
 
@@ -1723,6 +1862,46 @@ test.describe('with downloads sent to the desktop app', () => {
     await send(page, 'watch:check');
     await expect.poll(() => sent().length).toBe(2);
     expect(sent()[1]).toMatchObject({ creatorId: '111', postIds: ['500'] });
+    expect(await jobList(page)).toEqual([]);
+  });
+
+  test('one it may have taken is not downloaded here, and new posts stay new', async ({
+    context,
+    worker,
+    extensionId,
+  }) => {
+    await serveCreator(context, '111', 'Mira');
+    await fakeNotifications(worker);
+    const page = await openDashboard(context, extensionId);
+    const app = await fakeApp(context, { failWith: { '/v1/jobs': 200 } });
+    await paired(worker, app);
+    await setSettings(worker, { sendToApp: true });
+    const fresh = async () => (await watchlist(page)).map((e) => e.newPosts.length);
+
+    await store(worker, { watchlist: [watched('111', 'Mira', ['500'])] });
+    const download = () => send(page, 'watch:download-new', { key: 'patreon:111' });
+    await expect.poll(() => download().catch((e: Error) => e.message)).toContain('unsure');
+    expect(await fresh()).toEqual([1]);
+
+    await store(worker, { watchlist: [{ ...watched('111', 'Mira'), autoDownload: true }] });
+    expect(await send(page, 'watch:check')).toEqual({ found: 1, failed: 0 });
+    expect(await fresh()).toEqual([1]);
+    expect(await logs(page)).toContain('Could not download the new posts of Mira');
+
+    // Nobody sees the answer to a menu: the browser says it, if it may.
+    const notes = async () =>
+      (await kept(worker, '__notes')).filter((n) => n.message.includes('did not say whether'));
+    await menu(worker, 'download-post-link', POST_URL);
+    await expect.poll(notes).toHaveLength(1);
+    await setSettings(worker, { notifications: 'none' });
+    const failed = async () =>
+      (await logs(page)).filter((m) => m === 'Context menu action failed').length;
+    await expect
+      .poll(async () => {
+        await menu(worker, 'download-post-link', POST_URL);
+        return failed();
+      })
+      .toBeGreaterThan(2);
     expect(await jobList(page)).toEqual([]);
   });
 });

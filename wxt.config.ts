@@ -76,7 +76,8 @@ export default defineConfig({
         description: '__MSG_cmdTogglePanel__',
       },
       'download-page': {
-        suggested_key: { default: 'Alt+Shift+S' },
+        // (Alt+Shift+S opens the History menu of Firefox on Linux.)
+        suggested_key: { default: browser === 'firefox' ? 'Alt+Shift+A' : 'Alt+Shift+S' },
         description: '__MSG_cmdDownloadPage__',
       },
     },

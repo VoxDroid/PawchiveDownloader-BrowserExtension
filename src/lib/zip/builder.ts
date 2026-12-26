@@ -55,6 +55,8 @@ export interface ZipCallbacks {
 }
 
 const FLUSH_BYTES = 8 * 1024 * 1024;
+/** What an archive without ZIP64 can hold, its list of files included. */
+const FORMAT_LIMIT = 0xffffffff - FLUSH_BYTES;
 /** Local header + central directory record + data descriptor, roughly. */
 const ENTRY_OVERHEAD = 200;
 const STORE_CATEGORIES = new Set<FileCategory>(['image', 'video', 'audio', 'archive', 'document']);
@@ -249,7 +251,13 @@ export async function buildZip(
           added = true;
           break;
         }
-        if (Number.isFinite(length) && part.size + length + ENTRY_OVERHEAD > spec.maxPartBytes)
+        // Without a length it may be as large as a file in an archive can be.
+        const known = Number.isFinite(length) ? length : 0;
+        const most = Number.isFinite(length) ? length : spec.separateOverBytes;
+        if (
+          part.size + known + ENTRY_OVERHEAD > spec.maxPartBytes ||
+          part.size + most > FORMAT_LIMIT
+        )
           await rollPart();
 
         const reader = response.body.getReader();

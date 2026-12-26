@@ -41,14 +41,20 @@ import {
 } from '../lib/settings';
 import * as db from '../lib/storage/db';
 import { lookAccent } from '../ui/looks/info';
-import { editor } from '../lib/storage/editor';
-import { loadSettings, saveSettings, watchSettings } from '../lib/storage/settings-store';
+import { editor, serial } from '../lib/storage/editor';
+import {
+  loadSettings,
+  saveSettings,
+  settingsReader,
+  watchSettings,
+} from '../lib/storage/settings-store';
 import {
   applyCheck,
   createWatchEntry,
   findWatch,
   lookForLatePosts,
   markSeen,
+  readOn,
   totalNew,
   watchId,
   watchName,
@@ -205,6 +211,8 @@ export default defineBackground({
       if (settings.sendToApp) {
         const sent = await viaBridge(() => bridge.send(request));
         if (sent.ok) return { duplicate: sent.duplicate, inApp: true };
+        // It may have it all the same: then it is not for the browser, too.
+        if (sent.code === 'unsure') throw new BridgeError('unsure');
         log.info(`The desktop app did not take a download (${sent.code})`);
       }
       return { duplicate: (await engine.createChecked(request)).duplicate, inApp: false };
@@ -252,6 +260,13 @@ export default defineBackground({
         async removeFile(id) {
           await browser.downloads.removeFile(id);
         },
+        async running() {
+          const list = await browser.downloads.search({ state: 'in_progress', limit: 0 });
+          // (Not a text of ours that waits in a "Save as" window.)
+          return list
+            .filter((d) => d.byExtensionId === browser.runtime.id && /^http/.test(d.url))
+            .map((d) => d.id);
+        },
         async get(id) {
           const [item] = await browser.downloads.search({ id });
           if (!item) return null;
@@ -270,6 +285,7 @@ export default defineBackground({
       history: {
         knownHashes: (hashes) => db.knownHashes(hashes, stillOnDisk),
         wholePosts: (keys) => db.wholePosts(keys),
+        savedTexts: (keys) => db.savedTexts(keys),
         record: (files, posts) => db.recordDownloads(files, posts),
         add: async (entry) => {
           await db.addHistory(entry);
@@ -278,6 +294,10 @@ export default defineBackground({
       },
       onChange: scheduleJobsBroadcast,
       onJobFinished: (job) => notifyJob(job),
+      onUnsaved: () => {
+        broadcast({ type: 'unsaved' });
+        void notifyProblem('unsaved', 'downloads.unsaved');
+      },
     });
 
     browser.downloads.onChanged.addListener((delta) => {
@@ -289,15 +309,18 @@ export default defineBackground({
     });
     browser.downloads.onErased.addListener((id) => engine.onDownloadErased(id));
 
-    // Keep the worker alive and progress fresh while something downloads.
+    // Keep the worker alive and progress fresh while something downloads. Also
+    // while the watchlist is checked: waiting for a site that asked for a break,
+    // or does not answer, is nothing to do for the browser, which stops it then.
     let heartbeat: ReturnType<typeof setInterval> | null = null;
     function updateHeartbeat(): void {
-      if (engine.busy && !heartbeat) {
+      const busy = engine.busy || checking !== null;
+      if (busy && !heartbeat) {
         heartbeat = setInterval(() => {
           void engine.refreshProgress();
           void browser.runtime.getPlatformInfo();
         }, 1000);
-      } else if (!engine.busy && heartbeat) {
+      } else if (!busy && heartbeat) {
         clearInterval(heartbeat);
         heartbeat = null;
       }
@@ -336,6 +359,11 @@ export default defineBackground({
       }
     }
 
+    /** Something went wrong that no page may be open to say. */
+    async function notifyProblem(id: string, message: MessageKey): Promise<void> {
+      if (settings.notifications !== 'none') await notify(id, t('app.name'), t(message));
+    }
+
     function notifyJob(job: Job): void {
       const stats = computeStats(job.items);
       if (settings.notifications === 'none') return;
@@ -361,7 +389,7 @@ export default defineBackground({
      * Like a message, a click or an alarm may be what woke the worker: it waits
      * until the settings and the queue are loaded.
      */
-    const whenReady = (run: () => void): void => void ready.then(run);
+    const whenReady = (run: () => void): void => void prepared().then(run);
 
     browser.notifications.onClicked.addListener((id) => {
       whenReady(() => {
@@ -394,33 +422,42 @@ export default defineBackground({
         // A check takes a while (one request per creator); each result is
         // applied to the entry as it is by then, so creators added, removed
         // or changed meanwhile stay as they are.
-        const targets = (await watchItem.getValue()).filter((e) => !onlyKey || e.key === onlyKey);
+        // Those checked longest ago go first: a check broken off half way goes
+        // on with the others the next time.
+        const last = (e: WatchEntry) => e.lastCheckedAt ?? 0;
+        const targets = (await watchItem.getValue())
+          .filter((e) => !onlyKey || e.key === onlyKey)
+          .sort((a, b) => last(a) - last(b));
         let found = 0;
         let failed = 0;
         const fresh: string[] = [];
         for (const target of targets) {
-          let page: Awaited<ReturnType<typeof client.getCreatorPage>> | null = null;
+          let page: Awaited<ReturnType<typeof readOn>> | null = null;
           let late: Awaited<ReturnType<typeof lookForLatePosts>> | undefined;
           let failure: unknown = null;
-          // An entry for a tag reads the tag's list, not the whole one.
-          const list = (offset: number) =>
-            client.getCreatorPage(
-              target.service,
-              target.creatorId,
-              offset,
-              null,
-              undefined,
-              target.tag,
-            );
+          // An entry for a tag reads the tag's list, not the whole one. A page is
+          // read once, whoever asks for it.
+          const pages = new Map<number, ReturnType<typeof client.getCreatorPage>>();
+          const list = (offset: number) => {
+            const { service, creatorId, tag } = target;
+            const read =
+              pages.get(offset) ??
+              client.getCreatorPage(service, creatorId, offset, null, undefined, tag);
+            pages.set(offset, read);
+            return read;
+          };
           try {
-            page = await list(0);
-            late = await lookForLatePosts(target, page, {
+            const first = await list(0);
+            const found = await readOn(target, first, list);
+            late = await lookForLatePosts(target, first, {
               updated: async () =>
                 (await client.getCreator(target.service, target.creatorId)).updated,
               page: list,
             });
             if (late.error)
               log.warn(`Could not look for late posts of ${watchName(target)}`, late.error);
+            late.posts.push(...found.late);
+            page = found;
           } catch (error) {
             failure = error;
             failed += 1;
@@ -429,17 +466,14 @@ export default defineBackground({
           let entry: WatchEntry | null = null;
           let newIds: string[] = [];
           let autoIds: string[] = [];
-          await editWatchlist((entries) => {
+          const written = await editWatchlist((entries) => {
             const current = entries.find((e) => e.key === target.key);
             if (!current) return entries;
             if (page) {
-              const result = applyCheck(current, page.posts, Date.now(), late);
+              const result = applyCheck(current, page.page, Date.now(), late);
               newIds = result.found.map((p) => p.id);
-              // Downloaded by itself: taken off the new posts in the same
-              // step, so a click on "download new" meanwhile cannot queue
-              // them a second time.
               autoIds = current.autoDownload ? result.auto : [];
-              entry = markSeen(result.entry, autoIds);
+              entry = result.entry;
             } else {
               entry = {
                 ...current,
@@ -449,21 +483,19 @@ export default defineBackground({
             }
             const next = entry;
             return entries.map((e) => (e.key === target.key ? next : e));
-          });
+          }).catch((error) => log.warn(`Could not note the check of ${watchName(target)}`, error));
+          // (No room on the disk: the others are looked at all the same.)
+          if (!written && page) failed += 1;
           const checked = entry as WatchEntry | null;
-          if (!checked || newIds.length === 0) continue;
+          if (!written || !checked || newIds.length === 0) continue;
           found += newIds.length;
           fresh.push(watchName(checked));
           log.info(`${newIds.length} new posts from ${watchName(checked)}`);
-          if (autoIds.length > 0) {
-            await startDownload({
-              kind: 'creator',
-              service: checked.service,
-              creatorId: checked.creatorId,
-              ...(checked.tag ? { tag: checked.tag } : {}),
-              postIds: autoIds,
-            });
-          }
+          // What could not be queued stays among the new posts.
+          if (autoIds.length > 0)
+            await downloadNew(checked.key, autoIds).catch((error) =>
+              log.error(`Could not download the new posts of ${watchName(checked)}`, error),
+            );
         }
         const entries = await watchItem.getValue();
         if (found > 0 && settings.notifications === 'all') {
@@ -478,9 +510,35 @@ export default defineBackground({
         return { found, failed };
       })().finally(() => {
         checking = null;
+        updateHeartbeat();
       });
+      updateHeartbeat();
       return checking;
     }
+
+    const oneByOne = serial();
+    /**
+     * Downloads the new posts of a watched creator, or those of `only`, and then
+     * takes them off the new ones. Stopped in between they are still new, not
+     * lost. Two clicks (or two tabs) queue them once: one goes after the other.
+     */
+    const downloadNew = (key: string, only?: string[]) =>
+      oneByOne(async () => {
+        const entry = (await watchItem.getValue()).find((e) => e.key === key);
+        const ids = (entry?.newPosts ?? [])
+          .map((p) => p.id)
+          .filter((id) => !only || only.includes(id));
+        if (!entry || ids.length === 0) return null;
+        const started = await startDownload({
+          kind: 'creator',
+          service: entry.service,
+          creatorId: entry.creatorId,
+          ...(entry.tag ? { tag: entry.tag } : {}),
+          postIds: ids,
+        });
+        await updateWatch(key, (e) => markSeen(e, ids));
+        return started;
+      });
 
     async function updateWatch(
       key: string,
@@ -544,6 +602,7 @@ export default defineBackground({
         if (alarm.name === RETRY_ALARM && settings.autoRetryMinutes > 0) {
           engine.autoRetry(settings.autoRetryMinutes * 60_000, AUTO_RETRY_LIMIT);
         }
+        if (alarm.name === RETRY_ALARM) void engine.endStrays();
         // Once a minute while paired: lets the desktop app show this browser
         // as connected (a local request, nothing leaves the computer).
         if (alarm.name === RETRY_ALARM) void bridge.checkIn();
@@ -636,7 +695,7 @@ export default defineBackground({
 
     browser.contextMenus.onClicked.addListener((info, tab) => {
       void (async () => {
-        await ready;
+        await prepared();
         const target = parsePageUrl(info.linkUrl ?? '');
         if (info.menuItemId === 'open-panel' && tab?.id !== undefined) {
           await sendToTab(tab.id, { type: 'panel:open' });
@@ -660,7 +719,10 @@ export default defineBackground({
         } else if (info.menuItemId === 'watch-creator-link') {
           await addWatch(target.service, target.creatorId, undefined, target.tag);
         }
-      })().catch((error) => log.error('Context menu action failed', error));
+      })().catch((error) => {
+        log.error('Context menu action failed', error);
+        if (error instanceof BridgeError) void notifyProblem('unsure', 'bridge.unsure');
+      });
     });
 
     async function sendToTab(tabId: number, message: TabMessage): Promise<void> {
@@ -754,27 +816,7 @@ export default defineBackground({
         return null;
       },
       'watch:check': ({ key }) => checkWatchlist(key),
-      'watch:download-new': async ({ key }) => {
-        // The posts are taken off the new ones in the same step they are
-        // read, so two clicks (or two tabs) queue them once. Posts found
-        // meanwhile stay new.
-        let entry: WatchEntry | undefined;
-        let queued: string[] = [];
-        await updateWatch(key, (e) => {
-          entry = e;
-          queued = e.newPosts.map((p) => p.id);
-          return markSeen(e, queued);
-        });
-        const claimed = entry as WatchEntry | undefined;
-        if (!claimed || queued.length === 0) return null;
-        return startDownload({
-          kind: 'creator',
-          service: claimed.service,
-          creatorId: claimed.creatorId,
-          ...(claimed.tag ? { tag: claimed.tag } : {}),
-          postIds: queued,
-        });
-      },
+      'watch:download-new': ({ key }) => downloadNew(key),
       'watch:mark-seen': async ({ key, ids }) => {
         const entries = await watchItem.getValue();
         for (const entry of entries)
@@ -995,7 +1037,7 @@ export default defineBackground({
       // Only the handlers above: not `constructor` or `toString` of the object.
       if (typeof request?.type !== 'string' || !Object.hasOwn(handlers, request.type)) return false;
       const handler = handlers[request.type as keyof BackgroundApi] as Handler<keyof BackgroundApi>;
-      void ready
+      void prepared()
         .then(() => handler(request as never))
         .then(
           (data) => sendResponse({ ok: true, data } satisfies Reply<unknown>),
@@ -1014,7 +1056,7 @@ export default defineBackground({
       if (port.name !== LIVE_PORT) return;
       ports.add(port);
       port.onDisconnect.addListener(() => ports.delete(port));
-      void ready.then(async () => {
+      void prepared().then(async () => {
         port.postMessage({ type: 'jobs', jobs: engine.list() } satisfies LiveEvent);
         port.postMessage({
           type: 'watch',
@@ -1031,31 +1073,35 @@ export default defineBackground({
 
     function applySettings(next: Settings): void {
       const languageChanged = next.language !== settings.language;
-      settings = next;
-      logbook.level = next.logLevel;
-      limiter.configure({ minIntervalMs: next.requestIntervalMs });
+      takeSettings(next);
       if (languageChanged) void buildMenus();
       scheduleWatchAlarm();
       engine.pump();
     }
 
+    // (Until they could be read, the defaults hold, but not for the schedule.)
+    const readSettings = settingsReader(applySettings, log);
     let started = false;
     let changedWhileStarting = false;
+    function takeSettings(next: Settings): void {
+      settings = next;
+      logbook.level = next.logLevel;
+      limiter.configure({ minIntervalMs: next.requestIntervalMs });
+    }
+    /** A step that fails is no reason to go without the others, least of all the queue. */
+    const attempt = (what: string, step: () => Promise<unknown>) =>
+      step().catch((error) => log.error(`Could not ${what}`, error));
     const ready = (async () => {
-      settings = await loadSettings();
+      await readSettings();
       // Listen at once: a change saved while the rest of startup runs would
       // otherwise go unseen until the next one. Until then only the settings
       // are taken; the steps below read them.
       watchSettings((next) => {
         if (started) return applySettings(next);
         changedWhileStarting = true;
-        settings = next;
-        logbook.level = next.logLevel;
-        limiter.configure({ minIntervalMs: next.requestIntervalMs });
+        takeSettings(next);
       });
-      logbook.level = settings.logLevel;
-      limiter.configure({ minIntervalMs: settings.requestIntervalMs });
-      logbook.restore(await logsItem.getValue());
+      await attempt('read the log', async () => logbook.restore(await logsItem.getValue()));
       // Entries an older version took from a damaged backup could break the
       // pages: rebuilt or dropped once. Sound lists are left as they are.
       const heal =
@@ -1064,10 +1110,9 @@ export default defineBackground({
           const healed = coerce(list);
           return JSON.stringify(healed) === JSON.stringify(list) ? list : healed;
         };
-      await editWatchlist(heal(coerceWatchlist)).catch(() => undefined);
-      await editFavorites(heal(coerceFavorites)).catch(() => undefined);
-      await buildMenus();
-      scheduleWatchAlarm();
+      await attempt('read the watchlist', () => editWatchlist(heal(coerceWatchlist)));
+      await attempt('read the favorites', () => editFavorites(heal(coerceFavorites)));
+      await attempt('make the menus', buildMenus);
       await engine.init();
       started = true;
       if (changedWhileStarting) {
@@ -1079,6 +1124,11 @@ export default defineBackground({
       void updateBadge();
       updateHeartbeat();
       log.debug('Background ready');
-    })().catch((error) => log.error('Startup failed', error));
+    })();
+    /** Ready, and with the user's settings: read again where the start could not. */
+    const prepared = async (): Promise<void> => {
+      await ready;
+      await readSettings();
+    };
   },
 });

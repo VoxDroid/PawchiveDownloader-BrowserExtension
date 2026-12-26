@@ -328,6 +328,8 @@ describe('the embedded video or page', () => {
     ])
       expect(links(embed), JSON.stringify(embed)).toEqual([[], {}]);
     expect(links({ url: 'http://example.com/v' })[0]).toEqual(['http://example.com/v']);
+    // An address in the home network is no link to download.
+    expect(links({ url: 'http://192.168.1.1/reboot/now.zip' })[0]).toEqual([]);
   });
 });
 

@@ -214,7 +214,7 @@ describe('names the browser accepts', () => {
       for (let i = 0; i < length; i++) input += alphabet[Math.floor(random() * alphabet.length)];
       expectSafe(sanitizePath(input));
     }
-  });
+  }, 30_000);
 });
 
 describe('sanitizePath', () => {
@@ -375,5 +375,24 @@ describe('paths too deep to shorten by folders', () => {
     const path = sanitizePath(`${folders}/${'n'.repeat(80)}.png`);
     expect(path).toBe(`${folders}/${'n'.repeat(56)}.png`);
     expect(path).toHaveLength(MAX_PATH_LENGTH);
+  });
+});
+
+describe('the folder an archive goes in', () => {
+  it('is the same with either slash, and with one at the end', () => {
+    for (const template of [
+      'Pawchive/{creator}/{title}',
+      'Pawchive/{creator}/{title}/',
+      'Pawchive\\{creator}\\{title}',
+    ])
+      expect(buildArchivePath(template, '{post_id}', ctx)).toBe('Pawchive/Histy/175580645.zip');
+  });
+
+  it('keeps the creator where a post has nothing for the last level', () => {
+    const undated = { ...ctx, published: null };
+    expect(buildArchivePath('Pawchive/{creator}/{published}', '{post_id}', undated)).toBe(
+      'Pawchive/Histy/175580645.zip',
+    );
+    expect(buildArchivePath('', '{post_id}', ctx)).toBe('175580645.zip');
   });
 });

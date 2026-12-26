@@ -786,7 +786,7 @@ describe('DownloadEngine: job actions', () => {
     const a = await h.engine.create({ kind: 'posts', posts: [{ post, fileIndexes: [1] }] });
     const b = await h.engine.create({
       kind: 'posts',
-      posts: [{ post: { ...post, id: 'b' }, fileIndexes: [1] }],
+      posts: [{ post: { ...post, id: 'b' }, fileIndexes: [2] }],
     });
     await settle();
     await h.engine.actAll('pause');

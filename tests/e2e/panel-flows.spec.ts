@@ -848,8 +848,9 @@ test.describe('creator page', () => {
     await expectStatus(card, 'Completed');
     const names = await filenames(worker);
     expect(names.filter((n) => n.includes('[175580645]/'))).toHaveLength(6);
-    // The second post shares every file with the first: skipped, not saved twice.
-    expect(names.filter((n) => n.includes('[175180194]/'))).toHaveLength(0);
+    // The second post shares every file with the first: only its text is new.
+    const second = names.filter((n) => n.includes('[175180194]/'));
+    expect(second.map((n) => n.split('/').at(-1))).toEqual(['content.txt']);
     await expect(card).toContainText('5 skipped');
   });
 

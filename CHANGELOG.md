@@ -37,7 +37,8 @@ All notable changes to this project are documented here. The format follows
 
 - The keyboard shortcuts are now `Alt+Shift+O` for the panel and `Alt+Shift+S`
   to download the open post. Chrome 160 keeps the old ones for itself, so they
-  would do nothing there. Any others can be set in the browser's settings.
+  would do nothing there. In Firefox the second stays `Alt+Shift+A`, as the new
+  one opens a menu there. Any others can be set in the browser's settings.
 - Preview-only files, which are only there for a limited time, are downloaded
   before other files waiting in the queue. Downloads under way are left alone.
 
@@ -50,8 +51,12 @@ All notable changes to this project are documented here. The format follows
   whatever the setting said.
 - Watching from the popup keeps the creator's name. On Kemono and Coomer it
   took the title of the page, and from a post the creator's number.
-- All files of a post go into one folder. A post with a long title and a file
-  with a long name got a second, shortened folder.
+- All files of a post go into one folder, and its text, links and comments
+  beside them. With a long title or a long name of the creator there was a
+  second, shortened folder. Names that are short enough stay as they were.
+- A folder template written with backslashes (`Pawchive\{creator}\{title}`)
+  works for ZIPs and announcements, too. They ended up loose in the downloads
+  folder.
 - The watchlist shows names whole where there is room for them.
 - After a failed check of a watched creator, an old post that moved up the page
   is not taken for a new one.
@@ -74,7 +79,7 @@ All notable changes to this project are documented here. The format follows
 - For keyboards and screen readers: the boxes on the site's posts name their
   post and say whether it is picked, a button keeps the keyboard's place while
   it works, and themes and accents say which is chosen.
-- The watchlist finds posts the site adds late, under an older date than posts
+- The watchlist finds posts Pawchive adds late, under an older date than posts
   already there. When a creator with more than one page of posts changes, up to
   four further pages are read, at most once a day. With automatic downloads
   on, more than 25 posts found that way at once (a back catalogue imported in
@@ -117,7 +122,48 @@ All notable changes to this project are documented here. The format follows
 - Titles that begin like a formula stay text in the table of the history.
 - "Removed from favorites" has an "Undo", which brings the note back, too.
 - A queue that cannot be read when the browser starts is read again, not
-  replaced by an empty one.
+  replaced by an empty one. The same when it was the settings or the log that
+  could not be read. When the queue cannot be saved, because the disk is full,
+  you are told.
+- The automatic check of the watchlist goes through all of it, also when a site
+  asks for a break or does not answer. The browser could stop it half way, and
+  the creators behind were never checked. Those checked longest ago go first.
+- On Kemono and Coomer, more than 50 new posts of a creator since the last check
+  are all found (up to 500), not only the first 50.
+- New posts you download from the watchlist stay new until they are in the
+  queue. Closing the browser in between lost them.
+- Finished downloads that you, or another extension, take off the browser's
+  list right away count as saved, not as cancelled.
+- The text and links of a post are saved when they are still missing, also
+  where all its files are there: because they failed, or you turned them on
+  later.
+- A post queued by itself and with its creator is saved once, not twice.
+- When the desktop app does not say whether it took a download, you are told to
+  look there, and the browser does not download it as well. The app has more
+  time to answer, too.
+- Another program that answers in place of the desktop app, and never ends its
+  answer, no longer holds up every download.
+- One site asking for a break no longer holds up the files of the others.
+- A creator that could not be looked up is tried again by itself later, as
+  failed files are.
+- A ZIP is split at your size limit also when the server does not say how large
+  the files are.
+- Setting the clock back no longer keeps files waiting.
+- Cancel and Pause make room for the next download at once. While a file server
+  did not answer, a cancelled file kept its place for minutes.
+- With the desktop app only closed, Settings keeps "Send downloads to the app"
+  and "Unpair", and no longer asks for a new code.
+- Titles and names that are cut off are shown in full when you point at them.
+- The popular posts are a list to pick from like any other, the panel names the
+  site you are on, and a single favorite is a "Post".
+- Outside links are read as the desktop app reads them: with an apostrophe or
+  brackets in the address, without a word that follows the link, and a Google
+  document once, however it is linked. Addresses in your home network are left
+  out.
+- Favorites and watched creators are kept however many there are. Those over
+  20,000 and 5,000 were dropped.
+- When the browser closes the extension's database by itself, the history and
+  the marks of downloaded posts work again without a restart.
 - A post of which only some files or thumbnails were saved no longer counts as
   downloaded, and pictures missing from a post are found when it is downloaded
   again.
@@ -128,8 +174,8 @@ All notable changes to this project are documented here. The format follows
 - With the desktop app 2.5.0 or later, the pairing is only sent to the app it
   belongs to, and another program on this computer cannot end it. When a second
   program answers as the app, no pairing code is sent, and it says so.
-- Restoring a backup keeps the settings it does not name, and a backup with
-  impossible dates no longer breaks the history.
+- Restoring a backup or a settings file keeps the settings it does not name, and
+  a backup with impossible dates no longer breaks the history.
 
 ## [1.3.0] - 2026-12-24
 

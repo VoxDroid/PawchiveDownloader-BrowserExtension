@@ -65,12 +65,14 @@ export function parseBackup(text: string): Backup | null {
 // A backup is a file anyone can edit, and one damaged or written by hand
 // must not leave entries in storage that break the pages showing them. Each
 // entry is rebuilt field by field; one that cannot be a real entry (no site,
-// creator or id) is dropped, any other bad field gets its default.
+// creator or id) is dropped, any other bad field gets its default. The stored
+// lists go through this at every start, too: no number of entries, and no
+// length of a tag or a note, is too much. (A file has a size limit of its own.)
 
 const SERVICE_RE = /^[a-z0-9_-]{1,32}(@[a-z]+)?$/i;
 const ID_RE = /^[\w.-]{1,128}$/;
 
-const str = (v: unknown, max: number, fallback = ''): string =>
+const str = (v: unknown, max = Infinity, fallback = ''): string =>
   typeof v === 'string' ? v.slice(0, max) : fallback;
 const num = (v: unknown, fallback = 0): number =>
   typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : fallback;
@@ -82,7 +84,7 @@ const time = (v: unknown, fallback = 0): number => Math.min(num(v, fallback), MA
 const timeOrNull = (v: unknown): number | null => (numOrNull(v) === null ? null : time(v));
 const record = (v: unknown): Record<string, unknown> | null =>
   v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
-const list = (v: unknown, max: number): unknown[] => (Array.isArray(v) ? v.slice(0, max) : []);
+const list = (v: unknown, max = Infinity): unknown[] => (Array.isArray(v) ? v.slice(0, max) : []);
 const strings = (v: unknown, max: number, length: number): string[] =>
   list(v, max).filter((s): s is string => typeof s === 'string' && s.length <= length);
 
@@ -107,19 +109,19 @@ const defined = <T>(v: T | null): v is T => v !== null;
 
 export function coerceWatchlist(input: unknown): WatchEntry[] {
   const seen = new Set<string>();
-  return list(input, 5000)
+  return list(input)
     .map((v): WatchEntry | null => {
       const r = record(v);
       const s = service(r?.service);
       const creatorId = id(r?.creatorId);
       if (!r || !s || !creatorId) return null;
       // A tag of only spaces is no tag.
-      const tag = str(r.tag, 200).trim() ? str(r.tag, 200) : '';
+      const tag = str(r.tag).trim() ? str(r.tag) : '';
       const identity = watchId(s, creatorId, tag);
       if (seen.has(identity)) return null;
       seen.add(identity);
       const postIds = new Set<string>();
-      const newPosts = list(r.newPosts, 10_000)
+      const newPosts = list(r.newPosts)
         .map((p): NewPost | null => {
           const post = record(p);
           const postId = id(post?.id);
@@ -155,7 +157,7 @@ export function coerceWatchlist(input: unknown): WatchEntry[] {
 
 export function coerceFavorites(input: unknown): Favorite[] {
   const seen = new Set<string>();
-  return list(input, 20_000)
+  return list(input)
     .map((v): Favorite | null => {
       const r = record(v);
       const kind = r?.kind === 'post' || r?.kind === 'creator' ? r.kind : null;
@@ -163,7 +165,7 @@ export function coerceFavorites(input: unknown): Favorite[] {
       const creatorId = id(r?.creatorId);
       const postId = kind === 'post' ? id(r?.postId) : null;
       if (!r || !kind || !s || !creatorId || (kind === 'post' && !postId)) return null;
-      const tag = kind === 'creator' ? str(r.tag, 200) : '';
+      const tag = kind === 'creator' ? str(r.tag) : '';
       const key = favoriteKey(kind, s, creatorId, postId, tag);
       if (seen.has(key)) return null;
       seen.add(key);
@@ -174,7 +176,7 @@ export function coerceFavorites(input: unknown): Favorite[] {
         creatorId,
         postId,
         title: str(r.title, 2000).trim() || postId || creatorId,
-        note: str(r.note, 50_000),
+        note: str(r.note),
         addedAt: time(r.addedAt, Date.now()),
         ...(tag ? { tag } : {}),
       };

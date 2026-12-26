@@ -10,6 +10,8 @@ import {
   LATE_AUTO_LIMIT,
   LATE_LOOK_MS,
   lookForLatePosts,
+  NEW_PAGES,
+  readOn,
   type LateSource,
   type WatchEntry,
 } from '../../src/lib/watch';
@@ -254,5 +256,52 @@ describe('a post taken down on a full page', () => {
   it('works for an entry that was never dated, as old ones are', () => {
     const found = applyCheck({ ...known(), lastCheckedAt: null }, full50([], post('moved'))).found;
     expect(found.length).toBeLessThanOrEqual(1);
+  });
+});
+
+describe('more new posts than fit on a page', () => {
+  /** A list of `count` posts, newest first, as Kemono's: it does not say when they came. */
+  const list = (count: number) => {
+    const all = Array.from({ length: count }, (_, i) => post(`p${i}`, null));
+    const page = vi.fn(async (offset: number) => {
+      const posts = all.slice(offset, offset + 50);
+      return { posts, sent: posts.length };
+    });
+    return { first: { posts: all.slice(0, 50), sent: Math.min(count, 50) }, page };
+  };
+  const check = async (seenIds: string[], count: number) => {
+    const { first, page } = list(count);
+    const before = entry({ seenIds, updated: undefined });
+    const read = await readOn(before, first, page);
+    return { ...applyCheck(before, read.page, NOW, { posts: read.late }), asked: page };
+  };
+
+  it('are read on to the first known one, and are ordinary new posts', async () => {
+    const { found, auto, asked } = await check(['p120', 'p121'], 400);
+    expect(asked).toHaveBeenCalledTimes(2);
+    expect(found.map((p) => p.id)).toEqual(Array.from({ length: 120 }, (_, i) => `p${i}`));
+    expect(auto).toHaveLength(120);
+  });
+
+  it('are listed, but not queued unasked, where no known post turns up', async () => {
+    const { found, auto, asked } = await check(['deleted'], 2000);
+    expect(asked).toHaveBeenCalledTimes(NEW_PAGES - 1);
+    expect(found).toHaveLength(500);
+    expect(auto).toHaveLength(50);
+    // The list may also just end.
+    expect((await check(['deleted'], 60)).found).toHaveLength(60);
+  });
+
+  it('are read on to one that is still among the new ones, too', async () => {
+    const { first, page } = list(400);
+    const [known] = applyCheck(entry({ seenIds: ['x'] }), [post('p60')], NOW).found;
+    const read = await readOn(entry({ seenIds: [], newPosts: [known!] }), first, page);
+    expect(read.page).toHaveLength(100);
+  });
+
+  it('cost nothing more when the first page has a known one, or at the first check', async () => {
+    expect((await check(['p3'], 400)).asked).not.toHaveBeenCalled();
+    const first = await check([], 400);
+    expect(first.asked).not.toHaveBeenCalled();
   });
 });

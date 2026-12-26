@@ -81,7 +81,9 @@ export function parsePageUrl(url: string): PageRef {
     }
     return { kind: 'other' };
   }
-  if (parts.length === 1 && parts[0] === 'posts') return { kind: 'listing', offset, query, site };
+  // (Also the popular ones: their posts are picked the same way.)
+  const list = parts.join('/');
+  if (list === 'posts' || list === 'posts/popular') return { kind: 'listing', offset, query, site };
   return { kind: 'other' };
 }
 

@@ -201,7 +201,7 @@
             {f.title}
           </a>
           <span class="sub muted">
-            <span>{f.kind === 'post' ? t('favorites.posts') : t('favorites.creator')}</span>
+            <span>{f.kind === 'post' ? t('popup.kind.post') : t('favorites.creator')}</span>
             <span>{siteName(siteOfService(f.service))}</span>
             <span>{bareService(f.service)}</span>
             {#if f.tag}<span>{`#${f.tag}`}</span>{/if}

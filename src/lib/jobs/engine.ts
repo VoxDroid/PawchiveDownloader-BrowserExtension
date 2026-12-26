@@ -1,6 +1,12 @@
 import { goneKey, isThumbnail, type GoneFiles } from '../gone';
 import type { Logger } from '../log';
-import { abortError, isAbortError, type Release, type SiteLimiter } from '../net/limiter';
+import {
+  abortError,
+  isAbortError,
+  untilAborted,
+  type Release,
+  type SiteLimiter,
+} from '../net/limiter';
 import type { PawchiveClient } from '../pawchive/client';
 import { findRelay, type RelayIndex } from '../pawchive/relay';
 import type { Post } from '../pawchive/types';
@@ -19,6 +25,7 @@ import {
   hashesOf,
   optionsFromSettings,
   planPost,
+  textsOf,
 } from './plan';
 import { creatorPosts } from './creator';
 import type {
@@ -68,6 +75,8 @@ export interface DownloadsPort {
   /** Deletes the finished download's file from the disk. */
   removeFile(id: number): Promise<void>;
   get(id: number): Promise<DownloadSnapshot | null>;
+  /** The downloads under way that this extension started. */
+  running(): Promise<number[]>;
 }
 
 export interface ObjectUrl {
@@ -102,12 +111,16 @@ export interface EngineDeps {
     knownHashes(hashes: string[]): Promise<Set<string>>;
     /** What was taken of those of these posts that were read in full. */
     wholePosts(keys: string[]): Promise<Map<string, Whole>>;
+    /** The kinds of text saved with these posts. */
+    savedTexts(keys: string[]): Promise<Map<string, string[]>>;
     record(files: FileRecord[], posts: PostRecord[]): Promise<void>;
     add(entry: HistoryEntry): Promise<void>;
   };
   log: Logger;
   onChange(): void;
   onJobFinished(job: Job): void;
+  /** The queue cannot be written: said once, until it can be again. */
+  onUnsaved(): void;
   now?: () => number;
   setTimeout?: (fn: () => void, ms: number) => unknown;
   clearTimeout?: (handle: unknown) => void;
@@ -146,6 +159,9 @@ const MAY_BE_GONE = new Set(['SERVER_BAD_CONTENT', 'SERVER_FAILED']);
 interface Active {
   jobId: string;
   itemId: string;
+  /** The post and the files it is for: no other job fetches them meanwhile. */
+  post: string;
+  hashes: string[];
   abort: AbortController;
   release?: Release;
   /** The browser download it waits for, once there is one. */
@@ -244,17 +260,7 @@ const PLAN_AFTER = 25;
 const GIVE_UP_AFTER = 5;
 
 /** The kinds of files a download takes, and of text beside them. */
-function tookOf(options: JobOptions): string[] {
-  const { saveContent: text } = options;
-  return [
-    ...options.categories,
-    ...(text === 'txt' || text === 'both' ? ['text'] : []),
-    ...(text === 'html' || text === 'both' ? ['html'] : []),
-    ...(options.saveMetadata ? ['metadata'] : []),
-    ...(options.saveLinks ? ['links'] : []),
-    ...(options.saveComments ? ['comments'] : []),
-  ];
-}
+const tookOf = (options: JobOptions): string[] => [...options.categories, ...textsOf(options)];
 
 /** The files picked in the posts of a request, by post. */
 function picksOf(request: JobRequest): Record<string, number[]> | undefined {
@@ -301,6 +307,8 @@ export class DownloadEngine {
   private readonly relays = new Map<string, { index: Promise<RelayIndex>; at: number }>();
   private readonly speed = new Map<string, Array<{ at: number; bytes: number }>>();
   private readonly resolving = new Map<string, AbortController>();
+  /** Files handed to the browser that it has not named yet. */
+  private starting = 0;
   private wakeTimer: unknown = null;
   private saveTimer: unknown = null;
   private saveDue = 0;
@@ -313,6 +321,11 @@ export class DownloadEngine {
   private unread = 0;
   /** They are being read again right now. */
   private reading: Promise<void> | null = null;
+  /** The last save failed, and it was said. */
+  private unsaved = false;
+  /** When files (by checksum) and posts were saved, by any of the jobs. */
+  private readonly gotFiles = new Map<string, number>();
+  private readonly gotPosts = new Map<string, number>();
 
   constructor(private readonly deps: EngineDeps) {
     this.now = deps.now ?? (() => Date.now());
@@ -332,6 +345,8 @@ export class DownloadEngine {
       .load()
       .catch((error) => this.deps.log.warn('Could not load the missing files', error));
     await this.loadJobs();
+    if (this.unread === 0)
+      await this.endStrays().catch((error) => this.deps.log.debug('No list of downloads', error));
     this.persist();
     this.pump();
   }
@@ -354,6 +369,8 @@ export class DownloadEngine {
         continue;
       }
       for (const item of job.items) {
+        if (item.status === 'done')
+          for (const hash of filesOf(item)) this.gotFiles.set(hash, this.now());
         if (item.status !== 'active') continue;
         if (item.kind === 'file' && item.downloadId !== undefined) {
           const snapshot = await this.deps.downloads.get(item.downloadId).catch(() => null);
@@ -366,8 +383,9 @@ export class DownloadEngine {
             continue;
           }
         }
-        // Whatever was in flight when the browser stopped us starts over.
-        item.status = 'pending';
+        // Whatever was in flight when the browser stopped us starts over, but
+        // for a job cancelled in that moment.
+        item.status = job.status === 'cancelled' ? 'cancelled' : 'pending';
         item.downloadId = undefined;
       }
       this.checkFinished(job);
@@ -463,9 +481,14 @@ export class DownloadEngine {
       });
       return;
     }
-    void this.deps.store
-      .save(this.jobs)
-      .catch((error) => this.deps.log.warn('Could not save jobs', error));
+    void this.deps.store.save(this.jobs).then(
+      () => (this.unsaved = false),
+      (error) => {
+        this.deps.log.warn('Could not save jobs', error);
+        if (!this.unsaved) this.deps.onUnsaved();
+        this.unsaved = true;
+      },
+    );
   }
 
   /** Saves at once: a job just queued is lost if the browser stops before the next save. */
@@ -576,6 +599,13 @@ export class DownloadEngine {
           .knownHashes(hashesOf(posts.map((p) => p.post)))
           .catch(() => new Set<string>())
       : new Set<string>();
+    // Where all the files of a post are there, its texts may still not be.
+    const texts =
+      known.size > 0
+        ? await this.deps.history
+            .savedTexts(posts.map((p) => postKey(refOf(p.post))))
+            .catch(() => new Map<string, string[]>())
+        : new Map<string, string[]>();
     // Paused or cancelled meanwhile: nothing of this look-up may count.
     signal?.throwIfAborted();
     if (replacing) {
@@ -603,7 +633,8 @@ export class DownloadEngine {
       planned.add(ref);
       // Saved before, text and all: the list has only the start of that.
       const options = again ? { ...job.options, ...NO_TEXTS } : job.options;
-      const items = planPost(post, job.creator, options, fileIndexes, known, now);
+      const saved = texts.get(ref);
+      const items = planPost(post, job.creator, options, fileIndexes, known, now, saved);
       // Posts of two sites or services can share an id; their items must not.
       for (const item of items) {
         if (list) item.list = list;
@@ -700,6 +731,7 @@ export class DownloadEngine {
       if (controller.signal.aborted || isAbortError(error)) return;
       job.status = 'failed';
       job.error = error instanceof Error ? error.message : String(error);
+      job.gone = (error as { notFound?: boolean }).notFound === true;
       job.finishedAt = this.now();
       log.error(`Could not look up "${job.title}"`, error);
       this.deps.onJobFinished(job);
@@ -888,6 +920,60 @@ export class DownloadEngine {
   // ----------------------------------------------------------- scheduling
 
   /**
+   * How long an item has to wait yet: for its next try, or because its site
+   * asked for a break (`breaks`, by service). Items of other sites take its
+   * place meanwhile.
+   */
+  private waitOf(item: Item, now: number, breaks: Map<string, number>): number {
+    const { limiter } = this.deps;
+    const wait = (item.notBefore ?? 0) - now;
+    // (Longer than any wait there is, the clock was set back.)
+    const retry = wait > limiter.policy.backoffCapMs ? 0 : wait;
+    if (item.kind === 'text' && !item.fetch) return retry;
+    const { service } = item.post;
+    const rest = breaks.get(service) ?? limiter.remaining(siteUrlOf(item));
+    breaks.set(service, rest);
+    return Math.max(retry, rest);
+  }
+
+  /** What other jobs are at that this one must not do as well. */
+  private othersOf(job: Job): Active[] {
+    if (!job.options.skipDownloaded) return [];
+    return [...this.active.values()].filter((a) => a.jobId !== job.id);
+  }
+
+  /** Whether one of the others is at this post or one of these files right now. */
+  private isElsewhere(others: readonly Active[], item: Item): boolean {
+    if (others.length === 0) return false;
+    const post = postKey(item.post);
+    const hashes = filesOf(item);
+    return others.some((a) => a.post === post || a.hashes.some((h) => hashes.includes(h)));
+  }
+
+  /**
+   * Whether another job saved this since the item was planned. The records and
+   * the disk have the last word: it may be deleted again.
+   */
+  private async isThereByNow(job: Job, item: Item): Promise<boolean> {
+    if (!job.options.skipDownloaded) return false;
+    const { history } = this.deps;
+    const since = (at: number | undefined) => at !== undefined && at >= job.createdAt;
+    const post = postKey(item.post);
+    if (item.kind !== 'file' && !since(this.gotPosts.get(post))) return false;
+    // A file goes by itself; a text or an archive by all that is of the post.
+    const hashes =
+      item.kind === 'file'
+        ? filesOf(item)
+        : job.items.filter((i) => postKey(i.post) === post).flatMap(filesOf);
+    if (hashes.length === 0 || !hashes.every((h) => since(this.gotFiles.get(h)))) return false;
+    const known = await history.knownHashes(hashes).catch(() => new Set<string>());
+    if (!hashes.every((h) => known.has(h))) return false;
+    if (item.kind === 'file') return true;
+    const texts = await history.savedTexts([post]).catch(() => new Map<string, string[]>());
+    return textsOf(job.options).every((kind) => texts.get(post)?.includes(kind));
+  }
+
+  /**
    * Starts as many pending items as the concurrency setting allows. Files that
    * are only there for a limited time go first; the rest keep their order.
    */
@@ -900,13 +986,18 @@ export class DownloadEngine {
     const now = this.now();
     let nextWake = Number.POSITIVE_INFINITY;
     const open = this.jobs.filter((j) => j.status === 'queued' || j.status === 'running');
+    // (Asked once each: thousands of files may be waiting.)
+    const breaks = new Map<string, number>();
     for (const temporary of [true, false]) {
       for (const job of open) {
+        const others = this.othersOf(job);
         for (const item of job.items) {
           if (this.active.size >= concurrency) break;
           if (item.status !== 'pending' || isTemporary(item) !== temporary) continue;
-          if (item.notBefore && item.notBefore > now) {
-            nextWake = Math.min(nextWake, item.notBefore);
+          if (this.isElsewhere(others, item)) continue;
+          const wait = this.waitOf(item, now, breaks);
+          if (wait > 0) {
+            nextWake = Math.min(nextWake, now + wait);
             continue;
           }
           this.start(job, item);
@@ -931,25 +1022,40 @@ export class DownloadEngine {
       job.status = 'running';
       job.startedAt ??= this.now();
     }
-    const active: Active = { jobId: job.id, itemId: item.id, abort: new AbortController() };
-    this.active.set(item.id + job.id, active);
+    const active = this.activate(job, item);
     this.deps.onChange();
-    const run =
-      item.kind === 'zip' ? this.runZip(job, item, active) : this.runSingle(job, item, active);
-    void run
+    void this.run(job, item, active)
       .then(() => this.settle(job, item, active, null))
       .catch((error: unknown) => this.settle(job, item, active, error));
   }
 
-  /** Re-attaches to a browser download that survived a restart. */
-  private adopt(job: Job, item: FileItem, { id: downloadId, state: was }: DownloadSnapshot): void {
+  private activate(job: Job, item: Item): Active {
     const active: Active = {
       jobId: job.id,
       itemId: item.id,
+      post: postKey(item.post),
+      hashes: filesOf(item),
       abort: new AbortController(),
-      downloadId,
     };
     this.active.set(item.id + job.id, active);
+    return active;
+  }
+
+  private async run(job: Job, item: Item, active: Active): Promise<void> {
+    if (await this.isThereByNow(job, item)) {
+      item.status = 'skipped';
+      item.skipReason = 'duplicate';
+      return;
+    }
+    const { signal } = active.abort;
+    if (signal.aborted) throw abortError(signal);
+    return item.kind === 'zip' ? this.runZip(job, item, active) : this.runSingle(job, item, active);
+  }
+
+  /** Re-attaches to a browser download that survived a restart. */
+  private adopt(job: Job, item: FileItem, { id: downloadId, state: was }: DownloadSnapshot): void {
+    const active = this.activate(job, item);
+    active.downloadId = downloadId;
     void (async () => {
       if (was === 'in_progress')
         active.release = await this.deps.limiter.acquire(siteUrlOf(item), active.abort.signal);
@@ -961,26 +1067,63 @@ export class DownloadEngine {
 
   /**
    * Hands a file to the browser, unless the job was stopped before or while
-   * the browser was starting it: then the download is taken back.
+   * the browser was starting it. The browser names the download only once the
+   * server answers, which may take minutes: a stopped one is not waited for,
+   * but taken back when its name comes.
    */
   private async startDownload(
+    job: Job,
+    item: Item,
     active: Active,
     options: Parameters<DownloadsPort['start']>[0],
   ): Promise<number> {
     const { signal } = active.abort;
     if (signal.aborted) throw abortError(signal);
-    const id = await this.deps.downloads.start(options);
-    if (signal.aborted) {
-      await this.deps.downloads.cancel(id).catch(() => undefined);
-      const state = await this.deps.downloads.get(id).catch(() => null);
-      // A small file may be on the disk already: then it counts as saved.
-      if (state?.state !== 'complete') {
-        void this.deps.downloads.erase(id).catch(() => undefined);
-        throw abortError(signal);
-      }
+    this.starting += 1;
+    const named = this.deps.downloads.start(options).finally(() => (this.starting -= 1));
+    try {
+      return (active.downloadId = await untilAborted(named, signal));
+    } catch (error) {
+      if (signal.aborted)
+        void named.then((id) => this.takeBack(job, item, id)).catch(() => undefined);
+      throw error;
     }
-    active.downloadId = id;
-    return id;
+  }
+
+  /** Ends a download whose job was stopped before the browser named it. */
+  private async takeBack(job: Job, item: Item, id: number): Promise<void> {
+    const { downloads } = this.deps;
+    await downloads.cancel(id).catch(() => undefined);
+    const state = await downloads.get(id).catch(() => null);
+    if (state?.state !== 'complete') return downloads.erase(id);
+    // A small file may be on the disk already: then it counts as saved, unless
+    // it was started once more meanwhile.
+    if (item.kind !== 'file' || !['pending', 'cancelled'].includes(item.status)) return;
+    await this.finishDownload(item, state);
+    item.downloadId = id;
+    item.status = 'done';
+    this.recordDone(job, item);
+    item.downloadId = undefined;
+    this.checkFinished(job);
+    this.changed();
+  }
+
+  /**
+   * Ends downloads of this extension that belong to nothing in the queue: the
+   * worker was stopped before the browser had named them, and they were started
+   * once more, or cancelled, since.
+   */
+  async endStrays(): Promise<void> {
+    // One that is just being started looks the same.
+    if (this.starting > 0) return;
+    const { downloads } = this.deps;
+    const running = await downloads.running();
+    const ours = new Set([...this.active.values()].map((a) => a.downloadId));
+    for (const id of running) {
+      if (this.starting > 0 || ours.has(id)) continue;
+      await downloads.cancel(id).catch(() => undefined);
+      await downloads.erase(id).catch(() => undefined);
+    }
   }
 
   /** A post that could not be read before: read it, and plan it in its place. */
@@ -1013,7 +1156,7 @@ export class DownloadEngine {
       }
       const object = await this.deps.textUrl(item.text, item.mime);
       try {
-        const id = await this.startDownload(active, {
+        const id = await this.startDownload(job, item, active, {
           url: object.url,
           filename: item.path,
           conflictAction: job.options.conflictAction,
@@ -1046,7 +1189,7 @@ export class DownloadEngine {
     }
     if (!url) throw new Error('No download link');
     active.release = await limiter.acquire(url, active.abort.signal);
-    const id = await this.startDownload(active, {
+    const id = await this.startDownload(job, item, active, {
       url,
       filename: item.path,
       conflictAction: job.options.conflictAction,
@@ -1132,14 +1275,28 @@ export class DownloadEngine {
   autoRetry(afterMs: number, max: number): number {
     const now = this.now();
     let count = 0;
+    // (Either way: the clock may have been set back.)
+    const waited = (since: number) => Math.abs(now - since) >= afterMs;
     for (const job of this.jobs) {
+      // The look-up of its posts failed: nothing else tries that again.
+      if (job.status === 'failed' && job.request) {
+        const tries = job.autoRetries ?? 0;
+        if (job.gone || tries >= max || !waited(job.finishedAt!)) continue;
+        job.autoRetries = tries + 1;
+        job.status = 'resolving';
+        job.finishedAt = undefined;
+        job.error = undefined;
+        void this.resolve(job);
+        count += 1;
+        continue;
+      }
       if (job.status === 'paused' || job.status === 'cancelled' || job.status === 'resolving')
         continue;
       let any = false;
       for (const item of job.items) {
         // Asking again for a file that is gone is left to the user.
         if (item.status !== 'failed' || item.failedAt === undefined || item.gone) continue;
-        if ((item.autoRetries ?? 0) >= max || now - item.failedAt < afterMs) continue;
+        if ((item.autoRetries ?? 0) >= max || !waited(item.failedAt)) continue;
         item.status = 'pending';
         item.attempts = 0;
         item.error = undefined;
@@ -1156,7 +1313,7 @@ export class DownloadEngine {
       }
     }
     if (count > 0) {
-      this.deps.log.info(`Trying ${count} failed files again automatically`);
+      this.deps.log.info(`Trying ${count} failed files or look-ups again automatically`);
       this.persist();
       this.changed();
       this.pump();
@@ -1275,7 +1432,7 @@ export class DownloadEngine {
         const part = result.parts[i] as (typeof result.parts)[number];
         const filename =
           total > 1 ? item.path.replace(/\.zip$/i, ` (part ${i + 1} of ${total}).zip`) : item.path;
-        const id = await this.startDownload(active, {
+        const id = await this.startDownload(job, item, active, {
           url: part.url,
           filename,
           conflictAction: job.options.conflictAction,
@@ -1298,15 +1455,18 @@ export class DownloadEngine {
     // could not be fetched are listed there: to be seen, and tried again.
     const folder = item.path.includes('/') ? item.path.slice(0, item.path.lastIndexOf('/')) : '';
     const archiveStem = (item.path.split('/').pop() as string).replace(/\.zip$/i, '');
+    const taken = pathsOf(job);
     const beside = (name: string, source: FileSource, totalBytes: number): FileItem => {
       const entry = item.entries.find((e) => e.name === name) as ZipEntry;
+      // (A folder more than the archive, which must not make it too long.)
+      const path = sanitizePath(`${folder ? `${folder}/` : ''}${archiveStem}/${name}`);
       return {
         id: `${item.id}:${name}`,
         kind: 'file',
         post: item.post,
         label: name,
-        // (A folder more than the archive, which must not make it too long.)
-        path: sanitizePath(`${folder ? `${folder}/` : ''}${archiveStem}/${name}`),
+        // Long names can be the same once they are cut.
+        path: freePath(job, path, taken),
         status: 'pending',
         attempts: 0,
         bytes: 0,
@@ -1326,8 +1486,8 @@ export class DownloadEngine {
       const source = item.entries.find((e) => e.name === name)?.source;
       extras.push(beside(name, source ?? { url: null, relay: false, path: '', name }, 0));
     }
-    // A thumbnail must not take the name of any other file beside the archive.
-    const taken = pathsOf({ items: [...job.items, ...extras] });
+    // Each takes its thumbnail or is skipped when its turn comes.
+    const later = gone.map((e) => beside(e.name, e.source!, 0));
     for (const [i, { name, error }] of result.failed.entries()) {
       const extra = extras[result.deferred.length + i] as FileItem;
       if (lost.has(name)) extra.gone = true;
@@ -1351,8 +1511,7 @@ export class DownloadEngine {
       item.status = 'skipped';
       item.skipReason = 'empty';
     }
-    // Each takes its thumbnail or is skipped when its turn comes.
-    job.items.push(...extras, ...gone.map((e) => beside(e.name, e.source!, 0)));
+    job.items.push(...extras, ...later);
   }
 
   private waitFor(downloadId: number, item: Item): Promise<DownloadSnapshot> {
@@ -1397,9 +1556,13 @@ export class DownloadEngine {
   onDownloadChanged(id: number, state: DownloadState | undefined, error?: string): void {
     const waiter = this.waiters.get(id);
     if (!waiter || !state || state === 'in_progress') return;
-    void this.deps.downloads.get(id).then((snapshot) => {
-      waiter.resolve(snapshot ?? { id, state, bytesReceived: 0, totalBytes: 0, error });
-    });
+    // That is how it ended, also when it is taken off the list right after.
+    this.waiters.delete(id);
+    const end = { id, state, bytesReceived: 0, totalBytes: 0, error };
+    void this.deps.downloads.get(id).then(
+      (snapshot) => waiter.resolve(snapshot ?? end),
+      () => waiter.resolve(end),
+    );
   }
 
   /** Polls byte counts of running browser downloads (call every ~second). */
@@ -1516,6 +1679,8 @@ export class DownloadEngine {
   }
 
   private record(files: FileRecord[], posts: PostRecord[]): void {
+    for (const { hash, at } of files) this.gotFiles.set(hash, at);
+    for (const { key, at } of posts) this.gotPosts.set(key, at);
     void this.deps.history
       .record(files, posts)
       .catch((error) => this.deps.log.warn('Could not record download', error));
@@ -1531,7 +1696,8 @@ export class DownloadEngine {
       saved: boolean;
       open: boolean;
       hashes: Set<string>;
-      whole: boolean;
+      /** Planned from the post itself, not from what a list has of it. */
+      full: boolean;
     }
     const posts = new Map<string, Of>();
     for (const item of items) {
@@ -1542,26 +1708,32 @@ export class DownloadEngine {
         saved: false,
         open: false,
         hashes: new Set(),
-        // (Some files picked by hand are not all of it.)
-        whole: !job.picks?.[key],
+        full: true,
       };
       posts.set(key, post);
       for (const hash of filesOf(item)) post.hashes.add(hash);
-      const duplicate = item.kind === 'file' && item.skipReason === 'duplicate';
+      const duplicate = item.kind !== 'text' && item.skipReason === 'duplicate';
       if (item.status === 'done' || duplicate) post.saved = true;
       else if (item.status !== 'skipped') post.open = true;
       // A duplicate of a file the job has yet to get is not there yet.
-      if (duplicate && (coming ??= comingHashes(job.items)).has(item.hash!)) post.open = true;
+      if (duplicate) {
+        coming ??= comingHashes(job.items);
+        if (filesOf(item).some((hash) => coming!.has(hash))) post.open = true;
+      }
       if (item.list === 'unread' || this.standsIn(job, item)) post.open = true;
-      if (item.list) post.whole = false;
+      if (item.list) post.full = false;
     }
     return [...posts]
       .filter(([, post]) => post.saved && !post.open)
-      .map(([key, { whole, hashes }]) => ({
+      .map(([key, { full, hashes }]) => ({
         key,
         title: job.title,
         at,
-        ...(whole ? { whole: { hashes: [...hashes], took: tookOf(job.options) } } : {}),
+        texts: full ? textsOf(job.options) : [],
+        // (Some files picked by hand are not all of it.)
+        ...(full && !job.picks?.[key]
+          ? { whole: { hashes: [...hashes], took: tookOf(job.options) } }
+          : {}),
       }));
   }
 
@@ -1644,8 +1816,7 @@ export class DownloadEngine {
         if (this.relays.get(key)?.index === index) this.relays.delete(key);
       });
     }
-    if (signal.aborted) throw abortError(signal);
-    const index = await cached.index;
+    const index = await untilAborted(cached.index, signal);
     return findRelay(index, source, this.now())?.url ?? null;
   }
 

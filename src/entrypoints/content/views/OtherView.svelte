@@ -4,7 +4,7 @@
   import Empty from '../../../ui/components/Empty.svelte';
   import type { CardController } from '../cards';
   import { page } from '../page.svelte';
-  import { siteFromHost } from '../../../lib/pawchive/sites';
+  import { siteFromHost, siteName } from '../../../lib/pawchive/sites';
   import { pageUrls } from '../../../lib/pawchive/urls';
   import SelectionBar from './SelectionBar.svelte';
 
@@ -16,7 +16,7 @@
   {#if page.cards.length > 0}
     <SelectionBar {cards} prominent />
   {/if}
-  <Empty icon="paw" title={t('other.title')} body={t('other.body')}>
+  <Empty icon="paw" title={t('other.title')} body={t('other.body', { site: siteName(site) })}>
     <Button icon="search" onclick={() => (location.href = pageUrls.recent(site))}>
       {t('other.browse')}
     </Button>

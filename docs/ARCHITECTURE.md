@@ -51,16 +51,24 @@ Chrome, Edge and Firefox packages.
 2. The engine resolves references and creators through `PawchiveClient`,
    then `planPost` (`src/lib/jobs/plan.ts`) turns each post into items: one per
    file, a ZIP item, and text items for `content.txt`, `content.html` and
-   `post.json`. Files already downloaded (by content hash) are skipped. Posts
+   `post.json`. Files already downloaded (by content hash) are skipped, and
+   with all files of a post there also the texts its record says were saved
+   (`PostRecord.texts`). Posts
    a list has only in part are read one by one (`readPosts`) and planned 25 at
    a time; `job.request` is what is left to read, so a pause or a restart goes
    on from there. A post that cannot be read becomes a failed item, which Retry
    reads; after five in a row the rest are not asked for. When none can be
    loaded, the job fails and keeps its request.
 3. `pump()` starts pending items up to the concurrency setting, preview-only
-   files first, since they are only there for a limited time. Each file
-   waits for a `SiteLimiter` slot, then goes to `browser.downloads`. Preview-
-   only files first look up their temporary relay link on the post page.
+   files first, since they are only there for a limited time. Items of a site
+   that asked for a break wait, and others take their place. A post or file that
+   another job is at waits as well (`isElsewhere`), and is then skipped if that
+   job saved it (`isThereByNow`). Each file waits for a `SiteLimiter` slot, then
+   goes to `browser.downloads`. Preview-only files first look up their
+   temporary relay link on the post page. A stopped item gives up its slot at
+   once, also while the browser waits for the server; the download is taken back
+   when the browser names it, or by `endStrays` (at the start and once a minute)
+   when the worker was stopped in between.
 4. `downloads.onChanged` settles items (and `downloads.onErased`, when a
    download is removed from the browser's list). Network and server errors
    retry with jittered backoff and slow the whole site down; fatal errors fail
@@ -80,7 +88,9 @@ asked for once. Temporary relay links are never remembered. Retry and
 downloading again on purpose (`askAgain`) ask anyway.
 
 The queue is saved to `storage.local`, so after the browser stops the worker,
-running browser downloads are re-attached and lost ones restarted.
+running browser downloads are re-attached and lost ones restarted. The queue is
+loaded whatever else of the start fails, and settings that could not be read are
+read again before the next request (`settingsReader`).
 
 "Save file links" (`src/lib/filelinks.ts`) downloads nothing. The panel reads
 posts in full where the list left files out (`incomplete`), through its own
@@ -111,6 +121,12 @@ client and limiter, and the background saves the text with the downloads API
   When the profile's `updated` moves, the watchlist reads a few further pages
   and takes what was `added` since (`lookForLatePosts`, `src/lib/watch.ts`).
   More than 25 of those at once are listed but not downloaded by themselves.
+  The lists of Kemono and Coomer do not say when a post was added, so this
+  finds nothing there.
+- When nothing on the first page is known, the check reads on until a known post
+  turns up, ten pages at most (`readOn`). Creators checked longest ago go first,
+  and the worker is kept awake until all are done. New posts are queued first and
+  then taken off the new ones.
 
 ## Presses in the panel
 
@@ -124,8 +140,9 @@ by sending events to themselves.
 ## Politeness
 
 `SiteLimiter` (`src/lib/net/limiter.ts`) is a port of KemonoDownloader's
-`download_policy.py`: first come, first served slots (at most five), a minimum
-gap between starts (one second), and per-site cooldowns on `429` or `503` with
+`download_policy.py`: slots, first come, first served within a site (at most
+five over all sites), a minimum gap between starts (one second), and per-site
+cooldowns on `429` or `503` with
 `Retry-After`, with exponential, jittered backoff otherwise. The API client
 uses the same cooldowns.
 

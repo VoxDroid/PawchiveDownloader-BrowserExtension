@@ -105,14 +105,28 @@ export function sanitizeSegment(input: string, fallback = '_'): string {
  * from the server can never point outside the downloads folder.
  */
 export function sanitizePath(input: string): string {
-  const segments = input
+  const folders = cleanSegments(input);
+  const name = folders.pop();
+  if (name === undefined) return '_';
+  fitFolders(folders);
+  const taken = folders.reduce((sum, s) => sum + s.length + 1, 0);
+  const file = truncateKeepingExtension(name, MAX_PATH_LENGTH - taken);
+  return [...folders, file].map(guard).join('/');
+}
+
+/** Cleans a folder. It is the one a file's path in it has, however long the names. */
+export function sanitizeFolder(input: string): string {
+  const folders = cleanSegments(input);
+  fitFolders(folders);
+  return folders.map(guard).join('/');
+}
+
+const cleanSegments = (input: string): string[] =>
+  input
     .split(/[\\/]+/)
     .map((segment) => segment.trim())
     .filter((segment) => segment && segment !== '.' && segment !== '..')
     .map((segment) => sanitizeSegment(segment));
-  if (segments.length === 0) return '_';
-  return fitPathLength(segments);
-}
 
 /**
  * So much of the path is for the file name. The folders share the rest,
@@ -120,9 +134,8 @@ export function sanitizePath(input: string): string {
  */
 const FILE_ROOM = 60;
 
-/** Shortens the longest folder names until they fit, then the file name. */
-function fitPathLength(segments: string[]): string {
-  const folders = segments.slice(0, -1);
+/** Shortens the longest folder names until they fit. */
+function fitFolders(folders: string[]): void {
   const room = MAX_PATH_LENGTH - FILE_ROOM;
   // (With the slash after each.)
   const total = () => folders.reduce((sum, s) => sum + s.length + 1, 0);
@@ -139,6 +152,4 @@ function fitPathLength(segments: string[]): string {
         takeWithin(folders[longest] as string, target, MAX_SEGMENT_BYTES - 1),
       );
   }
-  const file = truncateKeepingExtension(segments.at(-1) as string, MAX_PATH_LENGTH - total());
-  return [...folders, file].map(guard).join('/');
 }

@@ -285,6 +285,7 @@ export class PawchiveClient {
         options.tag ?? null,
       );
       pages += 1;
+      const before = posts.length;
       for (const post of page) {
         if (seen.has(post.id)) continue;
         seen.add(post.id);
@@ -292,6 +293,8 @@ export class PawchiveClient {
       }
       options.onProgress?.({ pages, posts: posts.length, offset }, page);
       if (sent < PAGE_SIZE || posts.length >= maxPosts || options.stopWhen?.(page)) break;
+      // The same posts again: the site does not turn the page.
+      if (page.length > 0 && posts.length === before) break;
       offset += PAGE_SIZE;
     }
     return posts.slice(0, maxPosts);
