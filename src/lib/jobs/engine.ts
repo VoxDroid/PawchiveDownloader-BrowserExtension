@@ -345,8 +345,7 @@ export class DownloadEngine {
       .load()
       .catch((error) => this.deps.log.warn('Could not load the missing files', error));
     await this.loadJobs();
-    if (this.unread === 0)
-      await this.endStrays().catch((error) => this.deps.log.debug('No list of downloads', error));
+    await this.endStrays().catch((error) => this.deps.log.debug('No list of downloads', error));
     this.persist();
     this.pump();
   }
@@ -356,7 +355,6 @@ export class DownloadEngine {
     let saved: Job[];
     try {
       saved = await this.deps.store.load();
-      this.unread = 0;
     } catch (error) {
       this.unread += 1;
       if (this.unread === 1) this.deps.log.error('Could not load saved jobs', error);
@@ -388,8 +386,12 @@ export class DownloadEngine {
         item.status = job.status === 'cancelled' ? 'cancelled' : 'pending';
         item.downloadId = undefined;
       }
+      // What another job was to save as well: it may have waited for this one.
+      for (const { key } of this.savedPosts(job, job.items, 0)) this.gotPosts.set(key, this.now());
       this.checkFinished(job);
     }
+    // (Not before: their downloads would be taken for nobody's.)
+    this.unread = 0;
   }
 
   list(): JobSummary[] {
@@ -960,6 +962,8 @@ export class DownloadEngine {
     const since = (at: number | undefined) => at !== undefined && at >= job.createdAt;
     const post = postKey(item.post);
     if (item.kind !== 'file' && !since(this.gotPosts.get(post))) return false;
+    // A file whose content nobody knows may be new.
+    if (item.kind === 'zip' && item.entries.some((e) => e.source && !e.hash)) return false;
     // A file goes by itself; a text or an archive by all that is of the post.
     const hashes =
       item.kind === 'file'
@@ -1080,9 +1084,16 @@ export class DownloadEngine {
     const { signal } = active.abort;
     if (signal.aborted) throw abortError(signal);
     this.starting += 1;
-    const named = this.deps.downloads.start(options).finally(() => (this.starting -= 1));
+    const named = this.deps.downloads
+      .start(options)
+      .then((id) => {
+        // (At once: until it has its number it could be taken for a stray.)
+        if (!signal.aborted) active.downloadId = id;
+        return id;
+      })
+      .finally(() => (this.starting -= 1));
     try {
-      return (active.downloadId = await untilAborted(named, signal));
+      return await untilAborted(named, signal);
     } catch (error) {
       if (signal.aborted)
         void named.then((id) => this.takeBack(job, item, id)).catch(() => undefined);
@@ -1114,8 +1125,9 @@ export class DownloadEngine {
    * once more, or cancelled, since.
    */
   async endStrays(): Promise<void> {
-    // One that is just being started looks the same.
-    if (this.starting > 0) return;
+    // One that is just being started looks the same, and so do all of a queue
+    // that is still to be read.
+    if (this.starting > 0 || this.unread > 0) return;
     const { downloads } = this.deps;
     const running = await downloads.running();
     const ours = new Set([...this.active.values()].map((a) => a.downloadId));

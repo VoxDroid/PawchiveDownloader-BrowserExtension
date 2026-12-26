@@ -1232,12 +1232,31 @@ describe('stopping at an awkward moment', () => {
     expect(h.downloads.cancelled).toHaveLength(before);
   });
 
+  it('never takes a download for a stray right as the browser names it', async () => {
+    for (let later = 0; later < 8; later++) {
+      const h = createHarness({ settings: { concurrency: 1, saveContent: 'none' } });
+      const list = gate<number[]>();
+      const started = gate<number>();
+      h.downloads.port.running = () => list.wait;
+      const ending = h.engine.endStrays();
+      h.downloads.port.start.mockReturnValueOnce(started.wait);
+      await h.engine.create(oneFile);
+      await settle();
+      started.open(55);
+      for (let i = 0; i < later; i++) await Promise.resolve();
+      list.open([55]);
+      await ending;
+      expect(h.downloads.cancelled).toEqual([]);
+    }
+  });
+
   it('ends no download of a queue that could not be read, and copes without a list', async () => {
     const h = createHarness({
       deps: { store: { load: () => Promise.reject(new Error('locked')), save: async () => {} } },
     });
     await h.downloads.port.start({ url: 'https://n1.pawchive.pw/x', filename: 'x' });
     await h.engine.init();
+    await h.engine.endStrays();
     expect(h.downloads.cancelled).toEqual([]);
 
     const blind = createHarness();

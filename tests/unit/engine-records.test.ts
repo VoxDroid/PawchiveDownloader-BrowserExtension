@@ -977,6 +977,37 @@ describe('one post in two downloads at a time', () => {
     expect(h.postRecords.at(-1)!.key).toBe('patreon:7:1');
   });
 
+  it('is known to be there when the browser stopped the worker in between', async () => {
+    const { h, creators } = await twice({ settings: { downloadMode: 'zip' } });
+    await h.engine.act(creators.id, 'pause');
+    await h.finish();
+    const jobs = h.engine.list().map((job) => structuredClone(h.engine.get(job.id)!));
+    const next = await start({
+      saved: jobs,
+      known: [H('a'), H('c')],
+      whole: ['patreon:7:1'],
+    });
+    await next.engine.act(creators.id, 'resume');
+    await settle();
+    expect(next.downloads.all).toEqual([]);
+    expect(next.engine.get(creators.id)!.items[0]!.skipReason).toBe('duplicate');
+  });
+
+  it('is an archive of its own with a file nobody knows the content of', async () => {
+    const odd = { ...file('b', 'b.png'), path: '/odd/b.png' };
+    const h = await start({
+      posts: [post('1', [file('a', 'a.png'), odd])],
+      remembers: true,
+      settings: { downloadMode: 'zip' },
+    });
+    const both = post('1', [file('a', 'a.png'), odd]);
+    await h.create({ kind: 'posts', posts: [{ post: both, fileIndexes: [both.files[0]!.index] }] });
+    await h.create({ kind: 'creator', service: 'patreon', creatorId: '7' });
+    await h.finish();
+    await h.finish();
+    expect(names(h)).toHaveLength(2);
+  });
+
   it('is taken by the other where the first had no text, or failed', async () => {
     const h = await start({ posts: [one], remembers: true, settings: { maxRetries: 0 } });
     await h.create({ kind: 'refs', refs: refs('1'), options: quiet });

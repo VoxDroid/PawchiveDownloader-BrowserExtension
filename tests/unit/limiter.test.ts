@@ -8,6 +8,7 @@ import {
   SiteLimiter,
   siteKey,
   systemClock,
+  untilAborted,
 } from '../../src/lib/net/limiter';
 import { FakeClock, flush } from '../helpers/fake-clock';
 
@@ -27,6 +28,13 @@ describe('parseRetryAfter', () => {
     expect(parseRetryAfter('')).toBeNull();
     expect(parseRetryAfter('-3')).toBeNull();
     expect(parseRetryAfter('soon')).toBeNull();
+  });
+});
+
+describe('untilAborted', () => {
+  it('ends at once where it was stopped before', async () => {
+    const never = new Promise<void>(() => undefined);
+    await expect(untilAborted(never, AbortSignal.abort())).rejects.toThrow();
   });
 });
 
