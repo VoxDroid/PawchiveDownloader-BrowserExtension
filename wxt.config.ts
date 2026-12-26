@@ -72,11 +72,12 @@ export default defineConfig({
     },
     commands: {
       'toggle-panel': {
-        suggested_key: { default: 'Alt+Shift+D' },
+        suggested_key: { default: 'Alt+Shift+O' },
         description: '__MSG_cmdTogglePanel__',
       },
       'download-page': {
-        suggested_key: { default: 'Alt+Shift+A' },
+        // (Alt+Shift+S opens the History menu of Firefox on Linux.)
+        suggested_key: { default: browser === 'firefox' ? 'Alt+Shift+A' : 'Alt+Shift+S' },
         description: '__MSG_cmdDownloadPage__',
       },
     },

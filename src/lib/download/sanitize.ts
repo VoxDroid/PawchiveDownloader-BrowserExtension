@@ -12,6 +12,8 @@
  * files and shell-integrated extensions.
  */
 
+import { trimTail } from '../pawchive/text';
+
 const ILLEGAL = /[<>:"/\\|?*]/g;
 // Control, format and noncharacter code points, and halves of a broken
 // surrogate pair: refused by Chromium, or invisible marks that can disguise a
@@ -23,7 +25,8 @@ const RESERVED = /^(con|prn|aux|nul|com\d|lpt\d|conin\$|conout\$|clock\$)$/i;
 const SHELL_FILES = /^(desktop\.ini|thumbs\.db)$/i;
 // Extensions the shell treats as shortcuts or system hooks, and class ids
 // (`.{...}`); Chromium blocks them.
-const SHELL_EXTENSIONS = /\.(lnk|local|scf|url|desktop|sys|cpl|cfg|ini|\{[^.]*\})$/i;
+const SHELL_EXTENSIONS =
+  /\.(lnk|local|scf|url|website|desktop|library-ms|searchconnector-ms|search-ms|theme|themepack|pif|sys|cpl|cfg|ini|\{[^.]*\})$/i;
 
 export const MAX_SEGMENT_LENGTH = 120;
 export const MAX_PATH_LENGTH = 240;
@@ -56,7 +59,7 @@ function takeWithin(value: string, maxUnits: number, maxBytes: number): string {
 }
 
 /** No `.` or white space at the end: Windows drops them, Chromium refuses them. */
-const trimEnd = (value: string): string => value.replace(/[.\s]+$/u, '');
+const trimEnd = (value: string): string => trimTail(value, /[.\s]/u);
 
 /**
  * The last word on a segment, also after it was shortened (cutting
@@ -66,7 +69,8 @@ const trimEnd = (value: string): string => value.replace(/[.\s]+$/u, '');
 function guard(input: string): string {
   let value = trimEnd(input);
   const stem = value.split('.')[0] as string;
-  if (RESERVED.test(stem) || SHELL_FILES.test(value)) value = `_${value}`;
+  // (`NUL .jpg` is the device, too, up to Windows 10.)
+  if (RESERVED.test(stem.trimEnd()) || SHELL_FILES.test(value)) value = `_${value}`;
   if (SHELL_EXTENSIONS.test(value)) value = `${value}_`;
   return value;
 }
@@ -101,40 +105,51 @@ export function sanitizeSegment(input: string, fallback = '_'): string {
  * from the server can never point outside the downloads folder.
  */
 export function sanitizePath(input: string): string {
-  const segments = input
+  const folders = cleanSegments(input);
+  const name = folders.pop();
+  if (name === undefined) return '_';
+  fitFolders(folders);
+  const taken = folders.reduce((sum, s) => sum + s.length + 1, 0);
+  const file = truncateKeepingExtension(name, MAX_PATH_LENGTH - taken);
+  return [...folders, file].map(guard).join('/');
+}
+
+/** Cleans a folder. It is the one a file's path in it has, however long the names. */
+export function sanitizeFolder(input: string): string {
+  const folders = cleanSegments(input);
+  fitFolders(folders);
+  return folders.map(guard).join('/');
+}
+
+const cleanSegments = (input: string): string[] =>
+  input
     .split(/[\\/]+/)
     .map((segment) => segment.trim())
     .filter((segment) => segment && segment !== '.' && segment !== '..')
     .map((segment) => sanitizeSegment(segment));
-  if (segments.length === 0) return '_';
-  return fitPathLength(segments);
-}
 
 /**
- * Shortens the longest folder names first until the whole path fits. A name by
- * itself always does.
+ * So much of the path is for the file name. The folders share the rest,
+ * whatever the file is called: all files of a post are in one.
  */
-function fitPathLength(segments: string[]): string {
-  const total = () => segments.reduce((sum, s) => sum + s.length, 0) + segments.length - 1;
-  while (total() > MAX_PATH_LENGTH) {
-    let longest = 0;
-    for (let i = 1; i < segments.length - 1; i++) {
-      if ((segments[i] as string).length > (segments[longest] as string).length) longest = i;
-    }
-    const current = segments[longest] as string;
-    const excess = total() - MAX_PATH_LENGTH;
-    const target = Math.max(8, current.length - excess);
-    if (target >= current.length) {
-      // Folders are already minimal: shorten the file name itself.
-      const last = segments.length - 1;
-      segments[last] = truncateKeepingExtension(
-        segments[last] as string,
-        Math.max(16, (segments[last] as string).length - excess),
-      );
-      break;
-    }
+const FILE_ROOM = 60;
+
+/** Shortens the longest folder names until they fit. */
+function fitFolders(folders: string[]): void {
+  const room = MAX_PATH_LENGTH - FILE_ROOM;
+  // (With the slash after each.)
+  const total = () => folders.reduce((sum, s) => sum + s.length + 1, 0);
+  while (total() > room) {
+    const lengths = folders.map((f) => f.length);
+    const most = Math.max(...lengths);
+    const longest = lengths.indexOf(most);
+    const target = Math.max(8, most - (total() - room));
+    // All of them are that short: those in the middle go.
+    if (target >= most) folders.splice(1, 1);
     // A shortened name must not end in a dot or space, nor in half an emoji.
-    segments[longest] = takeWithin(current, target, MAX_SEGMENT_BYTES - 1);
+    else
+      folders[longest] = trimEnd(
+        takeWithin(folders[longest] as string, target, MAX_SEGMENT_BYTES - 1),
+      );
   }
-  return segments.map(guard).join('/');
 }

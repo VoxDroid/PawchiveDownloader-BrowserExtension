@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { coerceSettings, DEFAULT_SETTINGS, resolveLocale } from '../../src/lib/settings';
+import { parseSettingsFile } from '../../src/lib/storage/settings-store';
 
 describe('coerceSettings', () => {
   it('returns defaults for nothing', () => {
@@ -64,5 +65,17 @@ describe('resolveLocale', () => {
     expect(resolveLocale('auto', 'de-AT')).toBe('de');
     expect(resolveLocale('auto', 'it')).toBe('en');
     expect(resolveLocale('ko', 'en-US')).toBe('ko');
+  });
+});
+
+describe('parseSettingsFile', () => {
+  it('keeps the kinds of files that a file does not name', () => {
+    const mine = coerceSettings({ categories: { video: false } });
+    const file = JSON.stringify({ settings: { categories: { image: false } } });
+    expect(parseSettingsFile(file, mine).categories).toEqual({
+      ...DEFAULT_SETTINGS.categories,
+      image: false,
+      video: false,
+    });
   });
 });

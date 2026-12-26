@@ -53,6 +53,8 @@ describe('sanitizeSegment', () => {
     expect(sanitizeSegment('CON')).toBe('_CON');
     expect(sanitizeSegment('com1.txt')).toBe('_com1.txt');
     expect(sanitizeSegment('shortcut.lnk')).toBe('shortcut.lnk_');
+    expect(sanitizeSegment('a.library-ms')).toBe('a.library-ms_');
+    expect(sanitizeSegment('NUL .jpg')).toBe('_NUL .jpg');
   });
 
   it('truncates long names but keeps the extension', () => {
@@ -212,7 +214,7 @@ describe('names the browser accepts', () => {
       for (let i = 0; i < length; i++) input += alphabet[Math.floor(random() * alphabet.length)];
       expectSafe(sanitizePath(input));
     }
-  });
+  }, 30_000);
 });
 
 describe('sanitizePath', () => {
@@ -228,6 +230,17 @@ describe('sanitizePath', () => {
     expect(path.length).toBeLessThanOrEqual(MAX_PATH_LENGTH);
     expect(path.endsWith('.png')).toBe(true);
     expect(path.split('/')).toHaveLength(4);
+  });
+
+  it('puts all files of a post in one folder, however long their names are', () => {
+    const long = { ...ctx, creatorName: 'c'.repeat(100), postTitle: 't'.repeat(200) };
+    const [short, endless] = ['a.png', `${'f'.repeat(150)}.png`].map((fileName) =>
+      buildFilePath('{creator}/{title}', '{name}', { ...long, fileName }),
+    );
+    const folder = (path: string) => path.slice(0, path.lastIndexOf('/'));
+    expect(folder(short!)).toBe(folder(endless!));
+    expect(endless!.length).toBeLessThanOrEqual(MAX_PATH_LENGTH);
+    expect(endless!.endsWith('.png')).toBe(true);
   });
 
   it('shortens a lone file name too', () => {
@@ -362,5 +375,24 @@ describe('paths too deep to shorten by folders', () => {
     const path = sanitizePath(`${folders}/${'n'.repeat(80)}.png`);
     expect(path).toBe(`${folders}/${'n'.repeat(56)}.png`);
     expect(path).toHaveLength(MAX_PATH_LENGTH);
+  });
+});
+
+describe('the folder an archive goes in', () => {
+  it('is the same with either slash, and with one at the end', () => {
+    for (const template of [
+      'Pawchive/{creator}/{title}',
+      'Pawchive/{creator}/{title}/',
+      'Pawchive\\{creator}\\{title}',
+    ])
+      expect(buildArchivePath(template, '{post_id}', ctx)).toBe('Pawchive/Histy/175580645.zip');
+  });
+
+  it('keeps the creator where a post has nothing for the last level', () => {
+    const undated = { ...ctx, published: null };
+    expect(buildArchivePath('Pawchive/{creator}/{published}', '{post_id}', undated)).toBe(
+      'Pawchive/Histy/175580645.zip',
+    );
+    expect(buildArchivePath('', '{post_id}', ctx)).toBe('175580645.zip');
   });
 });

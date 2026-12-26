@@ -11,6 +11,8 @@ export interface Favorite {
   service: string;
   creatorId: string;
   postId: string | null;
+  /** A creator's posts with this tag only (from a `?tag=` link). */
+  tag?: string;
   title: string;
   note: string;
   addedAt: number;
@@ -21,14 +23,16 @@ export function favoriteKey(
   service: string,
   creatorId: string,
   postId: string | null = null,
+  tag: string | null = null,
 ): string {
-  return kind === 'post' ? `p:${service}:${creatorId}:${postId}` : `c:${service}:${creatorId}`;
+  if (kind === 'post') return `p:${service}:${creatorId}:${postId}`;
+  return tag ? `c:${service}:${creatorId}?${tag}` : `c:${service}:${creatorId}`;
 }
 
 export function favoriteUrl(f: Favorite): string {
   return f.kind === 'post' && f.postId
     ? pageUrls.post(f.service, f.creatorId, f.postId)
-    : pageUrls.creator(f.service, f.creatorId);
+    : pageUrls.creator(f.service, f.creatorId, f.tag);
 }
 
 /** One link per line, the title after a tab. */
@@ -46,7 +50,8 @@ export function parseFavorites(text: string, now = Date.now()): Favorite[] {
     for (const { ref } of extractPageLinks(linkPart as string)) {
       if (ref.kind !== 'post' && ref.kind !== 'creator') continue;
       const postId = ref.kind === 'post' ? ref.postId : null;
-      const key = favoriteKey(ref.kind, ref.service, ref.creatorId, postId);
+      const tag = ref.kind === 'creator' ? ref.tag : null;
+      const key = favoriteKey(ref.kind, ref.service, ref.creatorId, postId, tag);
       if (seen.has(key)) continue;
       seen.add(key);
       out.push({
@@ -55,9 +60,10 @@ export function parseFavorites(text: string, now = Date.now()): Favorite[] {
         service: ref.service,
         creatorId: ref.creatorId,
         postId,
-        title: title || postId || ref.creatorId,
+        title: title || postId || (tag ? `${ref.creatorId} #${tag}` : ref.creatorId),
         note: '',
         addedAt: now,
+        ...(tag ? { tag } : {}),
       });
     }
   }

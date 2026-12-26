@@ -11,6 +11,7 @@ import {
   normalizeCreator,
   normalizeCreatorEntry,
   normalizePost,
+  tagsOf,
 } from '../../src/lib/pawchive/normalize';
 
 describe('normalizePost', () => {
@@ -54,7 +55,7 @@ describe('normalizePost', () => {
       title: { evil: true },
       content: 42,
       published: 7,
-      tags: 'tag',
+      tags: 5,
       file: 'nope',
       attachments: [
         null,
@@ -264,5 +265,98 @@ describe('creators, comments and announcements', () => {
     expect(normalizeAnnouncement({ content: 'a', added, published })!.published).toBe(published);
     expect(normalizeAnnouncement({ added })).toEqual({ content: '', published: added });
     expect(normalizeAnnouncement([] as never)).toBeNull();
+  });
+});
+
+describe('the embedded video or page', () => {
+  const links = (embed: unknown, content = '') => {
+    const post = normalizePost({ ...full, content, embed: embed as never });
+    return [post.links, post.linkNames];
+  };
+  const VIDEO = 'https://youtu.be/abc';
+
+  it('is listed as a link, named by its subject', () => {
+    expect(links({ url: VIDEO, subject: '  A  clip\n', description: 'x' })).toEqual([
+      [VIDEO],
+      { [VIDEO]: 'A clip' },
+    ]);
+    expect(links({ url: VIDEO })).toEqual([[VIDEO], {}]);
+    expect(links({ url: VIDEO, subject: 7 })).toEqual([[VIDEO], {}]);
+    expect(links({ url: VIDEO, subject: 'x'.repeat(500) })[1]).toEqual({
+      [VIDEO]: 'x'.repeat(200),
+    });
+  });
+
+  it('is kept for the desktop app, which cannot find it in the text', () => {
+    const embedOf = (embed: unknown) => normalizePost({ ...full, embed: embed as never }).embed;
+    expect(embedOf({ url: VIDEO, subject: 'A clip' })).toEqual({ url: VIDEO, title: 'A clip' });
+    expect(embedOf({ url: VIDEO })).toEqual({ url: VIDEO, title: null });
+    expect(embedOf({ url: 'javascript:alert(1)' })).toBeNull();
+  });
+
+  it('is listed once when the text has it too', () => {
+    const mega = 'https://mega.nz/file/abc';
+    expect(links({ url: `${mega}#key`, subject: 'Set' }, `<p>${mega}#key</p>`)).toEqual([
+      [`${mega}#key`],
+      { [`${mega}#key`]: 'Set' },
+    ]);
+    // A Mega link with its key stands for the same one without it.
+    expect(links({ url: mega }, `<p>${mega}#key</p>`)[0]).toEqual([`${mega}#key`]);
+    expect(links({ url: `${mega}#key` }, `<p>${mega}</p>`)[0]).toEqual([`${mega}#key`]);
+    // The text's own links stay first.
+    expect(links({ url: VIDEO }, '<p>https://dropbox.com/s/a</p>')[0]).toEqual([
+      'https://dropbox.com/s/a',
+      VIDEO,
+    ]);
+  });
+
+  it('counts only as a web address', () => {
+    for (const embed of [
+      undefined,
+      null,
+      {},
+      [],
+      'https://youtu.be/abc',
+      { url: 7 },
+      { url: '' },
+      { url: 'not a link' },
+      { url: 'javascript:alert(1)' },
+      { url: 'file:///etc/passwd' },
+      { url: 'ftp://example.com/a' },
+      { url: `https://example.com/${'a'.repeat(2000)}` },
+      { subject: 'only a name' },
+    ])
+      expect(links(embed), JSON.stringify(embed)).toEqual([[], {}]);
+    expect(links({ url: 'http://example.com/v' })[0]).toEqual(['http://example.com/v']);
+    // An address in the home network is no link to download.
+    expect(links({ url: 'http://192.168.1.1/reboot/now.zip' })[0]).toEqual([]);
+  });
+});
+
+describe('tags', () => {
+  it('reads the one string a post list writes them as', () => {
+    expect(tagsOf('{promo,"New Patch","a, b","say \\"hi\\"","back\\\\slash",R-18}')).toEqual([
+      'promo',
+      'New Patch',
+      'a, b',
+      'say "hi"',
+      'back\\slash',
+      'R-18',
+    ]);
+    expect(tagsOf('{NULL,"NULL",""}')).toEqual(['NULL']);
+    expect(tagsOf('{"cut off}')).toEqual(['cut off']);
+    expect(tagsOf('{a\\}')).toEqual(['a']);
+    expect(tagsOf('{}')).toEqual([]);
+    expect(normalizePost({ ...full, tags: '{mod,"New Patch",mod}' }).tags).toEqual([
+      'mod',
+      'New Patch',
+    ]);
+  });
+
+  it('reads an array, and any other text as one tag', () => {
+    expect(tagsOf(['a', 7, null, '', 'b c'])).toEqual(['a', 'b c']);
+    expect(tagsOf('just one')).toEqual(['just one']);
+    expect(tagsOf('{')).toEqual(['{']);
+    for (const none of ['', 5, null, undefined, {}]) expect(tagsOf(none)).toEqual([]);
   });
 });

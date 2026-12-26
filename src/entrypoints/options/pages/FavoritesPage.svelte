@@ -8,6 +8,7 @@
   import { bareService, siteName, siteOfService } from '../../../lib/pawchive/sites';
   import { pageUrls } from '../../../lib/pawchive/urls';
   import { fmt, t } from '../../../ui/state/app.svelte';
+  import { sayError } from '../../../ui/state/errors';
   import { toast } from '../../../ui/state/toasts.svelte';
   import Avatar from '../../../ui/components/Avatar.svelte';
   import Button from '../../../ui/components/Button.svelte';
@@ -37,7 +38,14 @@
   }
 
   async function addPasted() {
-    const { added, found } = await call('favorites:import', { text: paste });
+    let result;
+    try {
+      result = await call('favorites:import', { text: paste });
+    } catch (error) {
+      sayError(error);
+      return;
+    }
+    const { added, found } = result;
     if (found > 0 && added === 0) toast(t('favorites.already'), 'info');
     else if (added === 0) toast(t('favorites.invalid'), 'error');
     else {
@@ -50,9 +58,13 @@
   async function importList() {
     const text = await pickTextFile('.txt,text/plain');
     if (text === null) return;
-    const { added } = await call('favorites:import', { text });
-    toast(t('favorites.addedCount', { count: added }), added ? 'success' : 'info');
-    await refresh();
+    try {
+      const { added } = await call('favorites:import', { text });
+      toast(t('favorites.addedCount', { count: added }), added ? 'success' : 'info');
+      await refresh();
+    } catch (error) {
+      sayError(error);
+    }
   }
 
   function exportList() {
@@ -61,15 +73,36 @@
   }
 
   async function remove(f: Favorite) {
-    await call('favorites:remove', { keys: [f.key] });
-    toast(t('favorites.removed'));
-    await refresh();
+    const at = all.indexOf(f);
+    try {
+      await call('favorites:remove', { keys: [f.key] });
+      toast(t('favorites.removed'), 'info', {
+        action: { label: t('common.undo'), run: () => void putBack(f, at) },
+        duration: 10_000,
+      });
+      await refresh();
+    } catch (error) {
+      sayError(error);
+    }
+  }
+
+  async function putBack(f: Favorite, at: number) {
+    try {
+      await call('favorites:restore', { favorite: $state.snapshot(f), at });
+      await refresh();
+    } catch (error) {
+      sayError(error);
+    }
   }
 
   async function saveNote(f: Favorite, note: string) {
     if (note === f.note) return;
-    await call('favorites:update', { key: f.key, note });
-    await refresh();
+    try {
+      await call('favorites:update', { key: f.key, note });
+      await refresh();
+    } catch (error) {
+      sayError(error);
+    }
   }
 
   // The favorite being queued: a double click queues it once.
@@ -80,6 +113,8 @@
     queuing = f.key;
     try {
       await queue(f);
+    } catch (error) {
+      sayError(error);
     } finally {
       queuing = null;
     }
@@ -93,9 +128,15 @@
             title: f.title,
             refs: [{ service: f.service, creatorId: f.creatorId, postId: f.postId }],
           }
-        : { kind: 'creator', service: f.service, creatorId: f.creatorId };
-    const { duplicate } = await call('jobs:create', { request });
-    if (duplicate) toast(t('toast.alreadyQueued'), 'info');
+        : {
+            kind: 'creator',
+            service: f.service,
+            creatorId: f.creatorId,
+            ...(f.tag ? { tag: f.tag } : {}),
+          };
+    const { duplicate, inApp } = await call('jobs:start', { request });
+    if (inApp) toast(t(duplicate ? 'bridge.sentDuplicate' : 'bridge.sent'), 'success');
+    else if (duplicate) toast(t('toast.alreadyQueued'), 'info');
     else toast(t('favorites.queued', { count: 1 }), 'success');
   }
 
@@ -118,7 +159,7 @@
     icon="link"
     value={paste}
     oninput={(v) => (paste = v)}
-    onkeydown={(e) => e.key === 'Enter' && paste.trim() && void addPasted()}
+    onkeydown={(e) => e.key === 'Enter' && !e.isComposing && paste.trim() && void addPasted()}
   />
   <Button variant="primary" icon="star" disabled={!paste.trim()} onclick={addPasted}>
     {t('favorites.add')}
@@ -148,6 +189,8 @@
 
 {#if list && list.length === 0}
   <Empty icon="star" title={t('favorites.emptyTitle')} body={t('favorites.emptyBody')} />
+{:else if list && !shown.length}
+  <Empty icon="filter" title={t('history.noMatches')} />
 {:else}
   <ul class="list">
     {#each shown as f (f.key)}
@@ -158,9 +201,10 @@
             {f.title}
           </a>
           <span class="sub muted">
-            <span>{f.kind === 'post' ? t('favorites.posts') : t('favorites.creator')}</span>
+            <span>{f.kind === 'post' ? t('popup.kind.post') : t('favorites.creator')}</span>
             <span>{siteName(siteOfService(f.service))}</span>
             <span>{bareService(f.service)}</span>
+            {#if f.tag}<span>{`#${f.tag}`}</span>{/if}
             <span>
               {t('favorites.addedAt', { date: fmt.date(new Date(f.addedAt).toISOString()) })}
             </span>
@@ -200,8 +244,14 @@
   .filters {
     margin-bottom: 28px;
   }
+  .add > :global(.field),
   .filters > :global(.field) {
-    min-width: 180px;
+    min-width: min(180px, 100%);
+  }
+  @media (max-width: 480px) {
+    .add > :global(*) {
+      flex: 1 1 100%;
+    }
   }
   .add > :global(*:first-child),
   .filters > :global(*:last-child) {

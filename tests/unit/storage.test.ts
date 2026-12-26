@@ -14,6 +14,9 @@ import {
   presenceFrom,
   recordDownloads,
   removeHistory,
+  savedTexts,
+  wholePosts,
+  type FileRecord,
   type HistoryEntry,
 } from '../../src/lib/storage/db';
 import {
@@ -23,6 +26,7 @@ import {
   resetSettings,
   saveSettings,
   watchSettings,
+  settingsReader,
 } from '../../src/lib/storage/settings-store';
 import { supportCardDismissed } from '../../src/lib/storage/prefs';
 import { DEFAULT_SETTINGS } from '../../src/lib/settings';
@@ -72,6 +76,73 @@ describe('download database', () => {
     expect(await countKnown()).toEqual({ files: 1, posts: 1, history: 0 });
   });
 
+  it('keeps both places of a file: by itself and in an archive', async () => {
+    const own: FileRecord = { hash: 'h', post: 'p:1:1', path: 'x/a.png', at: 1, downloadId: 7 };
+    const zipped: FileRecord = {
+      hash: 'h',
+      post: 'p:1:2',
+      path: 'x/b.zip',
+      at: 2,
+      zipDownloadId: 8,
+    };
+    const only = (downloads: Array<[number, boolean]>, records: FileRecord[]) =>
+      presenceFrom(records, new Map(downloads.map(([id, there]) => [id, { there }]))).size === 1;
+    const stored = async () => {
+      const db = await openDb();
+      return new Promise<FileRecord>((resolve) => {
+        const request = db.transaction('files').objectStore('files').get('h');
+        request.onsuccess = () => resolve(request.result as FileRecord);
+      });
+    };
+    // As 1.3.0 wrote it: an archive left no download behind.
+    await recordDownloads([{ hash: 'h', post: 'p:1:0', path: 'x/old.zip', at: 0 }], []);
+    await recordDownloads([zipped], []);
+    expect(await stored()).toEqual(zipped);
+    // Saved by itself: the archive is still known.
+    await recordDownloads([own], []);
+    expect(await stored()).toEqual({ ...own, zipDownloadId: 8 });
+    // And into an archive again: the file of its own stays what it was.
+    await recordDownloads([{ ...zipped, zipDownloadId: 9 }], []);
+    const both = await stored();
+    expect(both).toEqual({ ...own, zipDownloadId: 9 });
+    expect(only([[7, false]], [both])).toBe(true);
+    expect(
+      only(
+        [
+          [7, false],
+          [9, false],
+        ],
+        [both],
+      ),
+    ).toBe(false);
+    expect(only([[9, false]], [zipped])).toBe(true);
+    expect(only([[8, false]], [zipped])).toBe(false);
+    // Twice in one save, and saved anew by itself.
+    await recordDownloads(
+      [
+        { ...own, downloadId: 10 },
+        { ...zipped, zipDownloadId: 11 },
+      ],
+      [],
+    );
+    expect(await stored()).toEqual({ ...own, downloadId: 10, zipDownloadId: 11 });
+  });
+
+  it('remembers what was taken of the posts read in full', async () => {
+    const whole = { hashes: ['a'], took: ['image', 'text'] };
+    await recordDownloads(
+      [],
+      [
+        { key: 'whole', title: 'W', at: 1, whole },
+        // As 1.3.0 wrote every post.
+        { key: 'listed', title: 'L', at: 1 },
+      ],
+    );
+    await recordDownloads([], [{ key: 'whole', title: 'W', at: 2 }]);
+    expect([...(await wholePosts(['whole', 'listed', 'other']))]).toEqual([['whole', whole]]);
+    expect([...(await wholePosts([]))]).toEqual([]);
+  });
+
   it('downloads files again that were deleted from disk', async () => {
     await recordDownloads(
       [
@@ -84,13 +155,18 @@ describe('download database', () => {
     );
     // The browser's download list: 2 was deleted, 9 was cleared from it.
     const list = new Map([
-      [1, true],
-      [2, false],
+      [1, { there: true }],
+      [2, { there: false, filename: 'C:\\Downloads\\b (1).png' }],
     ]);
     const check = async (records: Parameters<typeof presenceFrom>[0]) =>
       presenceFrom(records, list);
     const all = ['kept', 'gone', 'old', 'cleared', 'never'];
     expect([...(await knownHashes(all, check))].sort()).toEqual(['cleared', 'kept', 'old']);
+    // The number is another file's by now (Firefox, after a restart).
+    const anew = new Map([[2, { there: false, filename: '/home/me/other.png' }]]);
+    const later = async (records: Parameters<typeof presenceFrom>[0]) =>
+      presenceFrom(records, anew);
+    expect((await knownHashes(['gone'], later)).size).toBe(1);
     // Without a check (or when it fails) the records alone count.
     expect((await knownHashes(all)).size).toBe(4);
     const broken = async () => Promise.reject(new Error('no downloads permission'));
@@ -112,6 +188,21 @@ describe('download database', () => {
     expect(await countKnown()).toEqual({ files: 1, posts: 0, history: 0 });
     await clearHistory(true);
     expect(await countKnown()).toEqual({ files: 0, posts: 0, history: 0 });
+  });
+
+  it('keeps a title that begins like a formula as text in the CSV', () => {
+    const titles = ['=1+1', '+1', '-1', '@SUM(A1)', '\tx'];
+    const rows = historyToCsv(
+      titles.map((title, i) =>
+        entry(String(i), 0, { title, creator: { service: 'patreon', id: '1', name: title } }),
+      ),
+    )
+      .trim()
+      .split('\r\n')
+      .slice(1);
+    expect(rows.map((row) => row.split(',').slice(1, 3))).toEqual(
+      titles.map((title) => [`'${title}`, `'${title}`]),
+    );
   });
 
   it('exports CSV with quoting', () => {
@@ -307,5 +398,61 @@ describe('interface state', () => {
     expect(await fakeBrowser.storage.local.get('supportCardDismissed')).toEqual({
       supportCardDismissed: true,
     });
+  });
+});
+
+describe('the texts saved with a post', () => {
+  const at = { title: 'P', at: 1 };
+  const texts = async (key: string) => (await savedTexts([key])).get(key);
+
+  it('are those of all its downloads', async () => {
+    expect(await savedTexts([])).toEqual(new Map());
+    await recordDownloads([], [{ key: 'patreon:9:1', ...at, texts: ['text'] }]);
+    await recordDownloads([], [{ key: 'patreon:9:1', ...at, texts: ['links'] }]);
+    expect(await texts('patreon:9:1')).toEqual(['text', 'links']);
+    expect(await texts('patreon:9:none')).toBeUndefined();
+  });
+
+  it('are taken as saved where an old record does not say, unless they were cut short', async () => {
+    // As 1.3 wrote them.
+    const db = await openDb();
+    const store = db.transaction('posts', 'readwrite').objectStore('posts');
+    store.put({ key: 'patreon:9:2', ...at });
+    store.put({ key: 'patreon@kemono:9:2', ...at });
+    expect(await texts('patreon:9:2')).toContain('text');
+    expect(await texts('patreon@kemono:9:2')).toEqual([]);
+    await recordDownloads([], [{ key: 'patreon:9:2', ...at, texts: [] }]);
+    expect(await texts('patreon:9:2')).toContain('links');
+    // One that names none, saved again, still names what it has.
+    await recordDownloads([], [{ key: 'patreon@kemono:9:2', ...at }]);
+    expect(await texts('patreon@kemono:9:2')).toEqual([]);
+  });
+});
+
+describe('a database the browser closes by itself', () => {
+  it('is opened again', async () => {
+    await recordDownloads([{ hash: 'closed', post: 'p', path: 'x', at: 1 }], []);
+    const db = await openDb();
+    db.close();
+    db.onclose!(new Event('close'));
+    expect(await knownHashes(['closed'])).toEqual(new Set(['closed']));
+  });
+});
+
+describe('settings that cannot be read at first', () => {
+  it('are read again the next time, and then no more', async () => {
+    await saveSettings({ theme: 'plum' });
+    const get = vi.spyOn(fakeBrowser.storage.sync, 'get');
+    get.mockRejectedValueOnce(new Error('in use'));
+    const taken: string[] = [];
+    const failed = vi.fn();
+    const read = settingsReader((settings) => taken.push(settings.theme), { error: failed });
+    await read();
+    expect(failed).toHaveBeenCalledOnce();
+    expect(taken).toEqual([]);
+    await read();
+    await read();
+    expect(taken).toEqual(['plum']);
+    expect(failed).toHaveBeenCalledOnce();
   });
 });

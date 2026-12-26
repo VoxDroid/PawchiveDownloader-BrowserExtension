@@ -8,7 +8,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import type { BrowserContext, Page, Worker } from '@playwright/test';
+import type { BrowserContext, Locator, Page, Worker } from '@playwright/test';
 import { fakeApp, paired } from './fake-app';
 import { CREATOR_URL, expect, POST_URL, test as base } from './fixtures';
 
@@ -534,7 +534,17 @@ test.describe('history page', () => {
   }) => {
     const page = await openDashboard(context, extensionId, 'history');
     await restoreHistory(page, [
-      entry('partly', { files: { done: 1, failed: 2, skipped: 3 }, errors: ['boom'] }),
+      entry('partly', {
+        files: { done: 1, failed: 2, skipped: 3 },
+        errors: [
+          'boom',
+          'a.png: HTTP 404',
+          'b: odd',
+          'c.png: SERVER_UNAUTHORIZED',
+          'd.png: SERVER_FORBIDDEN',
+          'e.png: The server sent a web page instead of the file',
+        ],
+      }),
       entry('broke', { status: 'failed', files: { done: 0, failed: 1, skipped: 0 } }),
       entry('stopped', { status: 'cancelled' }),
       entry('nameless', { title: '', creator: null, startedAt: null }),
@@ -546,6 +556,12 @@ test.describe('history page', () => {
     await expect(row('partly').locator('.status')).toHaveText('Completed with errors');
     await expect(row('partly')).toContainText('2 failed');
     await expect(row('partly')).toContainText('3 skipped');
+    await row('partly').locator('summary').click();
+    await expect(row('partly')).toContainText('a.png: Not on the server (HTTP 404)');
+    await expect(row('partly')).toContainText('b: odd');
+    await expect(row('partly')).toContainText(/c\.png: Access denied.*401/);
+    await expect(row('partly')).toContainText(/d\.png: Access denied.*403/);
+    await expect(row('partly')).toContainText('e.png: The server did not send the file.');
     await expect(row('broke').locator('.status')).toHaveText('Failed');
     await expect(row('stopped').locator('.status')).toHaveText('Cancelled');
     await expect(page.locator('article.row').filter({ hasText: 'Untitled' })).toHaveCount(1);
@@ -603,9 +619,9 @@ test.describe('history page', () => {
 
     await page.locator('.toast button.close').click();
     await expect(page.locator('.toast')).toHaveCount(0);
-    await setRules(page, { 'history:requeue': { fail: 'broken' } });
+    await setRules(page, { 'history:requeue': { fail: 'HTTP 503' } });
     await row.getByRole('button', { name: 'Download again' }).click();
-    await expect(toast(page, 'This download cannot be repeated.')).toBeVisible();
+    await expect(toast(page, 'The server had a problem (HTTP 503)')).toBeVisible();
     expect(await send<unknown[]>(page, 'jobs:list')).toHaveLength(0);
   });
 
@@ -650,12 +666,12 @@ test.describe('favorites page', () => {
     const page = await openDashboard(context, extensionId, 'favorites', interceptMessages);
     await send(page, 'favorites:import', { text: CREATOR_URL });
     await page.reload();
-    await setRules(page, { 'jobs:create': { data: { jobId: 'j', duplicate: false } } });
+    await setRules(page, { 'jobs:start': { data: { duplicate: false, inApp: false } } });
     await page.getByRole('button', { name: 'Download', exact: true }).click();
     await expect(toast(page, 'Queued 1 download')).toBeVisible();
-    expect(await sent(page, 'jobs:create')).toEqual([
+    expect(await sent(page, 'jobs:start')).toEqual([
       {
-        type: 'jobs:create',
+        type: 'jobs:start',
         request: { kind: 'creator', service: 'patreon', creatorId: BASE_POST.user },
       },
     ]);
@@ -1016,6 +1032,42 @@ test.describe('desktop app settings', () => {
     expect((await storedSettings(page)).sendToApp).toBeUndefined();
   });
 
+  test('an app that is only closed stays paired, and can be unpaired', async ({
+    context,
+    worker,
+    extensionId,
+  }) => {
+    const app = await fakeApp(context, { running: false });
+    await paired(worker, app);
+    const page = await open(context, extensionId);
+    const section = page.locator('#s-app');
+    await expect(section.getByText('Pawchive Downloader is not running')).toBeVisible();
+    await expect(section.getByRole('switch', { name: 'Send downloads to the app' })).toBeVisible();
+    await expect(section.getByRole('textbox', { name: 'Pairing code' })).toHaveCount(0);
+    await section.getByRole('button', { name: 'Unpair' }).click();
+    await expect(section.getByRole('textbox', { name: 'Pairing code' })).toBeVisible();
+  });
+
+  test('a browser removed in the app can be paired again at once', async ({
+    context,
+    worker,
+    extensionId,
+  }) => {
+    const app = await fakeApp(context, { version: '2.5.0' });
+    await paired(worker, app);
+    // The app has no proof for a browser it does not know any more.
+    app.token = 'another';
+    const page = await open(context, extensionId);
+    const section = page.locator('#s-app');
+    await expect(section.getByText('2.5.0 is running, but not paired yet')).toBeVisible();
+    await expect(section.getByRole('button', { name: 'Unpair' })).toBeVisible();
+    const code = section.getByRole('textbox', { name: 'Pairing code' });
+    await code.fill('123456');
+    await section.getByRole('button', { name: 'Pair', exact: true }).click();
+    await expect(section.locator('.status')).toContainText('Paired with Pawchive Downloader 2.5.0');
+    await expect(code).toHaveCount(0);
+  });
+
   test('pairing with an app that is not there says so', async ({ context, extensionId }) => {
     const app = await fakeApp(context, { running: false });
     const page = await open(context, extensionId);
@@ -1029,9 +1081,35 @@ test.describe('desktop app settings', () => {
     await page.locator('.toast button.close').click();
     await expect(page.locator('.toast')).toHaveCount(0);
     app.running = true;
+    // Another program answers as the app: the code goes to neither.
+    await setRules(page, { 'bridge:pair': { data: { ok: false, code: 'crowded' } } });
+    await section.getByRole('button', { name: 'Pair', exact: true }).click();
+    await expect(toast(page, 'More than one program')).toBeVisible();
     await setRules(page, { 'bridge:pair': { fail: 'broken' } });
     await section.getByRole('button', { name: 'Pair', exact: true }).click();
     await expect(toast(page, 'Pawchive Downloader is not running')).toBeVisible();
+  });
+
+  test('two programs answering as the app get no code, and it is said', async ({
+    context,
+    extensionId,
+  }) => {
+    const app = await fakeApp(context);
+    // Another one, on the next port.
+    await context.route(/^http:\/\/127\.0\.0\.1:49518\//, (route) =>
+      route.fulfill({
+        contentType: 'application/json',
+        headers: { 'Access-Control-Allow-Origin': '*' },
+        body: JSON.stringify({ app: 'Pawchive Downloader', version: '2.0.0', paired: false }),
+      }),
+    );
+    const page = await open(context, extensionId);
+    const section = page.locator('#s-app');
+    const code = section.getByRole('textbox', { name: 'Pairing code' });
+    await code.fill('123456');
+    await section.getByRole('button', { name: 'Pair', exact: true }).click();
+    await expect(toast(page, 'More than one program on this computer answers')).toBeVisible();
+    expect(app.calls.filter((c) => c.path === '/v1/pair')).toEqual([]);
   });
 
   test('a refused question for access does not stop the pairing', async ({
@@ -1135,6 +1213,20 @@ test.describe('popup', () => {
     await expect(popup.getByRole('button', { name: 'Watch', exact: true })).toHaveCount(0);
   });
 
+  test('does one thing at a time', async ({ context, extensionId }) => {
+    const { popup } = await popupOver(context, extensionId, POST_URL, (p) =>
+      interceptMessages(p, { 'jobs:start': { hold: true } }),
+    );
+    await popup.getByRole('button', { name: 'Download this post' }).click();
+    await popup.getByRole('button', { name: 'Watch', exact: true }).click();
+    expect(await sent(popup, 'watch:add')).toHaveLength(0);
+    await setRules(popup, { 'watch:add': { fail: 'HTTP 503' } });
+    await release(popup);
+    await expect(toast(popup, 'Added the post to the queue')).toBeVisible();
+    await popup.getByRole('button', { name: 'Watch', exact: true }).click();
+    await expect(toast(popup, 'The server had a problem (HTTP 503)')).toBeVisible();
+  });
+
   test('on a page it may not read, offers to open Pawchive', async ({ context, extensionId }) => {
     await context.route('https://example.com/', (route) =>
       route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><p>x</p>' }),
@@ -1161,9 +1253,42 @@ test.describe('popup', () => {
     await expect(popup.getByRole('button', { name: 'Watching', exact: true })).toBeVisible();
     const list = await send<Array<{ name: string }>>(popup, 'watch:list');
     expect(list.map((e) => e.name)).toEqual(['Histy']);
+    // From a post, whose page has the title of the post, as well.
+    await send(popup, 'watch:remove', { key: 'patreon:2581747' });
+    const other = await popupOver(context, extensionId, POST_URL);
+    await other.popup.getByRole('button', { name: 'Watch', exact: true }).click();
+    await expect(other.popup.getByRole('button', { name: 'Watching', exact: true })).toBeVisible();
+    const again = await send<Array<{ name: string }>>(popup, 'watch:list');
+    expect(again.map((e) => e.name)).toEqual(['Histy']);
     // Opened again, it knows the creator is watched.
     await popup.reload();
     await expect(popup.getByRole('button', { name: 'Watching', exact: true })).toBeVisible();
+  });
+
+  test('names the creator as the site at hand titles its pages', async ({
+    context,
+    extensionId,
+  }) => {
+    let title = '';
+    await context.route(/^https:\/\/(kemono\.cr|pawchive\.pw)\/patreon\/user\/77$/, (route) =>
+      route.fulfill({ contentType: 'text/html', body: `<title>${title}</title>` }),
+    );
+    for (const [site, written, heading, name] of [
+      ['kemono.cr', '"Teo C" from "Patreon" | Kemono', '"Teo C" from "Patreon"', 'Teo C'],
+      ['pawchive.pw', 'Posts of Teo from Patreon #art', 'Posts of Teo from Patreon #art', 'Teo'],
+      ['pawchive.pw', 'Something else', 'Something else', 'Something else'],
+    ] as const) {
+      title = written;
+      const { popup } = await popupOver(
+        context,
+        extensionId,
+        `https://${site}/patreon/user/77`,
+        (p) => interceptMessages(p, { 'jobs:start': { data: { duplicate: false, inApp: false } } }),
+      );
+      await expect(popup.locator('.ctx-title')).toHaveText(heading);
+      await popup.getByRole('button', { name: 'Download all posts' }).click();
+      await expect(toast(popup, `Queued every post from ${name}`)).toBeVisible();
+    }
   });
 
   test('a second click before the button is busy asks only once', async ({
@@ -1171,26 +1296,26 @@ test.describe('popup', () => {
     extensionId,
   }) => {
     const { popup } = await popupOver(context, extensionId, POST_URL, (p) =>
-      interceptMessages(p, { 'jobs:create': { hold: true } }),
+      interceptMessages(p, { 'jobs:start': { hold: true } }),
     );
     const button = popup.getByRole('button', { name: 'Download this post' });
     await button.evaluate((b: HTMLButtonElement) => {
       b.click();
       b.click();
     });
-    expect(await sent(popup, 'jobs:create')).toHaveLength(1);
+    expect(await sent(popup, 'jobs:start')).toHaveLength(1);
     await release(popup);
     await expect(toast(popup, 'Added the post to the queue')).toBeVisible();
   });
 
   test('shows why a download could not be queued', async ({ context, extensionId }) => {
     const { popup } = await popupOver(context, extensionId, POST_URL, (p) =>
-      interceptMessages(p, { 'jobs:create': { fail: 'The queue is full' } }),
+      interceptMessages(p, { 'jobs:start': { fail: 'The queue is full' } }),
     );
     const button = popup.getByRole('button', { name: 'Download this post' });
     await button.click();
     await expect(toast(popup, 'The queue is full')).toBeVisible();
-    await setRules(popup, { 'jobs:create': { throws: 'Extension context invalidated' } });
+    await setRules(popup, { 'jobs:start': { throws: 'Extension context invalidated' } });
     await button.click();
     await expect(toast(popup, 'Extension context invalidated')).toBeVisible();
   });
@@ -1313,6 +1438,31 @@ test.describe('popup: the desktop app queue', () => {
     await expect(section.locator('.title')).toHaveText(['Job later']);
   });
 
+  test('keeps every button within reach, however long both queues are', async ({
+    context,
+    worker,
+    extensionId,
+  }) => {
+    const broken = summary('app-9', 'done', 90);
+    broken.stats.failed = 2;
+    const app = await fakeApp(context, { jobs: [...appJobs(), broken] });
+    await paired(worker, app);
+    const popup = await context.newPage();
+    await popup.setViewportSize({ width: 400, height: 600 });
+    await popup.goto(popupUrl(extensionId));
+    const rows = popup.locator('.app-jobs .row');
+    await expect(rows).toHaveCount(4);
+    await expect(popup.locator('.app-jobs')).toContainText('Completed with errors');
+    const box = async (what: string) => (await popup.locator(what).boundingBox())!;
+    const footer = await box('footer');
+    expect(footer.y + footer.height).toBeLessThanOrEqual(600);
+    const queues = await box('.queues');
+    expect(queues.height).toBeGreaterThanOrEqual(120);
+    await rows.last().scrollIntoViewIfNeeded();
+    const last = (await rows.last().boundingBox())!;
+    expect(last.y + last.height).toBeLessThanOrEqual(queues.y + queues.height + 1);
+  });
+
   test('leaves the queue out when it cannot be read', async ({ context, worker, extensionId }) => {
     const app = await fakeApp(context, { jobs: appJobs() });
     await paired(worker, app);
@@ -1332,4 +1482,213 @@ test.describe('popup: the desktop app queue', () => {
     await expect(blind.locator('.app-jobs')).toHaveCount(0);
     expect(await sent(blind, 'bridge:jobs')).toHaveLength(0);
   });
+});
+
+// ------------------------------------------------- what goes wrong is said
+
+test.describe('what goes wrong', () => {
+  test('is said on every page, and the page goes on', async ({ context, extensionId }) => {
+    const down = { fail: 'HTTP 503' };
+    const page = await openDashboard(context, extensionId, 'watchlist', interceptMessages);
+    const said = toast(page, 'The server had a problem (HTTP 503)');
+    const fails = async (rule: string, act: () => Promise<unknown>) => {
+      await setRules(page, { [rule]: down });
+      await act();
+      await expect(said).toBeVisible();
+      await said.getByRole('button', { name: 'Close' }).click();
+      await expect(said).toHaveCount(0);
+      await setRules(page, {});
+    };
+    const button = (name: string) => page.getByRole('button', { name, exact: true });
+    const load = async (name: string) =>
+      (await picker(page, () => button(name).click())).setFiles(textFile('l.txt', CREATOR_URL));
+
+    await page.getByRole('textbox', { name: 'Creator link' }).fill(CREATOR_URL);
+    await fails('watch:import', () => button('Watch').click());
+    await fails('watch:import', () => load('Import'));
+    await button('Watch').click();
+    await expect(page.locator('article.card')).toHaveCount(1);
+    await fails('watch:check', () => button('Check all now').click());
+    await setRules(page, { 'watch:check': { data: { found: 0, failed: 1 } } });
+    await button('Check all now').click();
+    await expect(toast(page, 'Could not check 1 creator')).toBeVisible();
+    // Some of a list may not be found out.
+    const data = { added: 0, failed: 2, error: 'Failed to fetch' };
+    await setRules(page, { 'watch:import': { data } });
+    await load('Import');
+    await expect(toast(page, '2 links could not be added')).toBeVisible();
+    await page.getByRole('textbox', { name: 'Creator link' }).fill('x');
+    await setRules(page, { 'watch:import': { data: { added: 0, failed: 1 } } });
+    await button('Watch').click();
+    await expect(toast(page, '1 link could not be added')).toBeVisible();
+    await fails('watch:remove', async () => {
+      await button('Remove').click();
+      await page.getByRole('dialog').getByRole('button', { name: 'Remove' }).click();
+    });
+
+    await page.locator('nav.frame a[href="#favorites"]').click();
+    const field = page
+      .getByRole('textbox', { name: 'Post or creator link' })
+      .or(page.getByPlaceholder(/Paste/));
+    await field.first().fill(CREATOR_URL);
+    await fails('favorites:import', () => button('Add to favorites').click());
+    await fails('favorites:import', () => load('Import'));
+    await button('Add to favorites').click();
+    await expect(page.locator('li.row')).toHaveCount(1);
+    await fails('jobs:start', () => button('Download').click());
+    const note = page.locator('li.row').getByRole('textbox');
+    await note.fill('for later');
+    await fails('favorites:update', () => note.blur());
+    await fails('favorites:remove', () => button('Remove from favorites').click());
+    await button('Remove from favorites').click();
+    await fails('favorites:restore', () => button('Undo').click());
+    await field.first().fill(CREATOR_URL);
+    await button('Add to favorites').click();
+    await expect(page.locator('li.row')).toHaveCount(1);
+    await page.getByRole('searchbox').fill('nothing like it');
+    await expect(page.getByRole('heading', { name: 'Nothing matches your search' })).toBeVisible();
+
+    await restoreHistory(page, [entry('old')]);
+    await page.locator('nav.frame a[href="#history"]').click();
+    await expect(page.locator('article.row')).toHaveCount(1);
+    await fails('history:remove', () => button('Remove').click());
+    const dialog = page.getByRole('dialog');
+    await button('Clear history').click();
+    await fails('history:clear', () =>
+      dialog.getByRole('button', { name: 'Clear history' }).click(),
+    );
+    await expect(dialog.getByRole('button', { name: 'Clear history' })).toBeEnabled();
+  });
+});
+
+test('new posts that cannot be queued stay, and it is said why', async ({
+  context,
+  extensionId,
+}) => {
+  const watched = {
+    key: 'patreon:7',
+    service: 'patreon',
+    creatorId: '7',
+    name: 'Histy',
+    addedAt: 1,
+    lastCheckedAt: 1,
+    seenIds: ['1'],
+    newPosts: [{ id: '2', title: 'Fresh', published: null }],
+    error: null,
+    autoDownload: false,
+  };
+  const page = await openDashboard(context, extensionId, 'watchlist', (p) =>
+    interceptMessages(p, {
+      'watch:list': { data: [watched] },
+      'watch:download-new': { fail: 'HTTP 503' },
+    }),
+  );
+  await page.getByRole('button', { name: /^Download 1 new post/ }).click();
+  await expect(toast(page, 'The server had a problem (HTTP 503)')).toBeVisible();
+  await expect(page.locator('article.card')).toHaveCount(1);
+});
+
+test('"Download again" goes to the app when downloads are sent there', async ({
+  context,
+  extensionId,
+}) => {
+  const page = await openDashboard(context, extensionId, 'history', interceptMessages);
+  await restoreHistory(page, [entry('old')]);
+  await page.reload();
+  for (const [duplicate, words] of [
+    [false, 'Sent to Pawchive Downloader'],
+    [true, 'Pawchive Downloader already has this download'],
+  ] as const) {
+    await setRules(page, { 'history:requeue': { data: { duplicate, inApp: true } } });
+    await page.getByRole('button', { name: 'Download again' }).click();
+    await expect(toast(page, words)).toBeVisible();
+  }
+});
+
+test('what is ticked for clearing the history is not kept for the next time', async ({
+  context,
+  extensionId,
+}) => {
+  const page = await openDashboard(context, extensionId, 'history');
+  await restoreHistory(page, [entry('old')]);
+  await page.reload();
+  const open = page.getByRole('button', { name: 'Clear history' }).first();
+  await open.click();
+  const dialog = page.getByRole('dialog');
+  const box = dialog.getByRole('checkbox');
+  // The keyboard gets to it, and ticks it.
+  for (let i = 0; i < 4 && !(await box.evaluate((el) => el === document.activeElement)); i += 1)
+    await page.keyboard.press('Tab');
+  await page.keyboard.press('Space');
+  await expect(box).toBeChecked();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await open.click();
+  await expect(box).not.toBeChecked();
+});
+
+test("the popup's footer shrinks a long word instead of breaking it", async ({
+  context,
+  extensionId,
+}) => {
+  const page = await context.newPage();
+  await page.setViewportSize({ width: 400, height: 600 });
+  await page.goto(popupUrl(extensionId));
+  await page.evaluate(() => chrome.storage.sync.set({ settings: { language: 'de' } }));
+  const label = page.locator('footer [data-fit]').nth(1);
+  await expect(label).toHaveText('Beobachtungsliste');
+  expect((await label.boundingBox())!.height).toBeLessThan(30);
+});
+
+test('the popup shows its own queue as well as a long one of the app', async ({
+  context,
+  worker,
+  extensionId,
+}) => {
+  const stats = { total: 4, done: 0, failed: 0, skipped: 0, cancelled: 0, active: 0 };
+  const jobs = (ids: string[]) =>
+    ids.map((id, i) =>
+      summary(id, 'queued', i, { stats: { ...stats, bytes: 0, totalBytes: 0, partial: 0 } }),
+    );
+  const app = await fakeApp(context, { jobs: jobs(['a', 'b', 'c', 'd', 'e']) });
+  await paired(worker, app);
+  const popup = await context.newPage();
+  // The browser's own queue, as the background would push it.
+  await popup.addInitScript(
+    (own) => {
+      chrome.runtime.connect = () => ({
+        onMessage: {
+          addListener: (listener: (event: unknown) => void) =>
+            void setTimeout(() => listener({ type: 'jobs', jobs: own })),
+        },
+        onDisconnect: { addListener: () => undefined },
+      });
+    },
+    jobs(['w', 'x', 'y', 'z']),
+  );
+  await popup.setViewportSize({ width: 400, height: 600 });
+  await popup.goto(popupUrl(extensionId));
+  const own = popup.locator('.jobs article.job');
+  const theirs = popup.locator('.app-jobs .row');
+  await expect(own).toHaveCount(4);
+  await expect(theirs).toHaveCount(4);
+  const queues = popup.locator('.queues');
+  const within = async (row: Locator) => {
+    const box = (await row.boundingBox())!;
+    const frame = (await queues.boundingBox())!;
+    return box.y >= frame.y - 1 && box.y + box.height <= frame.y + frame.height + 1;
+  };
+  // Each is reached by turning the wheel, one queue after the other.
+  await queues.hover();
+  for (const row of [...(await own.all()), ...(await theirs.all())]) {
+    await expect
+      .poll(async () => {
+        if (await within(row)) return true;
+        await popup.mouse.wheel(0, 60);
+        return false;
+      })
+      .toBe(true);
+  }
+  const footer = (await popup.locator('footer').boundingBox())!;
+  expect(footer.y + footer.height).toBeLessThanOrEqual(600);
 });

@@ -153,6 +153,15 @@
     font-weight: 800;
     letter-spacing: -0.03em;
     line-height: 1.15;
+    overflow-wrap: anywhere;
+    hyphens: auto;
+  }
+  @media (max-width: 400px) {
+    h1 {
+      margin-left: 6px;
+      font-size: 16px;
+      letter-spacing: -0.02em;
+    }
   }
   .body {
     flex: 1;

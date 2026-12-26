@@ -15,13 +15,15 @@
   import Segmented from '../../../ui/components/Segmented.svelte';
   import Spinner from '../../../ui/components/Spinner.svelte';
   import { panel } from '../panel';
-  import { cardKey, describeError, page, siteClient } from '../page.svelte';
+  import { cardKey, page, siteClient } from '../page.svelte';
+  import { describeError } from '../../../ui/state/errors';
   import DownloadFooter, { type FooterChoice } from './DownloadFooter.svelte';
   import FileTile from './FileTile.svelte';
   import LinksView from './LinksView.svelte';
   import FavoriteStar from './FavoriteStar.svelte';
   import { bareService, siteName, siteOfService } from '../../../lib/pawchive/sites';
-  import { choiceOptions, queueJob } from './jobs';
+  import { choiceOptions, queueJob, saveFileLinks } from './jobs';
+  import { linksFileName } from '../../../lib/filelinks';
 
   let { ref }: { ref: { service: string; creatorId: string; postId: string } } = $props();
 
@@ -142,7 +144,7 @@
   }
 
   async function download(choice: FooterChoice, indexes?: number[]) {
-    // A second click before the button shows it is busy queues nothing.
+    // (The shortcut can ask for it once more while it is on its way.)
     if (!post || busy) return;
     const fileIndexes = indexes ?? [...selected].sort((a, b) => a - b);
     // No file picked and the text unticked: there is nothing to save.
@@ -165,6 +167,15 @@
       post.files.find((f) => fileIndexes.includes(f.index) && f.url)?.url ?? null,
     );
     busy = false;
+  }
+
+  /** The addresses of the picked files, for another download manager. */
+  function saveLinks() {
+    const { id, title, creatorId, files } = post!;
+    void saveFileLinks(
+      linksFileName(creator?.name ?? creatorId, title || id),
+      files.filter((f) => selected.has(f.index)),
+    );
   }
 
   async function copyText() {
@@ -268,19 +279,32 @@
             {t('post.selected', { count: selected.size, total: post.files.length })}
           </span>
           <span class="spacer"></span>
-          <IconButton
-            icon={allVisibleSelected ? 'selectNone' : 'selectAll'}
-            label={allVisibleSelected ? t('common.selectNone') : t('common.selectAll')}
-            onclick={() => selectVisible(!allVisibleSelected)}
-          />
-          <IconButton icon="invert" label={t('common.invert')} onclick={invert} />
-          <IconButton
-            icon={hideDownloaded ? 'eyeOff' : 'eye'}
-            active={hideDownloaded}
-            label={t('post.hideDownloaded')}
-            tipSide="left"
-            onclick={() => (hideDownloaded = !hideDownloaded)}
-          />
+          <Button
+            size="sm"
+            variant="ghost"
+            icon="link"
+            title={t('links.hint')}
+            disabled={selected.size === 0}
+            onclick={saveLinks}
+          >
+            {t('links.save')}
+          </Button>
+          <!-- The three stay together when the line wraps. -->
+          <span class="picks">
+            <IconButton
+              icon={allVisibleSelected ? 'selectNone' : 'selectAll'}
+              label={allVisibleSelected ? t('common.selectNone') : t('common.selectAll')}
+              onclick={() => selectVisible(!allVisibleSelected)}
+            />
+            <IconButton icon="invert" label={t('common.invert')} onclick={invert} />
+            <IconButton
+              icon={hideDownloaded ? 'eyeOff' : 'eye'}
+              active={hideDownloaded}
+              label={t('post.hideDownloaded')}
+              tipSide="left"
+              onclick={() => (hideDownloaded = !hideDownloaded)}
+            />
+          </span>
         </div>
         {#if previewOnly > 0}
           <p class="notice">
@@ -309,7 +333,7 @@
         </div>
       {/if}
     {:else if tab === 'links'}
-      <LinksView links={post.links} passwords={post.passwords} />
+      <LinksView links={post.links} names={post.linkNames} passwords={post.passwords} />
     {:else}
       <div class="text-view">
         {#if text}
@@ -396,12 +420,19 @@
   }
   .toolbar {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
+    column-gap: 4px;
     margin: -6px -8px -6px 0;
     font-weight: 700;
   }
   .spacer {
     flex: 1;
+  }
+  .picks {
+    display: flex;
+    margin-left: auto;
+    column-gap: 4px;
   }
   .notice {
     margin: 0 calc(-1 * var(--pad));

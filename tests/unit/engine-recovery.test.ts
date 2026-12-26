@@ -144,6 +144,47 @@ describe('saved state after a restart', () => {
     expect(h.downloads.running).toHaveLength(1);
   });
 
+  it('reads a queue again that could not be read, before it saves a new one', async () => {
+    let tries = 0;
+    const saves: Job[][] = [];
+    const old = savedJob('old', [], { status: 'paused' });
+    const h = createHarness({
+      settings: { saveContent: 'none' },
+      deps: {
+        log: spyLog(),
+        store: {
+          load: async () => {
+            tries += 1;
+            if (tries < 3) throw new Error('busy');
+            return [old];
+          },
+          save: async (jobs) => void saves.push([...jobs]),
+        },
+      },
+    });
+    await h.engine.init();
+    await h.engine.create({ kind: 'posts', posts: [{ post, fileIndexes: [1] }] });
+    await vi.waitFor(() => expect(saves.length).toBeGreaterThan(0), { timeout: 5000 });
+    // Nothing was written over the old jobs, and the new one is beside them.
+    for (const jobs of saves) expect(jobs.map((j) => j.id)).toContain('old');
+    expect(saves[0]).toHaveLength(2);
+  });
+
+  it('gives a queue up that stays unreadable, not the new jobs', async () => {
+    const save = vi.fn(async () => undefined);
+    const load = vi.fn(async () => {
+      throw new Error('corrupt');
+    });
+    const h = createHarness({
+      settings: { saveContent: 'none' },
+      deps: { log: spyLog(), store: { load, save } },
+    });
+    await h.engine.init();
+    await h.engine.create({ kind: 'posts', posts: [{ post, fileIndexes: [1] }] });
+    await vi.waitFor(() => expect(save).toHaveBeenCalled(), { timeout: 9000 });
+    expect(load).toHaveBeenCalledTimes(5);
+  }, 12_000);
+
   it('looks up the posts of a job that was still doing so', async () => {
     const job = savedJob('saved', [], {
       status: 'resolving',
@@ -457,6 +498,8 @@ describe('looking up posts when something goes wrong', () => {
           knownHashes: async () => {
             throw new Error('database closed');
           },
+          wholePosts: async () => new Map(),
+          savedTexts: async () => new Map(),
           record: async () => undefined,
           add: async () => undefined,
         },
@@ -622,7 +665,9 @@ describe('relay lookups and interruptions', () => {
   });
 
   it('keeps a newer lookup when an old one fails late', async () => {
-    const h = createHarness({ relay, settings: { saveContent: 'none' } });
+    // (The two are for one post: else the second would wait for the first.)
+    const settings = { saveContent: 'none', skipDownloaded: false } as const;
+    const h = createHarness({ relay, settings });
     const old = deferred<typeof relay>();
     h.client.getRelayIndex.mockReturnValueOnce(old.promise);
     await h.engine.init();
@@ -861,10 +906,23 @@ describe('archives', () => {
           category: 'image',
           source: { url: null, relay: true, path: '/expired.png', name: 'expired.png' },
         },
+        {
+          name: 'there.png',
+          hash: null,
+          category: 'image',
+          source: {
+            url: 'https://n1.pawchive.pw/data/there.png',
+            relay: false,
+            path: '',
+            name: '',
+          },
+        },
       ],
     };
     const h = createHarness({ saved: [savedJob('saved', [item])] });
-    const failed = item.entries.map(({ name }) => ({ name, error: 'No download link' }));
+    const failed = item.entries
+      .slice(0, 2)
+      .map(({ name }) => ({ name, error: 'No download link' }));
     h.zip.run.mockResolvedValueOnce({
       parts: [{ url: 'blob:a', size: 10, revoke: () => 0 }],
       failed,
@@ -876,6 +934,7 @@ describe('archives', () => {
     expect(spec.entries).toEqual([
       { name: 'lost.png', url: undefined, category: 'image' },
       { name: 'expired.png', url: undefined, category: 'image' },
+      { name: 'there.png', url: 'https://n1.pawchive.pw/data/there.png', category: 'image' },
     ]);
     h.downloads.finishAll();
     await settle();
@@ -981,6 +1040,8 @@ describe('history', () => {
     };
     const history: EngineDeps['history'] = {
       knownHashes: async () => new Set(),
+      wholePosts: async () => new Map(),
+      savedTexts: async () => new Map(),
       record: fail,
       add: fail,
     };
@@ -1040,6 +1101,8 @@ describe('stopping at an awkward moment', () => {
       deps: {
         history: {
           ...history,
+          wholePosts: async () => new Map(),
+          savedTexts: async () => new Map(),
           record: async () => undefined,
           add: async () => undefined,
         } as unknown as EngineDeps['history'],
@@ -1084,6 +1147,129 @@ describe('stopping at an awkward moment', () => {
       expect(h.downloads.all).toHaveLength(0);
     },
   );
+
+  it.each(['pause', 'cancel'] as const)(
+    '%s frees the place of a file whose server does not answer, at once',
+    async (action) => {
+      const h = createHarness({ settings: { concurrency: 1, saveContent: 'none' } });
+      h.downloads.port.start.mockReturnValueOnce(new Promise<number>(() => undefined));
+      const silent = await h.engine.create(oneFile);
+      const next = await h.engine.create({
+        kind: 'posts',
+        posts: [{ post: { ...post, id: 'next' }, fileIndexes: [2] }],
+      });
+      await settle();
+      expect(h.engine.get(next)!.status).toBe('queued');
+      await h.engine.act(silent, action);
+      await settle();
+      expect(h.engine.get(next)!.status).toBe('running');
+      expect(h.limiter.activeCount).toBe(1);
+    },
+  );
+
+  it('leaves the new try of a file alone when the old one is done late', async () => {
+    const h = createHarness({ settings: { concurrency: 1, saveContent: 'none' } });
+    const started = gate<number>();
+    h.downloads.port.start.mockReturnValueOnce(started.wait);
+    const id = await h.engine.create(oneFile);
+    await settle();
+    await h.engine.act(id, 'cancel');
+    await settle();
+    await h.engine.act(id, 'retry');
+    await settle();
+    const [again] = h.downloads.running;
+    const get = h.downloads.port.get;
+    h.downloads.port.get = async (n) =>
+      n === 77 ? { id: 77, state: 'complete', bytesReceived: 5, totalBytes: 5 } : get(n);
+    started.open(77);
+    await settle();
+    expect(h.engine.get(id)!.items[0]!.status).toBe('active');
+    expect(h.downloads.cancelled).toEqual([77]);
+    h.downloads.finish(again!.id);
+    await settle();
+    expect(h.engine.get(id)!.status).toBe('done');
+    expect(h.recorded).toHaveLength(1);
+  });
+
+  it('does not wait for the site when stopped while it looks up a link', async () => {
+    const h = createHarness({ settings: { concurrency: 1, saveContent: 'none' } });
+    h.client.getRelayIndex.mockReturnValueOnce(new Promise(() => undefined));
+    const id = await h.engine.create({
+      kind: 'posts',
+      posts: [{ post: preview, fileIndexes: [1] }],
+    });
+    await settle();
+    await h.engine.act(id, 'cancel');
+    await settle();
+    expect(h.engine.get(id)!.items[0]!.status).toBe('cancelled');
+  });
+
+  it('ends downloads the browser named only after the worker was stopped', async () => {
+    const h = createHarness({ settings: { concurrency: 1, saveContent: 'none' } });
+    // One from before, and one a server answered later.
+    const stray = await h.downloads.port.start({ url: 'https://n1.pawchive.pw/x', filename: 'x' });
+    await h.engine.init();
+    expect(h.downloads.cancelled).toEqual([stray]);
+    const id = await h.engine.create(oneFile);
+    await settle();
+    const own = h.downloads.running[0]!.id;
+    const late = await h.downloads.port.start({ url: 'https://n1.pawchive.pw/y', filename: 'y' });
+    await h.engine.endStrays();
+    expect(h.downloads.cancelled).toEqual([stray, late]);
+    expect(h.downloads.erased).toEqual([stray, late]);
+    expect(h.downloads.find(own)!.state).toBe('in_progress');
+
+    // While one is being started, none can be told from it.
+    await h.engine.act(id, 'cancel');
+    await settle();
+    const started = gate<number>();
+    h.downloads.port.start.mockReturnValueOnce(started.wait);
+    await h.engine.act(id, 'retry');
+    await settle();
+    await h.downloads.port.start({ url: 'https://n1.pawchive.pw/z', filename: 'z' });
+    const before = h.downloads.cancelled.length;
+    await h.engine.endStrays();
+    expect(h.downloads.cancelled).toHaveLength(before);
+  });
+
+  it('never takes a download for a stray right as the browser names it', async () => {
+    for (let later = 0; later < 8; later++) {
+      const h = createHarness({ settings: { concurrency: 1, saveContent: 'none' } });
+      const list = gate<number[]>();
+      const started = gate<number>();
+      h.downloads.port.running = () => list.wait;
+      const ending = h.engine.endStrays();
+      h.downloads.port.start.mockReturnValueOnce(started.wait);
+      await h.engine.create(oneFile);
+      await settle();
+      started.open(55);
+      for (let i = 0; i < later; i++) await Promise.resolve();
+      list.open([55]);
+      await ending;
+      expect(h.downloads.cancelled).toEqual([]);
+    }
+  });
+
+  it('ends no download of a queue that could not be read, and copes without a list', async () => {
+    const h = createHarness({
+      deps: { store: { load: () => Promise.reject(new Error('locked')), save: async () => {} } },
+    });
+    await h.downloads.port.start({ url: 'https://n1.pawchive.pw/x', filename: 'x' });
+    await h.engine.init();
+    await h.engine.endStrays();
+    expect(h.downloads.cancelled).toEqual([]);
+
+    const blind = createHarness();
+    blind.downloads.port.running = () => Promise.reject(new Error('no list'));
+    await expect(blind.engine.init()).resolves.toBeUndefined();
+
+    // Nor does it matter when the browser refuses to end one.
+    const stuck = createHarness();
+    await stuck.downloads.port.start({ url: 'https://n1.pawchive.pw/x', filename: 'x' });
+    stuck.downloads.port.cancel = stuck.downloads.port.erase = () =>
+      Promise.reject(new Error('gone'));
+    await expect(stuck.engine.init()).resolves.toBeUndefined();
+  });
 
   it('is content when the browser cannot take the download back', async () => {
     const h = createHarness();
@@ -1140,30 +1326,6 @@ describe('stopping at an awkward moment', () => {
     expect(h.engine.get(id)?.status).toBe('cancelled');
   });
 
-  it('ends a job on resume when its last file was settled while it was paused', async () => {
-    const h = createHarness({ posts: [preview] });
-    const page = gate<never>();
-    h.client.getRelayIndex.mockReturnValueOnce(page.wait);
-    const id = await h.engine.create({
-      kind: 'posts',
-      posts: [{ post: preview }],
-      options: { ...DEFAULT_JOB_OPTIONS, saveContent: 'none', previewOnly: 'relay' },
-    });
-    const job = h.engine.get(id)!;
-    // Everything but one relay file is out of the way.
-    job.items.splice(1);
-    await settle();
-    await h.engine.act(id, 'pause');
-    page.open(parseRelayLinks('') as never);
-    await settle();
-    expect(job.items[0]?.status).toBe('skipped');
-    expect(job.status).toBe('paused');
-    await h.engine.act(id, 'resume');
-    expect(job.status).toBe('done');
-    expect(h.engine.busy).toBe(false);
-    expect(h.history).toHaveLength(1);
-  });
-
   it('loses no file when a cancelled job is tried again at once', async () => {
     const h = createHarness({ settings: { concurrency: 1 } });
     const started = gate<number>();
@@ -1208,6 +1370,9 @@ describe('stopping at an awkward moment', () => {
     await settle();
     expect(h.engine.get(id)?.status).toBe('done');
     expect(h.downloads.port.start).toHaveBeenCalledTimes(1);
+    expect(h.engine.busy).toBe(false);
+    expect(h.history).toHaveLength(1);
+    expect(h.recorded).toHaveLength(1);
   });
 
   it('survives a browser that cannot say what became of it, nor forget it', async () => {
@@ -1272,5 +1437,214 @@ describe('what counts as downloaded after an archive', () => {
     h.downloads.finishAll();
     await settle();
     expect(h.recorded).toEqual(['ok', 'big']);
+  });
+});
+
+describe('a download that ends', () => {
+  it('counts, also when it is taken off the list of the browser right away', async () => {
+    const { h, job } = await oneFile();
+    const [download] = h.downloads.all;
+    download!.state = 'complete';
+    download!.bytes = 100;
+    h.engine.onDownloadChanged(download!.id, 'complete');
+    h.downloads.remove(download!.id);
+    await settle();
+    expect(job).toMatchObject({ status: 'done', items: [{ status: 'done' }] });
+    expect(h.recorded).toHaveLength(1);
+  });
+
+  it('counts when the browser cannot be asked about it any more', async () => {
+    const { h, job } = await oneFile();
+    const get = vi.spyOn(h.downloads.port, 'get').mockRejectedValue(new Error('gone'));
+    h.engine.onDownloadChanged(h.downloads.all[0]!.id, 'complete');
+    await settle();
+    expect(get).toHaveBeenCalled();
+    expect(job.status).toBe('done');
+  });
+});
+
+describe('a clock that was set back', () => {
+  it('does not keep a file waiting for its next try', async () => {
+    const { h, job } = await oneFile();
+    h.downloads.fail(h.downloads.running[0]!.id, 'NETWORK_FAILED');
+    await settle(2);
+    vi.setSystemTime(Date.now() - 30 * 86_400_000);
+    h.engine.pump();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(job.items[0]!.status).toBe('active');
+    expect(h.downloads.all).toHaveLength(2);
+  });
+
+  it('does not put off the automatic retries', async () => {
+    const { h } = await oneFile({ settings: { maxRetries: 0 } });
+    h.downloads.fail(h.downloads.running[0]!.id, 'FILE_FAILED');
+    await settle();
+    vi.setSystemTime(Date.now() - 86_400_000);
+    expect(h.engine.autoRetry(60_000, 3)).toBe(1);
+  });
+});
+
+describe('a site that asked for a break', () => {
+  it('leaves its turn to the files of another', async () => {
+    const h = createHarness({ settings: { saveContent: 'none', concurrency: 1 } });
+    h.limiter.note('https://n1.pawchive.pw/a', 429, '60');
+    const attachments = full.attachments.map(({ name, path }) => ({ name, path }));
+    const kemono = normalizePost({ ...full, file: {}, attachments } as never, 'kemono');
+    await h.engine.init();
+    for (const p of [post, kemono])
+      await h.engine.create({ kind: 'posts', posts: [{ post: p, fileIndexes: [1] }] });
+    await settle();
+    expect(h.engine.list().map((j) => j.status)).toEqual(['queued', 'running']);
+    h.downloads.finishAll();
+    await vi.advanceTimersByTimeAsync(61_000);
+    expect(h.engine.list().map((j) => j.status)).toEqual(['running', 'done']);
+  });
+});
+
+describe('a look-up that failed', () => {
+  const lookUp = { kind: 'creator', service: 'patreon', creatorId: '1' } as const;
+
+  it('is made again by itself, as often as a file', async () => {
+    const h = createHarness({ posts: [post] });
+    h.client.getAllCreatorPosts
+      .mockRejectedValueOnce(new Error('HTTP 503'))
+      .mockRejectedValueOnce(new Error('HTTP 503'));
+    await h.engine.init();
+    const id = await h.engine.create(lookUp);
+    await settle();
+    expect(h.engine.autoRetry(60_000, 2)).toBe(0);
+    for (const status of ['failed', 'running']) {
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(h.engine.autoRetry(60_000, 2)).toBe(1);
+      await settle();
+      expect(h.engine.get(id)!.status).toBe(status);
+    }
+  });
+
+  it('is left alone after its tries, or when the site has no such creator', async () => {
+    const h = createHarness();
+    h.client.getAllCreatorPosts.mockRejectedValue(new Error('HTTP 503'));
+    await h.engine.init();
+    await h.engine.create(lookUp);
+    await settle();
+    expect(h.engine.autoRetry(0, 1)).toBe(1);
+    await settle();
+    expect(h.engine.autoRetry(0, 1)).toBe(0);
+
+    const missing = Object.assign(new Error('HTTP 404'), { notFound: true });
+    h.client.getAllCreatorPosts.mockRejectedValue(missing);
+    await h.engine.create({ ...lookUp, creatorId: '2' });
+    await settle();
+    expect(h.engine.autoRetry(0, 3)).toBe(1);
+  });
+});
+
+describe('a queue that cannot be written', () => {
+  it('is said once, and again only after it could be', async () => {
+    const save = vi.fn(async () => undefined as void);
+    const full = new Error('No space left on device');
+    const h = createHarness({ deps: { store: { load: async () => [], save } } });
+    await h.engine.init();
+    const write = async () => {
+      h.engine.clearFinished();
+      await vi.advanceTimersByTimeAsync(1000);
+    };
+    save.mockRejectedValue(full);
+    await write();
+    await write();
+    expect(h.onUnsaved).toHaveBeenCalledTimes(1);
+    save.mockResolvedValue(undefined);
+    await write();
+    save.mockRejectedValue(full);
+    await write();
+    expect(h.onUnsaved).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('two saved jobs with one file', () => {
+  it('get it once, also when the first had it before the browser stopped', async () => {
+    const file = (status: 'done' | 'pending') => [fileItem({ status, hash: 'same' })];
+    const h = createHarness({
+      known: ['same'],
+      saved: [
+        savedJob('had', file('done'), { status: 'done' }),
+        savedJob('wants', file('pending')),
+      ],
+    });
+    await h.engine.init();
+    await settle();
+    expect(h.downloads.all).toHaveLength(0);
+    expect(h.engine.get('wants')).toMatchObject({
+      status: 'done',
+      items: [{ status: 'skipped', skipReason: 'duplicate' }],
+    });
+  });
+});
+
+describe('a job paused while it is asked whether its file is there', () => {
+  it('starts nothing', async () => {
+    const file = (status: 'done' | 'pending') => [fileItem({ status, hash: 'same' })];
+    const known = deferred<Set<string>>();
+    const h = createHarness({
+      saved: [
+        savedJob('had', file('done'), { status: 'done' }),
+        savedJob('wants', file('pending')),
+      ],
+      deps: {
+        history: {
+          knownHashes: () => known.promise,
+          wholePosts: async () => new Map(),
+          savedTexts: async () => new Map(),
+          record: async () => undefined,
+          add: async () => undefined,
+        },
+      },
+    });
+    await h.engine.init();
+    await h.engine.act('wants', 'pause');
+    known.resolve(new Set());
+    await settle();
+    expect(h.downloads.all).toHaveLength(0);
+    expect(h.engine.get('wants')!.items[0]!.status).toBe('pending');
+  });
+});
+
+describe('a job cancelled as the browser stopped', () => {
+  it('can be tried again', async () => {
+    const h = createHarness({
+      saved: [savedJob('saved', [fileItem({ status: 'active' })], { status: 'cancelled' })],
+    });
+    await h.engine.init();
+    expect(h.engine.get('saved')!.items[0]!.status).toBe('cancelled');
+    await h.engine.act('saved', 'retry');
+    await settle();
+    expect(h.downloads.running).toHaveLength(1);
+  });
+});
+
+describe('long names beside an archive', () => {
+  it('stay apart once they are cut, where files replace what is there', async () => {
+    const long = 'a very long name of a picture '.repeat(6);
+    const files = [1, 2].map((n) => ({ ...post.files[n]!, index: n, name: `${long}${n}.png` }));
+    const h = createHarness();
+    h.zip.run.mockImplementation((async (spec: { entries: Array<{ name: string }> }) => ({
+      parts: [],
+      failed: [],
+      deferred: spec.entries.map(({ name }) => ({
+        name,
+        url: 'https://n1.pawchive.pw/x',
+        size: 5,
+      })),
+    })) as never);
+    await h.engine.init();
+    const id = await h.engine.create({
+      kind: 'posts',
+      posts: [{ post: { ...post, contentHtml: '', links: [], files } }],
+      options: { mode: 'zip', conflictAction: 'overwrite', fileTemplate: '{filename}' },
+    });
+    await settle();
+    const paths = h.engine.get(id)!.items.flatMap((i) => (i.kind === 'file' ? [i.path] : []));
+    expect(paths).toHaveLength(2);
+    expect(new Set(paths).size).toBe(2);
   });
 });

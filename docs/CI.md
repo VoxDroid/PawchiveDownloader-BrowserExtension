@@ -24,7 +24,7 @@ run picks it up.
 
 | Variable          | Default                                             | What it changes                                                                                                |
 | ----------------- | --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `CI_NODE_VERSION` | `22`                                                | Node.js version for CI and releases                                                                            |
+| `CI_NODE_VERSION` | `22`                                                | Node.js version for CI                                                                                         |
 | `CI_OSES`         | `["ubuntu-latest","windows-latest","macos-latest"]` | Unit test systems while public                                                                                 |
 | `CI_OSES_PRIVATE` | `["ubuntu-latest"]`                                 | Unit test systems while private                                                                                |
 | `CI_BROWSERS`     | `["chrome","firefox","edge"]`                       | Which browser packages to build and lint                                                                       |
@@ -47,6 +47,6 @@ Lists are JSON arrays, written exactly as in the defaults, for example
 - Official packages are built from version tags in the private
   PawchiveDownloader-BrowserExtension-Releases repository, not here. See
   [RELEASING.md](RELEASING.md).
-- **CodeQL** (`codeql.yml`) scans weekly and on every push while public.
+- **CodeQL** (`codeql.yml`) scans weekly, on pull requests and on pushes to `main` while public.
 - **Dependabot** (`.github/dependabot.yml`) opens weekly update pull requests
   for npm packages and GitHub Actions.

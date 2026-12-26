@@ -224,6 +224,12 @@
     transition: opacity var(--dur-fast) var(--ease);
     text-decoration: none;
   }
+  /* A finger cannot hover: what it can press shows. */
+  @media (hover: none) {
+    .open {
+      opacity: 1;
+    }
+  }
   .open:hover {
     background: #fff;
     color: #0e0c13;

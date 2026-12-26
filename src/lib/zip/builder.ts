@@ -55,6 +55,8 @@ export interface ZipCallbacks {
 }
 
 const FLUSH_BYTES = 8 * 1024 * 1024;
+/** What an archive without ZIP64 can hold, its list of files included. */
+const FORMAT_LIMIT = 0xffffffff - FLUSH_BYTES;
 /** Local header + central directory record + data descriptor, roughly. */
 const ENTRY_OVERHEAD = 200;
 const STORE_CATEGORIES = new Set<FileCategory>(['image', 'video', 'audio', 'archive', 'document']);
@@ -111,6 +113,7 @@ class PartWriter {
     const entry = new ZipDeflate(name, { level: 6 });
     entry.mtime = new Date();
     this.zip.add(entry);
+    this.throwIfFailed();
     entry.push(new TextEncoder().encode(text), true);
     this.names.push(name);
   }
@@ -120,6 +123,7 @@ class PartWriter {
     const entry = store ? new ZipPassThrough(name) : new ZipDeflate(name, { level: 6 });
     entry.mtime = new Date();
     this.zip.add(entry);
+    this.throwIfFailed();
     this.names.push(name);
     return {
       push: (chunk) => entry.push(chunk, false),
@@ -247,13 +251,19 @@ export async function buildZip(
           added = true;
           break;
         }
-        if (Number.isFinite(length) && part.size + length + ENTRY_OVERHEAD > spec.maxPartBytes)
+        // Without a length it may be as large as a file in an archive can be.
+        const known = Number.isFinite(length) ? length : 0;
+        const most = Number.isFinite(length) ? length : spec.separateOverBytes;
+        if (
+          part.size + known + ENTRY_OVERHEAD > spec.maxPartBytes ||
+          part.size + most > FORMAT_LIMIT
+        )
           await rollPart();
 
-        const writer = part.open(name, STORE_CATEGORIES.has(entry.category));
         const reader = response.body.getReader();
         let received = 0;
         try {
+          const writer = part.open(name, STORE_CATEGORIES.has(entry.category));
           for (;;) {
             const { done, value } = await reader.read();
             if (done) break;

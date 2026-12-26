@@ -4,6 +4,7 @@
   import { historyToCsv, type HistoryEntry } from '../../../lib/storage/db';
   import { pageUrls } from '../../../lib/pawchive/urls';
   import { app, fmt, t, updateSettings } from '../../../ui/state/app.svelte';
+  import { describeFailure, sayError } from '../../../ui/state/errors';
   import { toast } from '../../../ui/state/toasts.svelte';
   import Button from '../../../ui/components/Button.svelte';
   import Checkbox from '../../../ui/components/Checkbox.svelte';
@@ -74,10 +75,18 @@
   async function requeue(entry: HistoryEntry) {
     if (requeuing === entry.id) return;
     requeuing = entry.id;
-    const result = await call('history:requeue', { id: entry.id })
-      .catch(() => null)
-      .finally(() => (requeuing = null));
-    if (result?.duplicate) toast(t('toast.alreadyQueued'), 'info');
+    let result;
+    try {
+      result = await call('history:requeue', { id: entry.id });
+    } catch (error) {
+      sayError(error);
+      return;
+    } finally {
+      requeuing = null;
+    }
+    if (result?.inApp)
+      toast(t(result.duplicate ? 'bridge.sentDuplicate' : 'bridge.sent'), 'success');
+    else if (result?.duplicate) toast(t('toast.alreadyQueued'), 'info');
     else if (result) toast(t('history.requeued', { title: entry.title }), 'success');
     else toast(t('history.requeueFailed'), 'error');
   }
@@ -97,18 +106,26 @@
   }
 
   async function remove(entry: HistoryEntry) {
-    await call('history:remove', { ids: [entry.id] });
-    entries = all.filter((e) => e.id !== entry.id);
+    try {
+      await call('history:remove', { ids: [entry.id] });
+      entries = all.filter((e) => e.id !== entry.id);
+    } catch (error) {
+      sayError(error);
+    }
   }
 
   async function clearAll() {
     clearing = true;
-    await call('history:clear', { forgetFiles });
-    clearing = false;
-    clearOpen = false;
-    forgetFiles = false;
-    await load();
-    toast(t('history.cleared'), 'success');
+    try {
+      await call('history:clear', { forgetFiles });
+      clearOpen = false;
+      await load();
+      toast(t('history.cleared'), 'success');
+    } catch (error) {
+      sayError(error);
+    } finally {
+      clearing = false;
+    }
   }
 
   function exportCsv() {
@@ -132,7 +149,11 @@
       variant="danger"
       icon="trash"
       disabled={!entries?.length && stats.files === 0}
-      onclick={() => (clearOpen = true)}
+      onclick={() => {
+        // (What was ticked for the last time is not meant for this one.)
+        forgetFiles = false;
+        clearOpen = true;
+      }}
     >
       {t('history.clear')}
     </Button>
@@ -217,9 +238,9 @@
               <details>
                 <summary>{t('history.showErrors', { count: entry.errors.length })}</summary>
                 <ul>
-                  {#each entry.errors as error, i (i)}<li class="truncate" title={error}>
-                      {error}
-                    </li>{/each}
+                  {#each entry.errors.map(describeFailure) as error, i (i)}
+                    <li>{error}</li>
+                  {/each}
                 </ul>
               </details>
             {/if}
@@ -306,6 +327,7 @@
   }
   .rows {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     margin: 0 calc(-1 * var(--pad, 0px));
   }
   .row {
@@ -328,6 +350,7 @@
   }
   .main {
     flex: 1;
+    overflow-wrap: anywhere;
     min-width: 0;
     display: grid;
     gap: 2px;
@@ -340,7 +363,6 @@
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
-    white-space: nowrap;
     color: inherit;
   }
   .meta a:hover {

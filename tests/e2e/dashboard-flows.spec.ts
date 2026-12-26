@@ -10,14 +10,19 @@
  */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import type { BrowserContext, Download, Page, Worker } from '@playwright/test';
+import type { BrowserContext, Download, Locator, Page, Worker } from '@playwright/test';
 import { CREATOR_URL, expect, POST_URL, recordedDownloads, test as base } from './fixtures';
 
 // The `chrome` global of extension pages and the service worker, as far as
 // these tests use it.
 declare const chrome: {
   runtime: { sendMessage: (message: unknown) => Promise<unknown> };
-  storage: { sync: { get: (key: string) => Promise<Record<string, unknown>> } };
+  storage: {
+    sync: {
+      get: (key: string) => Promise<Record<string, unknown>>;
+      set: (items: object) => Promise<void>;
+    };
+  };
   downloads: Record<string, unknown>;
 };
 
@@ -473,7 +478,7 @@ test.describe('dashboard: downloads', () => {
     await card.getByRole('radio', { name: 'Failed only' }).click();
     await expect(card.locator('.item')).toHaveCount(1);
     await expect(card.locator('.item.failed')).toContainText('Neverness to Everness - Elyms.rar');
-    await expect(card.locator('.item.failed')).toContainText('FILE_ACCESS_DENIED');
+    await expect(card.locator('.item.failed')).toContainText('The folder does not take files.');
     // A failed file has nothing to show in the folder.
     await expect(card.locator('.item.failed').getByRole('button')).toHaveCount(0);
 
@@ -525,7 +530,7 @@ test.describe('dashboard: downloads', () => {
     await expect(cards).toHaveCount(1);
     await expect(cards.first()).toContainText('Second post');
     await filter.getByRole('radio', { name: 'Finished' }).click();
-    await expect(page.getByRole('heading', { name: 'The queue is empty' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'No downloads of this kind' })).toBeVisible();
   });
 });
 
@@ -561,12 +566,13 @@ test.describe('dashboard: history', () => {
     await expect(partial).toHaveClass(/bad/);
     // Its error is listed.
     await partial.getByText('Show 1 error').click();
-    await expect(partial.locator('details li')).toContainText('FILE_ACCESS_DENIED');
+    await expect(partial.locator('details li')).toContainText('The folder does not take files.');
 
     const stat = (label: string) =>
       page.locator('.stat').filter({ hasText: label }).locator('.value');
     await expect(stat('Downloads')).toHaveText('2');
-    await expect(stat('Posts saved')).toHaveText('2');
+    // The post with a file that failed does not count as saved.
+    await expect(stat('Posts saved')).toHaveText('1');
     expect(Number(await stat('Files remembered').textContent())).toBeGreaterThan(0);
 
     const search = page.getByRole('searchbox', { name: 'Search by title, creator or folder' });
@@ -1027,7 +1033,7 @@ test.describe('dashboard: favorites', () => {
     await expect(input).toHaveValue('');
     const rows = page.locator('li.row');
     await expect(rows).toHaveCount(2);
-    await expect(rows.filter({ hasText: /Posts\s*Pawchive\s*patreon/ })).toBeVisible();
+    await expect(rows.filter({ hasText: /Post\s*Pawchive\s*patreon/ })).toBeVisible();
     await expect(rows.filter({ hasText: /Creator\s*Pawchive\s*patreon/ })).toBeVisible();
     await expect(page.getByRole('link', { name: BASE_POST.id })).toHaveAttribute('href', POST_URL);
 
@@ -1041,14 +1047,20 @@ test.describe('dashboard: favorites', () => {
     await input.fill('https://kemono.cr/fanbox/user/9/post/77');
     await add.click();
     await expect(toast(page, 'Added 1 favorite')).toBeVisible();
-    await expect(rows.filter({ hasText: /Posts\s*Kemono\s*fanbox/ })).toBeVisible();
+    await expect(rows.filter({ hasText: /Post\s*Kemono\s*fanbox/ })).toBeVisible();
 
     // Filter by kind.
     await page.getByRole('radio', { name: 'Creators' }).click();
     await expect(rows).toHaveCount(1);
     await page.getByRole('radio', { name: 'Posts' }).click();
     await expect(rows).toHaveCount(2);
-    await page.getByRole('radio', { name: 'All' }).click();
+    const all = page.getByRole('radio', { name: 'All' });
+    await all.click();
+    await expect(rows).toHaveCount(3);
+    // The one that is chosen stays so.
+    await expect(all).toBeChecked();
+    await all.click();
+    await expect(all).toBeChecked();
     await expect(rows).toHaveCount(3);
   });
 
@@ -1121,6 +1133,23 @@ test.describe('dashboard: favorites', () => {
       .click();
     await expect(toast(page, 'Removed from favorites')).toBeVisible();
     await expect(rows).toHaveCount(1);
+    // A slip of the finger is no loss: it comes back as it was, where it was.
+    const undo = page.getByRole('button', { name: 'Undo' });
+    await undo.click();
+    await expect(rows).toHaveCount(2);
+    await expect(rows.first()).toContainText('Elyms mod');
+    await expect(rows.first().getByRole('textbox', { name: 'A note for yourself' })).toHaveValue(
+      'password in the readme',
+    );
+    await rows
+      .filter({ hasText: 'Histy the modder' })
+      .getByRole('button', { name: 'Remove from favorites' })
+      .click();
+    await expect(rows).toHaveCount(1);
+    await undo.last().click();
+    await expect(rows.last()).toContainText('Histy the modder');
+    await rows.first().getByRole('button', { name: 'Remove from favorites' }).click();
+    await expect(rows).toHaveCount(1);
     await rows.first().getByRole('button', { name: 'Remove from favorites' }).click();
     await expect(page.getByRole('heading', { name: 'No favorites yet' })).toBeVisible();
   });
@@ -1188,6 +1217,14 @@ test.describe('dashboard: logs', () => {
     expect(file.text).toContain('Other Artist');
     expect(file.text).not.toContain('Watching Histy');
     await search.fill('');
+
+    // The times are written as the chosen language writes them.
+    const time = lines.first().locator('.time');
+    await expect(time).toHaveText(/^\d\d:\d\d:\d\d$/);
+    await page.evaluate(() => chrome.storage.sync.set({ settings: { language: 'ko' } }));
+    await expect(time).toHaveText(/^\d+시 \d+분 \d+초$/);
+    await page.evaluate(() => chrome.storage.sync.set({ settings: { language: 'auto' } }));
+    await expect(time).toHaveText(/^\d\d:\d\d:\d\d$/);
 
     // The level recorded is a setting.
     await page.getByRole('combobox', { name: 'Record' }).selectOption('debug');
@@ -1335,6 +1372,31 @@ test.describe('dashboard: settings', () => {
       'aria-checked',
       'true',
     );
+  });
+
+  test('the look, theme and accent say which of them is chosen', async ({
+    context,
+    extensionId,
+  }) => {
+    const page = await openDashboard(context, extensionId, 'settings');
+    const groups = [
+      page.locator('.themes.looks button'),
+      page.locator('button.theme-swatch[data-preview]'),
+      page.locator('button.accent:not(.custom)'),
+    ];
+    for (const group of groups) {
+      const chosen = group.and(page.locator('[aria-pressed="true"]'));
+      const others = group.and(page.locator('[aria-pressed="false"]'));
+      const all = await group.count();
+      await expect(chosen).toHaveCount(1);
+      await expect(others).toHaveCount(all - 1);
+      // (The first of each is the one to begin with.)
+      await group.nth(2).click();
+      await expect(group.nth(2)).toHaveAttribute('aria-pressed', 'true');
+      await expect(chosen).toHaveCount(1);
+      await expect(others).toHaveCount(all - 1);
+      await group.first().click();
+    }
   });
 
   test('a custom accent color, and the look and language persist', async ({
@@ -1740,18 +1802,29 @@ test.describe('dashboard: settings', () => {
     const section = page.locator('#s-shortcuts');
     await expect(section.getByText('Open or close the panel')).toBeVisible();
     await expect(section.getByText('Download the post you are viewing')).toBeVisible();
-    // The panel's shortcut is set; the other may be taken by the browser and
-    // then shows as not set.
     // (A browser just started may still be setting them: coming back to the
     // page reads them again.)
     await expect(async () => {
       await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-      await expect(section.locator('.keys').first().locator('kbd')).toHaveText(
-        ['Alt', 'Shift', 'D'],
-        { timeout: 500 },
-      );
+      // (Neither may be one the browser keeps for itself.)
+      await expect(section.locator('.keys')).toHaveText(['AltShiftS', 'AltShiftO'], {
+        timeout: 500,
+      });
     }).toPass({ timeout: 10_000 });
-    await expect(section).toContainText(/Download the post you are viewing\s*(AltShiftA|Not set)/);
+    // One that was taken away in the browser's settings is not set.
+    await page.evaluate(async () => {
+      const { commands } = (
+        globalThis as unknown as {
+          chrome: { commands: { getAll(): Promise<Array<{ shortcut: string }>> } };
+        }
+      ).chrome;
+      const all = await commands.getAll();
+      commands.getAll = () => Promise.resolve(all.map((c) => ({ ...c, shortcut: '' })));
+      window.dispatchEvent(new Event('focus'));
+    });
+    await expect(section.getByText('Not set')).toHaveCount(2);
+    await expect(section.locator('.keys')).toHaveCount(0);
+
     const opened = context.waitForEvent('page');
     await section.getByRole('button', { name: 'Open browser settings' }).click();
     expect((await opened).url()).toMatch(/^chrome:\/\/extensions\/shortcuts/);
@@ -1842,7 +1915,7 @@ test.describe('popup', () => {
     await expect(popup.getByText('Creator', { exact: true })).toBeVisible();
     await expect(popup.locator('.ctx-title')).toHaveText('Posts of Histy');
     await popup.getByRole('button', { name: 'Download all posts' }).click();
-    await expect(toast(popup, 'Queued every post from Posts of Histy')).toBeVisible();
+    await expect(toast(popup, 'Queued every post from Histy')).toBeVisible();
     await expect.poll(async () => (await jobs(popup)).length).toBe(1);
   });
 
@@ -1999,10 +2072,14 @@ test.describe('dashboard in a narrow window', () => {
     await expect(back).toBeHidden();
 
     // The wheel, turned twice in a row: both turns count.
-    await bar.hover();
-    await page.mouse.wheel(0, 100);
-    await page.mouse.wheel(0, 100);
+    // (In one step: on a busy computer they would come too far apart.)
+    await bar.evaluate((e) => {
+      const turn = () => new WheelEvent('wheel', { deltaY: 100, cancelable: true });
+      e.dispatchEvent(turn());
+      e.dispatchEvent(turn());
+    });
     await expect.poll(at).toBe(200);
+    await bar.hover();
     await expect(back).toBeVisible();
     // Sideways, the browser moves it; with Ctrl held it is no turn for the bar.
     await page.mouse.wheel(40, 0);
@@ -2040,4 +2117,166 @@ test.describe('dashboard in a narrow window', () => {
     await page.mouse.wheel(0, -100);
     await expect.poll(top).toBeLessThan(before);
   });
+});
+
+// --------------------------------------------------- what is there to be seen
+
+/** A history entry finished so long ago. */
+async function oneDownload(page: Page, ago: number): Promise<void> {
+  const at = Date.now() - ago;
+  const history = [
+    {
+      id: 'old',
+      title: 'Sketches',
+      subtitle: '',
+      creator: null,
+      mode: 'individual',
+      status: 'done',
+      createdAt: at,
+      finishedAt: at,
+      postCount: 1,
+      files: { done: 1, failed: 0, skipped: 0 },
+      bytes: 1,
+      folder: 'Pawchive/Sketches',
+      refs: [],
+      errors: [],
+    },
+  ];
+  await send(page, 'backup:restore', {
+    text: JSON.stringify({
+      format: 'pawchive-downloader-extension-backup',
+      version: 1,
+      history,
+    }),
+  });
+}
+
+test('a watched creator’s name is whole where there is room for it', async ({
+  context,
+  extensionId,
+}) => {
+  const name = 'Wilhelmina Featherstonehaugh Illustrations';
+  const page = await openDashboard(context, extensionId, 'watchlist');
+  await page.evaluate(async (name) => {
+    const entry = {
+      key: 'patreon:501',
+      service: 'patreon',
+      creatorId: '501',
+      name,
+      addedAt: 1,
+      lastCheckedAt: 2,
+      seenIds: ['9'],
+      // Something to download takes room on the line.
+      newPosts: [{ id: '9', title: 'New', published: null, files: 1 }],
+      error: null,
+      autoDownload: false,
+    };
+    const { local } = (
+      globalThis as unknown as {
+        chrome: { storage: { local: { set(items: object): Promise<void> } } };
+      }
+    ).chrome.storage;
+    await local.set({ watchlist: [entry] });
+  }, name);
+  // Wide, and so narrow that the name goes on in a second line.
+  for (const width of [1920, 1280, 420]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.reload();
+    const shown = page.locator('article.card .name');
+    await expect(shown).toHaveText(name);
+    const cut = await shown.evaluate((el) => el.scrollWidth - el.clientWidth);
+    expect(cut, `${width} wide`).toBeLessThanOrEqual(0);
+  }
+});
+
+test('a dialog scrolls in a low window and keeps its buttons on the screen', async ({
+  context,
+  extensionId,
+}) => {
+  const page = await openDashboard(context, extensionId, 'history');
+  await oneDownload(page, 60_000);
+  await page.evaluate(() => chrome.storage.sync.set({ settings: { language: 'de' } }));
+  await page.reload();
+  await page.setViewportSize({ width: 360, height: 640 });
+  await page.locator('header button.danger').click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  await page.setViewportSize({ width: 360, height: 320 });
+  const buttons = dialog.locator('.actions button');
+  await expect(buttons).toHaveCount(2);
+  for (const part of [dialog.getByRole('heading'), buttons.first(), buttons.last()])
+    await expect(part).toBeInViewport({ ratio: 1 });
+  const body = dialog.locator('.body');
+  expect(await body.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+  // What is below is reached by scrolling.
+  const box = dialog.getByRole('checkbox');
+  await body.hover();
+  await page.mouse.wheel(0, 1000);
+  await expect(box).toBeInViewport({ ratio: 1 });
+});
+
+/** How far the words of a button stand out from what is painted behind them. */
+const contrast = (button: Locator) =>
+  button.evaluate((el) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 1;
+    const paint = canvas.getContext('2d', { willReadFrequently: true })!;
+    const chain: Element[] = [];
+    for (let at: Element | null = el; at; at = at.parentElement) chain.unshift(at);
+    const fill = (color: string) => {
+      paint.fillStyle = color;
+      paint.fillRect(0, 0, 1, 1);
+    };
+    const light = () => {
+      const [r, g, b] = [...paint.getImageData(0, 0, 1, 1).data].slice(0, 3).map((v) => {
+        const c = v / 255;
+        return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r! + 0.7152 * g! + 0.0722 * b! + 0.05;
+    };
+    fill('white');
+    for (const node of chain) fill(getComputedStyle(node).backgroundColor);
+    const behind = light();
+    fill(getComputedStyle(el.querySelector('.label') ?? el).color);
+    const words = light();
+    return Math.max(behind, words) / Math.min(behind, words);
+  });
+
+test('"Clear history" can be read in every light theme', async ({ context, extensionId }) => {
+  const page = await openDashboard(context, extensionId, 'history');
+  await oneDownload(page, 60_000);
+  for (const theme of ['light', 'paper', 'mint']) {
+    await page.evaluate(
+      (theme) => chrome.storage.sync.set({ settings: { theme, reduceMotion: 'on' } }),
+      theme,
+    );
+    await page.reload();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    const button = page.locator('header button.danger');
+    await expect(button).toBeEnabled();
+    await expect.poll(() => contrast(button), { message: theme }).toBeGreaterThanOrEqual(4.5);
+    await button.hover();
+    await page.waitForTimeout(400);
+    expect(await contrast(button), theme).toBeGreaterThanOrEqual(4.5);
+    await button.click();
+    const confirm = page.getByRole('dialog').locator('.actions button.danger');
+    await page.mouse.move(0, 0);
+    await expect.poll(() => contrast(confirm), { message: theme }).toBeGreaterThanOrEqual(4.5);
+    await page.keyboard.press('Escape');
+  }
+});
+
+test('a time such as "seconds ago" goes on while the page is open', async ({
+  context,
+  extensionId,
+}) => {
+  const page = await context.newPage();
+  await page.clock.install();
+  await page.goto(dashboardUrl(extensionId, 'history'));
+  await oneDownload(page, 10_000);
+  await page.reload();
+  const row = page.locator('article.row');
+  await expect(row).toContainText(/seconds? ago/);
+  await page.clock.fastForward('05:00');
+  await expect(row).toContainText('5 minutes ago');
 });

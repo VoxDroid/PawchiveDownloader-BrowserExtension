@@ -1,4 +1,5 @@
-import type { CreatorInfo, JobStatus, PostRef } from '../jobs/types';
+import type { CreatorInfo, JobOptions, JobStatus, PostRef } from '../jobs/types';
+import { siteOfService } from '../pawchive/sites';
 import type { DownloadMode } from '../settings';
 
 /**
@@ -14,15 +15,32 @@ export interface FileRecord {
   at: number;
   /** The browser's download id, to ask later whether the file still exists. */
   downloadId?: number;
+  /** The download id of an archive that holds the file. */
+  zipDownloadId?: number;
 }
 
 /** Tells which recorded files are still on disk (the rest download again). */
 export type PresenceCheck = (records: FileRecord[]) => Promise<Set<string>>;
 
+/** What was taken of a post that was read in full. */
+export interface Whole {
+  /** The checksums of its files, also of the pictures in its text. */
+  hashes: string[];
+  /** The kinds of files, and of text beside them, that were asked for. */
+  took: string[];
+}
+
 export interface PostRecord {
   key: string;
   title: string;
   at: number;
+  /**
+   * Saved from the post read in full. Records without it may come from a list,
+   * which shortens the text and so misses the pictures in it.
+   */
+  whole?: Whole;
+  /** The kinds of text saved with it. Records of 1.3 and before do not say. */
+  texts?: string[];
 }
 
 export interface HistoryEntry {
@@ -43,6 +61,12 @@ export interface HistoryEntry {
   firstFile?: string;
   refs: PostRef[];
   errors: string[];
+  /**
+   * The options given for this download, and the files picked in its posts
+   * (by post key), so that "Download again" repeats exactly that.
+   */
+  asked?: Partial<JobOptions>;
+  picks?: Record<string, number[]>;
 }
 
 const DB_NAME = 'pawchive-downloader';
@@ -65,6 +89,10 @@ export function openDb(): Promise<IDBDatabase> {
       const db = request.result;
       db.onversionchange = () => {
         db.close();
+        opening = null;
+      };
+      // Closed by the browser itself (its data cleared, the disk failed).
+      db.onclose = () => {
         opening = null;
       };
       resolve(db);
@@ -132,14 +160,30 @@ export async function knownHashes(
  * it makes the browser check again. A file whose download was cleared from
  * the list cannot be checked and counts as still there.
  */
+/**
+ * Whether the browser's download can be the one saved as `path`: Firefox counts
+ * its downloads anew after a restart, so a number may be another file's by
+ * then. (The browser may have put a number behind the name.)
+ */
+export function isNameOf(filename: string | undefined, path: string): boolean {
+  const last = (p: string) => p.slice(Math.max(p.lastIndexOf('/'), p.lastIndexOf('\\')) + 1);
+  const name = last(path);
+  return !filename || last(filename).startsWith(name.replace(/\.[^.]*$/, ''));
+}
+
 export function presenceFrom(
   records: readonly FileRecord[],
-  exists: ReadonlyMap<number, boolean>,
+  exists: ReadonlyMap<number, { there: boolean; filename?: string }>,
 ): Set<string> {
   const found = new Set<string>();
   for (const record of records) {
-    const id = record.downloadId;
-    if (id === undefined || exists.get(id) !== false) found.add(record.hash);
+    // There as long as one place that had it is: the file or the archive.
+    const ids = [record.downloadId, record.zipDownloadId].filter((id) => id !== undefined);
+    const there = (id: number) => {
+      const download = exists.get(id);
+      return !download || download.there || !isNameOf(download.filename, record.path);
+    };
+    if (ids.length === 0 || ids.some(there)) found.add(record.hash);
   }
   return found;
 }
@@ -157,6 +201,57 @@ export async function knownPosts(keys: readonly string[]): Promise<Set<string>> 
   return found;
 }
 
+/** Something of the records of these posts, where they have it. */
+async function ofPosts<T>(
+  keys: readonly string[],
+  pick: (record: PostRecord) => T | undefined,
+): Promise<Map<string, T>> {
+  const found = new Map<string, T>();
+  if (keys.length === 0) return found;
+  const db = await openDb();
+  const store = db.transaction('posts', 'readonly').objectStore('posts');
+  await Promise.all(
+    keys.map(async (key) => {
+      const record = (await result(store.get(key))) as PostRecord | undefined;
+      const value = record && pick(record);
+      if (value) found.set(key, value);
+    }),
+  );
+  return found;
+}
+
+/** What was taken of those of these posts that were read in full. */
+export const wholePosts = (keys: readonly string[]): Promise<Map<string, Whole>> =>
+  ofPosts(keys, (record) => record.whole);
+
+/**
+ * The kinds of text saved with a post. Where an old record does not say, all of
+ * them count as saved; but on Kemono and Coomer they were cut short then.
+ */
+function textsWith({ key, texts }: PostRecord): string[] {
+  if (texts) return texts;
+  const [service] = key.split(':', 1) as [string];
+  return siteOfService(service) === 'pawchive' ? ['text', 'html', 'links', 'comments'] : [];
+}
+
+/** The kinds of text saved with these posts. */
+export const savedTexts = (keys: readonly string[]): Promise<Map<string, string[]>> =>
+  ofPosts(keys, textsWith);
+
+/**
+ * The record of a file saved again. An archive holding it says nothing about
+ * the file saved by itself, and the other way round: both are kept.
+ */
+function merged(before: FileRecord | undefined, now: FileRecord): FileRecord {
+  if (!before) return now;
+  const zipDownloadId = now.zipDownloadId ?? before.zipDownloadId;
+  // Saved in an archive: what is known of the file by itself stays.
+  const alone = now.downloadId === undefined && before.downloadId !== undefined;
+  const record = alone ? { ...now, ...before } : { ...now };
+  if (zipDownloadId !== undefined) record.zipDownloadId = zipDownloadId;
+  return record;
+}
+
 export async function recordDownloads(
   files: readonly FileRecord[],
   posts: readonly PostRecord[],
@@ -166,8 +261,24 @@ export async function recordDownloads(
   const tx = db.transaction(['files', 'posts'], 'readwrite');
   const fileStore = tx.objectStore('files');
   const postStore = tx.objectStore('posts');
-  for (const file of files) fileStore.put(file);
-  for (const post of posts) postStore.put(post);
+  // Read all first: the writes then go out together.
+  const [filesBefore, postsBefore] = await Promise.all([
+    Promise.all(files.map((file) => result<FileRecord | undefined>(fileStore.get(file.hash)))),
+    Promise.all(posts.map((post) => result<PostRecord | undefined>(postStore.get(post.key)))),
+  ]);
+  const next = new Map<string, FileRecord>();
+  files.forEach((file, i) => {
+    next.set(file.hash, merged(next.get(file.hash) ?? filesBefore[i], file));
+  });
+  for (const file of next.values()) fileStore.put(file);
+  posts.forEach((post, i) => {
+    // Read in full once is enough, also when a later save did without it.
+    const before = postsBefore[i];
+    const whole = post.whole ?? before?.whole;
+    // A text once saved is there, also when a later save was not asked for it.
+    const texts = [...new Set([...(before ? textsWith(before) : []), ...(post.texts ?? [])])];
+    postStore.put({ ...post, texts, ...(whole ? { whole } : {}) });
+  });
   await done(tx);
 }
 
@@ -230,7 +341,8 @@ export function historyToCsv(entries: readonly HistoryEntry[]): string {
     'folder',
   ];
   const escape = (value: unknown) => {
-    const text = String(value);
+    // (A spreadsheet would work out a title that begins like a formula.)
+    const text = String(value).replace(/^(?=[=+\-@\t\r])/, "'");
     return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
   };
   const rows = entries.map((e) =>

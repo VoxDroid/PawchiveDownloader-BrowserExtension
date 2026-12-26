@@ -28,6 +28,10 @@
     await refresh();
   }
 
+  /** One that ended without some of its files says so. */
+  const statusOf = (job: AppJobSummary) =>
+    job.status === 'done' && job.stats.failed > 0 ? 'partial' : job.status;
+
   function progress(job: AppJobSummary): number {
     const { total, done, skipped, failed, partial } = job.stats;
     return total > 0 ? Math.min(1, (done + skipped + failed + partial) / total) : 0;
@@ -50,7 +54,7 @@
         <div class="info">
           <span class="title truncate" title={job.title}>{job.title}</span>
           <span class="sub muted mono-num">
-            {`${t(`status.${job.status}`)}, ${job.stats.done}/${job.stats.total}`}{#if job.speed > 0}{`, ${fmt.bytes(job.speed)}/s`}{/if}
+            {`${t(`status.${statusOf(job)}`)}, ${job.stats.done}/${job.stats.total}`}{#if job.speed > 0}{`, ${fmt.bytes(job.speed)}/s`}{/if}
           </span>
           <span class="bar">
             <span style={`width: ${Math.round(progress(job) * 100)}%`}></span>
@@ -76,7 +80,7 @@
   .app-jobs {
     display: grid;
     gap: 10px;
-    padding: 18px 8px 0 18px;
+    padding: 10px 8px 14px 18px;
   }
   h2 {
     font-size: 20px;

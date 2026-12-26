@@ -11,7 +11,7 @@ documentation and code are all welcome.
 
 ## Setting up
 
-You need Node.js 20 or newer and pnpm 10.
+You need Node.js 22.22.2 or newer and pnpm 10.
 
 ```bash
 pnpm install

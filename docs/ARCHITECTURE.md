@@ -19,7 +19,7 @@ Chrome, Edge and Firefox packages.
  popup / dashboard (Svelte) ---- messages / live ------>|
                                                         | ZIP jobs
                                       +-----------------v------------------+
-                                      | offscreen document (Chrome only)   |
+                                      | offscreen document (Chrome, Edge)  |
                                       |  streams files into fflate ZIPs    |
                                       +------------------------------------+
 ```
@@ -35,8 +35,8 @@ Chrome, Edge and Firefox packages.
   context menus, keyboard commands, the badge and notifications. Messages
   reach only its own handlers. With the desktop app paired, `src/lib/bridge.ts`
   hands jobs to the app on `127.0.0.1` instead (see the app's `docs/BRIDGE.md`);
-  when the app answers that it no longer knows this browser, the pairing is
-  forgotten here too.
+  when the app that runs does not know this browser any more, nothing is sent
+  and the options page offers to pair again.
 - **Offscreen document** (`src/entrypoints/offscreen`). Chrome's service
   worker cannot create object URLs, so ZIP archives are built in an offscreen
   page. Before each request it asks the background to pace it, so one limiter
@@ -51,12 +51,24 @@ Chrome, Edge and Firefox packages.
 2. The engine resolves references and creators through `PawchiveClient`,
    then `planPost` (`src/lib/jobs/plan.ts`) turns each post into items: one per
    file, a ZIP item, and text items for `content.txt`, `content.html` and
-   `post.json`. Files already downloaded (by content hash) are skipped. When
-   none of the posts can be loaded (offline, the site down), the job fails and
-   keeps its request, so Retry looks them up again.
-3. `pump()` starts pending items up to the concurrency setting. Each file
-   waits for a `SiteLimiter` slot, then goes to `browser.downloads`. Preview-
-   only files first look up their temporary relay link on the post page.
+   `post.json`. Files already downloaded (by content hash) are skipped, and
+   with all files of a post there also the texts its record says were saved
+   (`PostRecord.texts`). Posts
+   a list has only in part are read one by one (`readPosts`) and planned 25 at
+   a time; `job.request` is what is left to read, so a pause or a restart goes
+   on from there. A post that cannot be read becomes a failed item, which Retry
+   reads; after five in a row the rest are not asked for. When none can be
+   loaded, the job fails and keeps its request.
+3. `pump()` starts pending items up to the concurrency setting, preview-only
+   files first, since they are only there for a limited time. Items of a site
+   that asked for a break wait, and others take their place. A post or file that
+   another job is at waits as well (`isElsewhere`), and is then skipped if that
+   job saved it (`isThereByNow`). Each file waits for a `SiteLimiter` slot, then
+   goes to `browser.downloads`. Preview-only files first look up their
+   temporary relay link on the post page. A stopped item gives up its slot at
+   once, also while the browser waits for the server; the download is taken back
+   when the browser names it, or by `endStrays` (at the start and once a minute)
+   when the worker was stopped in between.
 4. `downloads.onChanged` settles items (and `downloads.onErased`, when a
    download is removed from the browser's list). Network and server errors
    retry with jittered backoff and slow the whole site down; fatal errors fail
@@ -67,8 +79,23 @@ Chrome, Edge and Firefox packages.
 5. When nothing is pending, the job is finished, recorded in IndexedDB
    history, and a notification is shown.
 
+A file whose server answers `404` or `410` is remembered for 7 days
+(`src/lib/gone.ts`, at most 2,000, by content hash, else by address, in
+`local:gone`, not part of backups) and skipped by later downloads, or replaced
+by its thumbnail. The browser does not report the status, so after a
+`SERVER_BAD_CONTENT` or `SERVER_FAILED` interruption the file's first byte is
+asked for once. Temporary relay links are never remembered. Retry and
+downloading again on purpose (`askAgain`) ask anyway.
+
 The queue is saved to `storage.local`, so after the browser stops the worker,
-running browser downloads are re-attached and lost ones restarted.
+running browser downloads are re-attached and lost ones restarted. The queue is
+loaded whatever else of the start fails, and settings that could not be read are
+read again before the next request (`settingsReader`).
+
+"Save file links" (`src/lib/filelinks.ts`) downloads nothing. The panel reads
+posts in full where the list left files out (`incomplete`), through its own
+client and limiter, and the background saves the text with the downloads API
+(`links:save`). Preview-only files are left out.
 
 ## Pawchive specifics
 
@@ -81,13 +108,41 @@ running browser downloads are re-attached and lost ones restarted.
 - Files marked `preview_only` have no permanent URL. The post page links them
   to signed relay URLs (`t4.pawchive.pw/f/...?e=<expiry>&s=<sig>`), parsed
   without a DOM in `src/lib/pawchive/relay.ts` so it works in the worker.
-- Listings page by 50 with `?o=`.
+- Listings page by 50 with `?o=`, and `?tag=` keeps only that tag's posts.
+  The posts received are checked against their own `tags` too
+  (`src/lib/pawchive/client.ts`), so a site ignoring `tag` cannot turn a tag
+  download into a whole creator.
+- A watch entry follows a whole creator or one tag (`service:creatorId?tag`,
+  the desktop app's keys too). Checks and the look for late posts read the
+  tag's pages. The profile's `updated` moves for any post, so that look may
+  find nothing for a tag. Tags are compared without regard to case. The app is
+  told of a tag only from 2.5.0 on (`appReadsTags`).
+- A post may be imported long after its date and so land below newer ones.
+  When the profile's `updated` moves, the watchlist reads a few further pages
+  and takes what was `added` since (`lookForLatePosts`, `src/lib/watch.ts`).
+  More than 25 of those at once are listed but not downloaded by themselves.
+  The lists of Kemono and Coomer do not say when a post was added, so this
+  finds nothing there.
+- When nothing on the first page is known, the check reads on until a known post
+  turns up, ten pages at most (`readOn`). Creators checked longest ago go first,
+  and the worker is kept awake until all are done. New posts are queued first and
+  then taken off the new ones.
+
+## Presses in the panel
+
+The panel lives in an open shadow root on the site's page, so the site's own
+scripts can reach into it. `src/lib/shield.ts` takes real presses before the
+page hears of them and sends a copy into the panel; `entrypoints/content` drops
+every click, key, input and change there that is neither real nor one of those
+copies (`byHand`). Components must therefore change their state directly, not
+by sending events to themselves.
 
 ## Politeness
 
 `SiteLimiter` (`src/lib/net/limiter.ts`) is a port of KemonoDownloader's
-`download_policy.py`: first come, first served slots (at most five), a minimum
-gap between starts (one second), and per-site cooldowns on `429` or `503` with
+`download_policy.py`: slots, first come, first served within a site (at most
+five over all sites), a minimum gap between starts (one second), and per-site
+cooldowns on `429` or `503` with
 `Retry-After`, with exponential, jittered backoff otherwise. The API client
 uses the same cooldowns.
 

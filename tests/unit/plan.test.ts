@@ -72,17 +72,45 @@ describe('planPost (individual)', () => {
   });
 
   it('does not save the text again when every file was already downloaded', () => {
-    const items = planPost(post, creator, opts(), undefined, new Set(hashesOf([post])), now);
+    const known = new Set(hashesOf([post]));
+    const saved = ['text', 'links'];
+    const items = planPost(post, creator, opts(), undefined, known, now, saved);
     expect(items.every((i) => i.kind === 'file' && i.skipReason === 'duplicate')).toBe(true);
-    const zip = planPost(
-      post,
-      creator,
-      opts({ mode: 'zip' }),
-      undefined,
-      new Set(hashesOf([post])),
-      now,
-    );
+    const zip = planPost(post, creator, opts({ mode: 'zip' }), undefined, known, now, saved);
     expect(zip.some((i) => i.kind === 'text' || i.kind === 'zip')).toBe(false);
+  });
+
+  it('saves the texts that are not there yet beside files that are', () => {
+    const known = new Set(hashesOf([post]));
+    const options = opts({ saveContent: 'both', saveComments: true });
+    const texts = (saved?: string[]) =>
+      planPost(post, creator, options, undefined, known, now, saved)
+        .filter((i) => i.kind === 'text')
+        .map((i) => i.label);
+    expect(texts()).toEqual(['content.txt', 'content.html', 'comments.txt']);
+    expect(texts(['text'])).toEqual(['content.html', 'comments.txt']);
+    expect(texts(['text', 'html', 'comments'])).toEqual([]);
+  });
+
+  it('puts the texts of a post in the folder of its files, however long the names', () => {
+    const long = {
+      ...post,
+      title: 'Monthly reward pack for November and all of its extras '.repeat(3),
+    };
+    for (const name of ['Histy', 'Studio of the Wandering Lantern and Friends', 'S'.repeat(130)]) {
+      const items = planPost(long, { ...creator, name }, opts({ saveMetadata: true }), undefined);
+      const folders = new Set(items.map((i) => i.path.slice(0, i.path.lastIndexOf('/'))));
+      expect(folders.size, name).toBe(1);
+      // An archive goes in the folder of the creator, which is the same, too.
+      const [zip] = planPost(long, { ...creator, name }, opts({ mode: 'zip' }), undefined);
+      const home = [...folders][0]!.split('/').slice(0, -1).join('/');
+      expect(zip!.path.slice(0, zip!.path.lastIndexOf('/'))).toBe(home);
+    }
+  });
+
+  it('reads a folder template with backslashes like one with slashes', () => {
+    const options = opts({ folderTemplate: 'Pawchive\\{creator}\\{title}\\' });
+    expect(announcementsItem(options, creator, now).path).toBe('Pawchive/Histy/announcements.txt');
   });
 
   it('skips files already downloaded', () => {
@@ -123,6 +151,14 @@ describe('planPost (individual)', () => {
       '<title>[RE4R] EARLY ACCESS: Neverness to Everness - Elyms</title>',
     );
     expect(JSON.parse(items[2]!.text).files).toHaveLength(5);
+    // Whatever a post has in it, opened from the disk it runs nothing.
+    const hostile = { ...post, contentHtml: "<Meta http-equiv=refresh content='0;url=//x.y'>Hi" };
+    const [html] = planPost(hostile, creator, opts({ saveContent: 'html' }), [], new Set(), now);
+    const page = (html as TextItem).text;
+    expect(page.indexOf("default-src 'none'")).toBeLessThan(page.indexOf('<body>'));
+    expect(page).toContain('&lt;Meta http-equiv');
+    // `*` would let it open files, on other computers of the network too.
+    expect(page).toContain('img-src https: http: data:; media-src https: http: data:;');
   });
 
   it('handles preview-only files per setting', () => {
@@ -216,6 +252,7 @@ describe('computeStats', () => {
       done: 1,
       failed: 1,
       skipped: 1,
+      gone: 0,
       cancelled: 1,
       active: 1,
       bytes: 105,

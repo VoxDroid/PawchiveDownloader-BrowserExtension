@@ -1,8 +1,11 @@
+import { fileLinks } from '../../../lib/filelinks';
 import { call } from '../../../lib/messages';
+import type { PostFile } from '../../../lib/pawchive/types';
 import { siteFromUrl, siteName } from '../../../lib/pawchive/sites';
 import { askMediaDown } from '../prompts.svelte';
 import type { JobOptions, JobRequest } from '../../../lib/jobs/types';
 import { app, t } from '../../../ui/state/app.svelte';
+import { describeError, sayError } from '../../../ui/state/errors';
 import { toast } from '../../../ui/state/toasts.svelte';
 import type { FooterChoice } from './DownloadFooter.svelte';
 
@@ -13,6 +16,8 @@ export function choiceOptions(choice: FooterChoice): Partial<JobOptions> {
     mode: choice.mode,
     saveContent: choice.saveText ? content : 'none',
     skipDownloaded: choice.skipDownloaded,
+    // Unticked for this download: that is downloading again on purpose.
+    ...(app.settings.skipDownloaded && !choice.skipDownloaded ? { askAgain: true } : {}),
   };
 }
 
@@ -48,15 +53,23 @@ export async function queueJob(
     // With the desktop app paired and running, it downloads instead; when it
     // is closed, the extension does it itself.
     if (app.settings.sendToApp) {
-      const sent = await call('bridge:send', { request: checked }).catch(() => null);
-      if (sent?.ok) {
+      const sent = await call('bridge:send', { request: checked });
+      if (sent.ok) {
         toast(sent.duplicate ? t('bridge.sentDuplicate') : t('bridge.sent'), 'success');
         return true;
       }
+      const { code } = sent;
+      // It may have the download: it must not be in both.
+      if (code === 'unsure') {
+        toast(t('bridge.unsure'), 'warning');
+        return false;
+      }
       toast(
-        sent && !sent.ok && sent.code === 'not-paired'
+        code === 'not-paired'
           ? t('bridge.fallbackUnpaired')
-          : t('bridge.fallback'),
+          : code === 'tag-list'
+            ? t('bridge.fallbackTag')
+            : t('bridge.fallback'),
         'info',
       );
     }
@@ -78,10 +91,35 @@ export async function queueJob(
     });
     return true;
   } catch (error) {
-    toast(
-      t('toast.queueFailed', { error: error instanceof Error ? error.message : String(error) }),
-      'error',
-    );
+    toast(t('toast.queueFailed', { error: describeError(error) }), 'error');
     return false;
+  }
+}
+
+/**
+ * Saves the addresses of these files as a text file, and says what was left
+ * out. `unread` counts posts whose full file list could not be read.
+ */
+/** The list saved last, and when: a double press saves it once. */
+let last = { text: '', at: 0 };
+
+export async function saveFileLinks(
+  name: string,
+  files: readonly PostFile[],
+  unread = 0,
+): Promise<void> {
+  const { text, count, previewOnly } = fileLinks(files);
+  if (last.text === text && Date.now() - last.at < 700) return;
+  last = { text, at: Date.now() };
+  const notes = [
+    ...(previewOnly ? [t('links.previewLeft', { count: previewOnly })] : []),
+    ...(unread ? [t('links.unread', { count: unread })] : []),
+  ];
+  try {
+    if (count) await call('links:save', { name, text });
+    const said = count ? t('links.saved', { count }) : t('links.none');
+    toast([said, ...notes].join(' '), count && !notes.length ? 'success' : 'warning');
+  } catch (error) {
+    sayError(error);
   }
 }

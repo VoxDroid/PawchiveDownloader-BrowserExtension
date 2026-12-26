@@ -1,4 +1,7 @@
+import { createHash } from 'node:crypto';
 import type { BrowserContext, Worker } from '@playwright/test';
+
+const sha256 = (text: string) => createHash('sha256').update(text).digest('hex');
 
 /**
  * A stand-in for the desktop app's bridge (see src/lib/bridge.ts), answering on
@@ -15,6 +18,8 @@ export interface FakeApp {
   token: string;
   /** Its queue, as GET /v1/jobs lists it. */
   jobs: unknown[];
+  /** Whether it has every download already. */
+  duplicate: boolean;
   /** Status to answer a path with instead, e.g. `{ '/v1/jobs': 500 }`. */
   failWith: Record<string, number>;
   /** What it was asked. */
@@ -32,6 +37,7 @@ export async function fakeApp(
     code: '123456',
     token: 'f'.repeat(64),
     jobs: [],
+    duplicate: false,
     failWith: {},
     calls: [],
     ...overrides,
@@ -55,15 +61,26 @@ export async function fakeApp(
     const paired = (await request.allHeaders()).authorization === `Bearer ${app.token}`;
     const forced = app.failWith[url.pathname];
     if (forced !== undefined) return reply({ error: 'forced' }, forced);
-    if (url.pathname === '/v1/hello')
-      return reply({ app: 'Pawchive Downloader', version: app.version, paired });
+    if (url.pathname === '/v1/hello') {
+      // From 2.5.0 on it proves that it knows the token.
+      const nonce = url.searchParams.get('nonce');
+      const proves = nonce !== null && !/^2\.[0-4]\./.test(app.version);
+      return reply({
+        app: 'Pawchive Downloader',
+        version: app.version,
+        paired,
+        ...(proves ? { proofs: [sha256(`${nonce}:${app.port}:${sha256(app.token)}`)] } : {}),
+      });
+    }
     if (url.pathname === '/v1/pair') {
       if ((body as { code: string }).code !== app.code) return reply({ error: 'bad-code' }, 401);
       return reply({ token: app.token });
     }
     if (!paired) return reply({ error: 'not-paired' }, 401);
     if (url.pathname === '/v1/jobs')
-      return reply(request.method() === 'POST' ? { jobId: 'app-1', duplicate: false } : app.jobs);
+      return reply(
+        request.method() === 'POST' ? { jobId: 'app-1', duplicate: app.duplicate } : app.jobs,
+      );
     if (url.pathname === '/v1/watch') return reply({ added: true });
     return reply({});
   });

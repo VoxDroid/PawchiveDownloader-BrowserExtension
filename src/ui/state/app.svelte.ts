@@ -22,6 +22,7 @@ import {
 } from '../../lib/settings';
 import { loadSettings, saveSettings, watchSettings } from '../../lib/storage/settings-store';
 import { isHandLook, LOOK_INFO } from '../looks/looks';
+import { toast } from './toasts.svelte';
 
 /**
  * Shared reactive state for every UI surface: settings (synced with storage),
@@ -100,11 +101,18 @@ export function t(key: MessageKey | (string & {}), params?: Params): string {
   return translate(app.locale, key, params);
 }
 
+/** "5 minutes ago" goes on while it is looked at. */
+let beat = $state(0);
+setInterval(() => (beat += 1), 15_000);
+
 export const fmt = {
   bytes: (n: number) => fmtBytes(n, app.locale),
   number: (n: number) => fmtNumber(n, app.locale),
   duration: (ms: number) => fmtDuration(ms, app.locale),
-  relative: (at: number) => fmtRelative(at, app.locale),
+  relative: (at: number) => {
+    void beat;
+    return fmtRelative(at, app.locale);
+  },
   date: (value: string | number | null, withTime = false) => fmtDate(value, app.locale, withTime),
 };
 
@@ -180,9 +188,12 @@ function applyTheme(el: HTMLElement, attrs: ReturnType<typeof themeAttributes>):
   el.style.setProperty('--accent', attrs.accent);
 }
 
-/** Keeps an element's theme attributes in sync with settings. */
+/** Keeps an element's theme attributes and language in sync with settings. */
 export function themed(node: HTMLElement): void {
-  $effect(() => applyTheme(node, themeAttributes()));
+  $effect(() => {
+    applyTheme(node, themeAttributes());
+    node.lang = BCP47[app.locale];
+  });
 }
 
 /** For extension pages: themes <html> and #app, and sets the page language. */
@@ -213,6 +224,7 @@ function connectLive(): void {
     const event = message as LiveEvent;
     if (event.type === 'jobs') app.jobs = event.jobs;
     else if (event.type === 'saved') app.saved += 1;
+    else if (event.type === 'unsaved') toast(t('downloads.unsaved'), 'error');
     else if (event.type === 'watch') app.watchNew = event.newCount;
     else if (event.type === 'log') for (const listener of logListeners) listener(event.entry);
   });

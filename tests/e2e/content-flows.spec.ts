@@ -259,12 +259,43 @@ function newerCopy(page: Page, extensionId: string) {
   }, extensionId);
 }
 
-/** Clicks twice before the panel had a chance to redraw the button. */
-const clickTwice = (button: Locator) =>
-  button.evaluate((el: HTMLElement) => {
-    el.click();
-    el.click();
+/**
+ * Presses these buttons of the panel, all before it had a chance to redraw. The
+ * page's scripts may not press anything there, so it is done where the content
+ * script runs, as the shield does it.
+ */
+async function pressAtOnce(page: Page, names: string[]): Promise<void> {
+  const cdp = await page.context().newCDPSession(page);
+  const worlds: number[] = [];
+  cdp.on('Runtime.executionContextCreated', ({ context }) => {
+    if ((context.auxData as { type?: string }).type === 'isolated') worlds.push(context.id);
   });
+  await cdp.send('Runtime.enable');
+  const press = `(() => {
+    const root = document.querySelector('pawchive-downloader')?.shadowRoot;
+    if (!root || !globalThis.pdlPresses) return false;
+    const all = [...root.querySelectorAll('button')];
+    const found = ${JSON.stringify(names)}.map((n) => all.find((b) => b.textContent.trim() === n));
+    for (const button of found) {
+      const click = new MouseEvent('click', { bubbles: true, cancelable: true });
+      pdlPresses.add(click);
+      button.dispatchEvent(click);
+    }
+    return true;
+  })()`;
+  const done = [];
+  for (const contextId of worlds)
+    done.push((await cdp.send('Runtime.evaluate', { expression: press, contextId })).result.value);
+  expect(done).toContain(true);
+  await cdp.detach();
+}
+
+/** Clicks twice before the panel had a chance to redraw the button. */
+const clickTwice = async (button: Locator) => {
+  await expect(button).toBeEnabled();
+  const name = (await button.textContent())!.trim();
+  await pressAtOnce(button.page(), [name, name]);
+};
 
 const jobCards = (panel: Locator) => panel.locator('section.jobs article.job');
 
@@ -304,9 +335,14 @@ test.describe('pages that are neither a post nor a creator', () => {
     await expect(panel.getByText('Turn on selection, then click posts')).toBeVisible();
     await expect(panel.getByText('2 posts on this page')).toBeVisible();
     await expect(page.locator('.pdl-card-check')).toHaveCount(2);
+    // Each box says which post it is for, and whether it is picked.
+    const boxes = page.locator('.pdl-card-check');
+    await expect(boxes.last()).toHaveAttribute('aria-label', /: 900001$/);
+    await expect(boxes.first()).toHaveAttribute('aria-pressed', 'false');
 
     await panel.getByRole('switch', { name: 'Select posts on the page' }).click();
     await pick(page, '175580645');
+    await expect(boxes.first()).toHaveAttribute('aria-pressed', 'true');
     await panel.getByRole('button', { name: 'Download 1 post' }).click();
     await expect(ui.getByText('Added 1 post to the queue')).toBeVisible();
     // A single post's job is named after it.
@@ -338,6 +374,17 @@ test.describe('pages that are neither a post nor a creator', () => {
     await expect(panel.getByText('Open a post or a creator')).toBeVisible();
     // No cards here, so there is nothing to pick.
     await expect(panel.getByRole('switch')).toHaveCount(0);
+    // It names the site it is on.
+    await expect(panel.getByText('creator page on Pawchive to choose')).toBeVisible();
+    const kemono = await openPanel(context, 'https://kemono.cr/artists');
+    await expect(kemono.panel.getByText('creator page on Kemono to choose')).toBeVisible();
+    // The popular posts are a list like any other.
+    await kemono.page.close();
+    const popular = await openPanel(context, 'https://kemono.cr/posts/popular');
+    await expect(popular.panel.getByRole('heading', { level: 1 })).toHaveText(
+      'Pick posts to download',
+    );
+    await popular.page.close();
 
     await panel.getByRole('button', { name: 'Browse posts' }).click();
     await expect(page).toHaveURL(`${SITE}/posts`);
@@ -643,11 +690,7 @@ test.describe('picking posts on the page', () => {
     await pick(page, '175580645');
     await expect(panel.getByRole('button', { name: 'Download 1 post' })).toBeEnabled();
     // Both clicks land before the button could turn itself off.
-    await panel.evaluate((root) => {
-      const buttons = [...root.querySelectorAll<HTMLButtonElement>('.selection button')];
-      buttons.find((b) => b.textContent?.trim() === 'Clear')!.click();
-      buttons.find((b) => b.textContent?.trim() === 'Download 1 post')!.click();
-    });
+    await pressAtOnce(page, ['Clear', 'Download 1 post']);
     await expect(panel.getByRole('button', { name: 'Download 0 posts' })).toBeDisabled();
     await expect(jobCards(panel)).toHaveCount(0);
     expect((await localValue(worker, 'jobs')) ?? []).toEqual([]);
@@ -1160,10 +1203,10 @@ test.describe('a creator', () => {
 
     const filters = panel.getByRole('button', { name: 'Filters' });
     await filters.click();
-    await panel.locator('input[type="date"]').nth(1).fill('2026-10-31');
+    await panel.locator('input[type="date"]').nth(1).pressSequentially('10312026');
     // Newer posts go; one without a date is not newer than anything.
     await expect(rows).toHaveCount(3);
-    await panel.locator('input[type="date"]').nth(1).fill('');
+    await panel.locator('input[type="date"]').nth(1).press('Delete');
     await panel.getByRole('checkbox', { name: 'Hide downloaded posts' }).click();
     await filters.click();
     await expect(filters).toHaveAttribute('aria-pressed', 'true');
@@ -1427,6 +1470,13 @@ test.describe('with downloads sent to the desktop app', () => {
     await expect(ui.getByText('Pawchive Downloader already has this download')).toBeVisible();
 
     await context.unroute('http://127.0.0.1:49517/v1/jobs');
+    // It took something, but did not say what: the browser must not do it, too.
+    app.failWith['/v1/jobs'] = 200;
+    await download.click();
+    await expect(ui.getByText('did not say whether it took this download')).toBeVisible();
+    await expect(jobCards(panel)).toHaveCount(0);
+    delete app.failWith['/v1/jobs'];
+
     app.running = false;
     await download.click();
     await expect(
@@ -1442,7 +1492,8 @@ test.describe('with downloads sent to the desktop app', () => {
     await unanswered(page, extensionId, ['bridge:send']);
     await panel.getByRole('checkbox', { name: 'Save post text' }).click();
     await download.click();
-    await expect(jobCards(panel)).toHaveCount(2);
+    await expect(ui.getByText('Extension context invalidated')).toBeVisible();
+    await expect(jobCards(panel)).toHaveCount(1);
   });
 
   test('a creator watched here is watched by the app too, when it can', async ({
@@ -1520,6 +1571,21 @@ test.describe('before a Kemono download', () => {
     await panel.getByRole('button', { name: 'Download 5 files' }).click();
     await expect(ui.getByText('Added 5 files to the queue')).toBeVisible();
     await expect(ui.getByRole('dialog')).toHaveCount(0);
+  });
+
+  test('the shortcut pressed twice asks once', async ({ context, worker }) => {
+    await fakeDownloads(worker);
+    await context.route(/^https:\/\/kemono\.cr\/data\//, (route) => route.abort('timedout'));
+    const { ui, panel } = await openPanel(context, KEMONO_POST_URL);
+    await expect(panel.locator('.tile')).toHaveCount(5);
+    const ask = () => tellTabs(worker, { type: 'panel:quick-download' }, 'https://kemono.cr/*');
+    await ask();
+    const dialog = ui.getByRole('dialog');
+    await expect(dialog).toBeVisible({ timeout: 15_000 });
+    await ask();
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(jobCards(panel)).toHaveCount(0);
   });
 
   test('a newer question takes the place of one left unanswered', async ({

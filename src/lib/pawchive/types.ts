@@ -30,7 +30,8 @@ export interface RawPost {
   edited?: string | null;
   file?: RawFile | null;
   attachments?: RawFile[] | null;
-  tags?: string[] | null;
+  /** One string like `{a,"b c"}` in Pawchive's post lists, else an array. */
+  tags?: string[] | string | null;
   preview_state?: string | null;
   has_full?: boolean;
   next?: string | number | null;
@@ -89,8 +90,17 @@ export interface Post {
   prevId: string | null;
   /** Listings leave out some files (without a path); the full post has them. */
   incomplete: boolean;
-  /** Links to outside file hosts (Mega, Google Drive...) found in the text. */
+  /** Listings of Kemono and Coomer have only the start of the text. */
+  partial?: boolean;
+  /**
+   * Links to outside file hosts (Mega, Google Drive...) found in the text, and
+   * the embedded video or page.
+   */
   links: string[];
+  /** What the site calls a link, where it says (an embed's subject). */
+  linkNames: Record<string, string>;
+  /** The embedded video or page itself, which the desktop app saves by name. */
+  embed: { url: string; title: string | null } | null;
   /** Archive passwords found in the text. */
   passwords: string[];
 }
@@ -170,6 +180,14 @@ export interface RelayLink {
 
 export type PageRef =
   | { kind: 'post'; service: Service; creatorId: string; postId: string }
-  | { kind: 'creator'; service: Service; creatorId: string; offset: number; query: string | null }
+  | {
+      kind: 'creator';
+      service: Service;
+      creatorId: string;
+      offset: number;
+      query: string | null;
+      /** Only posts with this tag (`?tag=`). */
+      tag: string | null;
+    }
   | { kind: 'listing'; offset: number; query: string | null; site: Site }
   | { kind: 'other' };

@@ -2,8 +2,9 @@ import { browser, type Browser } from 'wxt/browser';
 import { defineBackground } from 'wxt/utils/define-background';
 import { storage } from 'wxt/utils/storage';
 import { translate, type MessageKey, type Params } from '../lib/i18n';
+import { creatorPosts } from '../lib/jobs/creator';
 import { DownloadEngine, type DownloadState } from '../lib/jobs/engine';
-import type { Job } from '../lib/jobs/types';
+import type { Job, JobRequest } from '../lib/jobs/types';
 import { computeStats } from '../lib/jobs/plan';
 import { LogBook, type LogEntry } from '../lib/log';
 import {
@@ -19,11 +20,13 @@ import { SiteLimiter } from '../lib/net/limiter';
 import { ApiError, PawchiveClient } from '../lib/pawchive/client';
 import { AppBridge, BridgeError, EMPTY_BRIDGE, type BridgeState } from '../lib/bridge';
 import { favoriteKey, parseFavorites, type Favorite } from '../lib/favorites';
+import { GoneFiles, type GoneFile } from '../lib/gone';
 import {
   coerceFavorites,
   coerceHistory,
   coerceWatchlist,
   createBackup,
+  missingWatches,
   parseBackup,
   planRestore,
 } from '../lib/backup';
@@ -38,14 +41,23 @@ import {
 } from '../lib/settings';
 import * as db from '../lib/storage/db';
 import { lookAccent } from '../ui/looks/info';
-import { editor } from '../lib/storage/editor';
-import { loadSettings, saveSettings, watchSettings } from '../lib/storage/settings-store';
+import { editor, serial } from '../lib/storage/editor';
+import {
+  loadSettings,
+  saveSettings,
+  settingsReader,
+  watchSettings,
+} from '../lib/storage/settings-store';
 import {
   applyCheck,
   createWatchEntry,
+  findWatch,
+  lookForLatePosts,
   markSeen,
+  readOn,
   totalNew,
-  watchKey,
+  watchId,
+  watchName,
   type WatchEntry,
 } from '../lib/watch';
 import { localZipPort, offscreenZipPort, textObjectUrl } from '../lib/zip/hosts';
@@ -73,10 +85,13 @@ const favoritesItem = storage.defineItem<Favorite[]>('local:favorites', { fallba
 /** Posts opened before, newest first (read markers). */
 const readsItem = storage.defineItem<string[]>('local:reads', { fallback: [] });
 const MAX_READS = 20_000;
+/** Files no longer on the site (see lib/gone.ts). Not part of backups. */
+const goneItem = storage.defineItem<GoneFile[]>('local:gone', { fallback: [] });
 
 const editWatchlist = editor(watchItem);
 const editFavorites = editor(favoritesItem);
 const editReads = editor(readsItem);
+const goneFiles = new GoneFiles(goneItem);
 
 export default defineBackground({
   type: 'module',
@@ -140,12 +155,14 @@ export default defineBackground({
      * list (see db.presenceFrom). Files deleted since download again.
      */
     async function stillOnDisk(records: db.FileRecord[]): Promise<Set<string>> {
-      if (!records.some((r) => r.downloadId !== undefined)) {
+      if (!records.some((r) => r.downloadId !== undefined || r.zipDownloadId !== undefined)) {
         return new Set(records.map((r) => r.hash));
       }
       const look = async () => {
         const list = await browser.downloads.search({ limit: 0 });
-        return new Map(list.map((d) => [d.id, d.exists !== false] as const));
+        return new Map(
+          list.map((d) => [d.id, { there: d.exists !== false, filename: d.filename }] as const),
+        );
       };
       // Searching makes the browser check its files again (Chromium at most
       // every 10 seconds); the answer arrives a moment later, about 140 ms
@@ -160,6 +177,16 @@ export default defineBackground({
       fetch: (input, init) => fetch(input, init),
       load: async () => ({ ...EMPTY_BRIDGE, ...(await bridgeItem.getValue()) }),
       save: (state) => bridgeItem.setValue(state),
+      list: async (request) => {
+        const creator = await client
+          .getCreator(request.service, request.creatorId)
+          .catch(() => null);
+        const posts = await creatorPosts(client, request);
+        return {
+          name: creator?.name ?? request.creatorId,
+          refs: posts.map((p) => ({ service: p.service, creatorId: p.creatorId, postId: p.id })),
+        };
+      },
     });
 
     /** Runs a bridge call, turning "app closed" and similar into a result. */
@@ -174,9 +201,43 @@ export default defineBackground({
       }
     }
 
+    /**
+     * Starts a download where the settings want it: in the desktop app when
+     * downloads go to it and it runs, else here.
+     */
+    async function startDownload(
+      request: JobRequest,
+    ): Promise<{ duplicate: boolean; inApp: boolean }> {
+      if (settings.sendToApp) {
+        const sent = await viaBridge(() => bridge.send(request));
+        if (sent.ok) return { duplicate: sent.duplicate, inApp: true };
+        // It may have it all the same: then it is not for the browser, too.
+        if (sent.code === 'unsure') throw new BridgeError('unsure');
+        log.info(`The desktop app did not take a download (${sent.code})`);
+      }
+      return { duplicate: (await engine.createChecked(request)).duplicate, inApp: false };
+    }
+
+    /** What a file's server answers, asking for its first byte only. */
+    async function fileStatus(url: string): Promise<number | null> {
+      try {
+        const response = await fetch(url, {
+          headers: { Range: 'bytes=0-0' },
+          signal: AbortSignal.timeout(10_000),
+        });
+        void response.body?.cancel();
+        limiter.note(url, response.status, response.headers.get('Retry-After'));
+        return response.status;
+      } catch {
+        return null;
+      }
+    }
+
     const engine = new DownloadEngine({
       client,
       limiter,
+      gone: goneFiles,
+      statusOf: fileStatus,
       settings: () => settings,
       log: logbook.logger('engine'),
       zip: IS_FIREFOX ? localZipPort(limiter) : offscreen!,
@@ -199,6 +260,13 @@ export default defineBackground({
         async removeFile(id) {
           await browser.downloads.removeFile(id);
         },
+        async running() {
+          const list = await browser.downloads.search({ state: 'in_progress', limit: 0 });
+          // (Not a text of ours that waits in a "Save as" window.)
+          return list
+            .filter((d) => d.byExtensionId === browser.runtime.id && /^http/.test(d.url))
+            .map((d) => d.id);
+        },
         async get(id) {
           const [item] = await browser.downloads.search({ id });
           if (!item) return null;
@@ -209,12 +277,15 @@ export default defineBackground({
             totalBytes: item.totalBytes ?? 0,
             error: item.error ?? undefined,
             mime: item.mime,
+            filename: item.filename,
           };
         },
       },
       store: { load: () => jobsItem.getValue(), save: (jobs) => jobsItem.setValue(jobs) },
       history: {
         knownHashes: (hashes) => db.knownHashes(hashes, stillOnDisk),
+        wholePosts: (keys) => db.wholePosts(keys),
+        savedTexts: (keys) => db.savedTexts(keys),
         record: (files, posts) => db.recordDownloads(files, posts),
         add: async (entry) => {
           await db.addHistory(entry);
@@ -223,6 +294,10 @@ export default defineBackground({
       },
       onChange: scheduleJobsBroadcast,
       onJobFinished: (job) => notifyJob(job),
+      onUnsaved: () => {
+        broadcast({ type: 'unsaved' });
+        void notifyProblem('unsaved', 'downloads.unsaved');
+      },
     });
 
     browser.downloads.onChanged.addListener((delta) => {
@@ -234,15 +309,18 @@ export default defineBackground({
     });
     browser.downloads.onErased.addListener((id) => engine.onDownloadErased(id));
 
-    // Keep the worker alive and progress fresh while something downloads.
+    // Keep the worker alive and progress fresh while something downloads. Also
+    // while the watchlist is checked: waiting for a site that asked for a break,
+    // or does not answer, is nothing to do for the browser, which stops it then.
     let heartbeat: ReturnType<typeof setInterval> | null = null;
     function updateHeartbeat(): void {
-      if (engine.busy && !heartbeat) {
+      const busy = engine.busy || checking !== null;
+      if (busy && !heartbeat) {
         heartbeat = setInterval(() => {
           void engine.refreshProgress();
           void browser.runtime.getPlatformInfo();
         }, 1000);
-      } else if (!engine.busy && heartbeat) {
+      } else if (!busy && heartbeat) {
         clearInterval(heartbeat);
         heartbeat = null;
       }
@@ -281,6 +359,11 @@ export default defineBackground({
       }
     }
 
+    /** Something went wrong that no page may be open to say. */
+    async function notifyProblem(id: string, message: MessageKey): Promise<void> {
+      if (settings.notifications !== 'none') await notify(id, t('app.name'), t(message));
+    }
+
     function notifyJob(job: Job): void {
       const stats = computeStats(job.items);
       if (settings.notifications === 'none') return;
@@ -302,9 +385,17 @@ export default defineBackground({
       void notify(`job:${job.id}`, title, message);
     }
 
+    /**
+     * Like a message, a click or an alarm may be what woke the worker: it waits
+     * until the settings and the queue are loaded.
+     */
+    const whenReady = (run: () => void): void => void prepared().then(run);
+
     browser.notifications.onClicked.addListener((id) => {
-      void openDashboard(id.startsWith('watch') ? 'watchlist' : 'downloads');
-      void browser.notifications.clear(id);
+      whenReady(() => {
+        void openDashboard(id.startsWith('watch') ? 'watchlist' : 'downloads');
+        void browser.notifications.clear(id);
+      });
     });
 
     async function openDashboard(tab = 'downloads'): Promise<void> {
@@ -321,8 +412,8 @@ export default defineBackground({
 
     // ----------------------------------------------------------- watchlist
 
-    let checking: Promise<number> | null = null;
-    async function checkWatchlist(onlyKey?: string): Promise<number> {
+    let checking: Promise<{ found: number; failed: number }> | null = null;
+    async function checkWatchlist(onlyKey?: string): Promise<{ found: number; failed: number }> {
       if (checking) {
         // A creator just added is not in the running check: check it after.
         return onlyKey ? checking.then(() => checkWatchlist(onlyKey)) : checking;
@@ -331,30 +422,58 @@ export default defineBackground({
         // A check takes a while (one request per creator); each result is
         // applied to the entry as it is by then, so creators added, removed
         // or changed meanwhile stay as they are.
-        const targets = (await watchItem.getValue()).filter((e) => !onlyKey || e.key === onlyKey);
+        // Those checked longest ago go first: a check broken off half way goes
+        // on with the others the next time.
+        const last = (e: WatchEntry) => e.lastCheckedAt ?? 0;
+        const targets = (await watchItem.getValue())
+          .filter((e) => !onlyKey || e.key === onlyKey)
+          .sort((a, b) => last(a) - last(b));
         let found = 0;
+        let failed = 0;
         const fresh: string[] = [];
         for (const target of targets) {
-          let page: Awaited<ReturnType<typeof client.getCreatorPage>> | null = null;
+          let page: Awaited<ReturnType<typeof readOn>> | null = null;
+          let late: Awaited<ReturnType<typeof lookForLatePosts>> | undefined;
           let failure: unknown = null;
+          // An entry for a tag reads the tag's list, not the whole one. A page is
+          // read once, whoever asks for it.
+          const pages = new Map<number, ReturnType<typeof client.getCreatorPage>>();
+          const list = (offset: number) => {
+            const { service, creatorId, tag } = target;
+            const read =
+              pages.get(offset) ??
+              client.getCreatorPage(service, creatorId, offset, null, undefined, tag);
+            pages.set(offset, read);
+            return read;
+          };
           try {
-            page = await client.getCreatorPage(target.service, target.creatorId, 0);
+            const first = await list(0);
+            const found = await readOn(target, first, list);
+            late = await lookForLatePosts(target, first, {
+              updated: async () =>
+                (await client.getCreator(target.service, target.creatorId)).updated,
+              page: list,
+            });
+            if (late.error)
+              log.warn(`Could not look for late posts of ${watchName(target)}`, late.error);
+            late.posts.push(...found.late);
+            page = found;
           } catch (error) {
             failure = error;
-            log.warn(`Could not check ${target.name}`, error);
+            failed += 1;
+            log.warn(`Could not check ${watchName(target)}`, error);
           }
           let entry: WatchEntry | null = null;
           let newIds: string[] = [];
-          await editWatchlist((entries) => {
+          let autoIds: string[] = [];
+          const written = await editWatchlist((entries) => {
             const current = entries.find((e) => e.key === target.key);
             if (!current) return entries;
             if (page) {
-              const result = applyCheck(current, page);
+              const result = applyCheck(current, page.page, Date.now(), late);
               newIds = result.found.map((p) => p.id);
-              // Downloaded by itself: taken off the new posts in the same
-              // step, so a click on "download new" meanwhile cannot queue
-              // them a second time.
-              entry = current.autoDownload ? markSeen(result.entry, newIds) : result.entry;
+              autoIds = current.autoDownload ? result.auto : [];
+              entry = result.entry;
             } else {
               entry = {
                 ...current,
@@ -364,20 +483,19 @@ export default defineBackground({
             }
             const next = entry;
             return entries.map((e) => (e.key === target.key ? next : e));
-          });
+          }).catch((error) => log.warn(`Could not note the check of ${watchName(target)}`, error));
+          // (No room on the disk: the others are looked at all the same.)
+          if (!written && page) failed += 1;
           const checked = entry as WatchEntry | null;
-          if (!checked || newIds.length === 0) continue;
+          if (!written || !checked || newIds.length === 0) continue;
           found += newIds.length;
-          fresh.push(checked.name);
-          log.info(`${newIds.length} new posts from ${checked.name}`);
-          if (checked.autoDownload) {
-            await engine.create({
-              kind: 'creator',
-              service: checked.service,
-              creatorId: checked.creatorId,
-              postIds: newIds,
-            });
-          }
+          fresh.push(watchName(checked));
+          log.info(`${newIds.length} new posts from ${watchName(checked)}`);
+          // What could not be queued stays among the new posts.
+          if (autoIds.length > 0)
+            await downloadNew(checked.key, autoIds).catch((error) =>
+              log.error(`Could not download the new posts of ${watchName(checked)}`, error),
+            );
         }
         const entries = await watchItem.getValue();
         if (found > 0 && settings.notifications === 'all') {
@@ -389,12 +507,38 @@ export default defineBackground({
         }
         broadcast({ type: 'watch', newCount: totalNew(entries) });
         void updateBadge();
-        return found;
+        return { found, failed };
       })().finally(() => {
         checking = null;
+        updateHeartbeat();
       });
+      updateHeartbeat();
       return checking;
     }
+
+    const oneByOne = serial();
+    /**
+     * Downloads the new posts of a watched creator, or those of `only`, and then
+     * takes them off the new ones. Stopped in between they are still new, not
+     * lost. Two clicks (or two tabs) queue them once: one goes after the other.
+     */
+    const downloadNew = (key: string, only?: string[]) =>
+      oneByOne(async () => {
+        const entry = (await watchItem.getValue()).find((e) => e.key === key);
+        const ids = (entry?.newPosts ?? [])
+          .map((p) => p.id)
+          .filter((id) => !only || only.includes(id));
+        if (!entry || ids.length === 0) return null;
+        const started = await startDownload({
+          kind: 'creator',
+          service: entry.service,
+          creatorId: entry.creatorId,
+          ...(entry.tag ? { tag: entry.tag } : {}),
+          postIds: ids,
+        });
+        await updateWatch(key, (e) => markSeen(e, ids));
+        return started;
+      });
 
     async function updateWatch(
       key: string,
@@ -409,44 +553,60 @@ export default defineBackground({
       void updateBadge();
     }
 
-    async function addWatch(service: string, creatorId: string, name: string): Promise<WatchEntry> {
-      const key = watchKey(service, creatorId);
+    async function addWatch(
+      service: string,
+      creatorId: string,
+      name?: string,
+      tag?: string | null,
+    ): Promise<WatchEntry> {
       let existing: WatchEntry | undefined;
-      const entry = createWatchEntry(service, creatorId, name);
+      const found = name ? null : await client.getCreator(service, creatorId).catch(() => null);
+      // (One the site cannot describe goes by its id.)
+      const known = name ?? found?.name ?? creatorId;
+      const entry = createWatchEntry(service, creatorId, known, Date.now(), tag);
       await editWatchlist((entries) => {
-        existing = entries.find((e) => e.key === key);
+        existing = findWatch(entries, service, creatorId, tag);
         return existing ? entries : [...entries, entry];
       });
       if (existing) return existing;
-      log.info(`Watching ${name}`);
+      log.info(`Watching ${watchName(entry)}`);
       // Take a baseline right away so the next check can find new posts.
-      void checkWatchlist(key);
+      void checkWatchlist(entry.key);
       return entry;
     }
 
-    function scheduleWatchAlarm(): void {
-      void browser.alarms.clear(WATCH_ALARM).then(() => {
-        if (settings.watchIntervalMinutes > 0) {
-          void browser.alarms.create(WATCH_ALARM, {
-            periodInMinutes: settings.watchIntervalMinutes,
-            delayInMinutes: 1,
-          });
-        }
-      });
+    /**
+     * Keeps an alarm that has the right period: the worker starts often, and one
+     * made anew each time would fire a minute later, or never come due.
+     */
+    async function keepAlarm(name: string, periodInMinutes: number): Promise<void> {
+      if (periodInMinutes <= 0) {
+        await browser.alarms.clear(name);
+        return;
+      }
+      const set = await browser.alarms.get(name);
+      if (set?.periodInMinutes !== periodInMinutes)
+        await browser.alarms.create(name, { periodInMinutes, delayInMinutes: 1 });
     }
+
+    const scheduleWatchAlarm = (): void =>
+      void keepAlarm(WATCH_ALARM, settings.watchIntervalMinutes);
 
     // Failed files go back in the queue by themselves after a while (the
     // check runs every minute; the setting decides how long they wait).
-    void browser.alarms.create(RETRY_ALARM, { periodInMinutes: 1, delayInMinutes: 1 });
+    void keepAlarm(RETRY_ALARM, 1);
 
     browser.alarms.onAlarm.addListener((alarm) => {
-      if (alarm.name === WATCH_ALARM) void checkWatchlist();
-      if (alarm.name === RETRY_ALARM && settings.autoRetryMinutes > 0) {
-        engine.autoRetry(settings.autoRetryMinutes * 60_000, AUTO_RETRY_LIMIT);
-      }
-      // Once a minute while paired: lets the desktop app show this browser
-      // as connected (a local request, nothing leaves the computer).
-      if (alarm.name === RETRY_ALARM) void bridge.checkIn();
+      whenReady(() => {
+        if (alarm.name === WATCH_ALARM) void checkWatchlist();
+        if (alarm.name === RETRY_ALARM && settings.autoRetryMinutes > 0) {
+          engine.autoRetry(settings.autoRetryMinutes * 60_000, AUTO_RETRY_LIMIT);
+        }
+        if (alarm.name === RETRY_ALARM) void engine.endStrays();
+        // Once a minute while paired: lets the desktop app show this browser
+        // as connected (a local request, nothing leaves the computer).
+        if (alarm.name === RETRY_ALARM) void bridge.checkIn();
+      });
     });
 
     /** How the app lists this pairing: browser and extension name. */
@@ -535,32 +695,36 @@ export default defineBackground({
 
     browser.contextMenus.onClicked.addListener((info, tab) => {
       void (async () => {
+        await prepared();
         const target = parsePageUrl(info.linkUrl ?? '');
         if (info.menuItemId === 'open-panel' && tab?.id !== undefined) {
           await sendToTab(tab.id, { type: 'panel:open' });
           return;
         }
         if (target.kind === 'post' && info.menuItemId === 'download-post-link') {
-          await engine.create({
+          await startDownload({
             kind: 'refs',
             refs: [{ service: target.service, creatorId: target.creatorId, postId: target.postId }],
           });
           return;
         }
-        if (target.kind !== 'creator') return;
+        // (These two are there on the link of a post, too: its creator is meant.)
+        if (target.kind !== 'creator' && target.kind !== 'post') return;
+        const tag = target.kind === 'creator' ? target.tag : undefined;
         if (info.menuItemId === 'download-creator-link') {
-          await engine.create({
+          await startDownload({
             kind: 'creator',
             service: target.service,
             creatorId: target.creatorId,
+            ...(tag ? { tag } : {}),
           });
         } else if (info.menuItemId === 'watch-creator-link') {
-          const creator = await client
-            .getCreator(target.service, target.creatorId)
-            .catch(() => null);
-          await addWatch(target.service, target.creatorId, creator?.name ?? target.creatorId);
+          await addWatch(target.service, target.creatorId, undefined, tag);
         }
-      })().catch((error) => log.error('Context menu action failed', error));
+      })().catch((error) => {
+        log.error('Context menu action failed', error);
+        if (error instanceof BridgeError) void notifyProblem('unsure', 'bridge.unsure');
+      });
     });
 
     async function sendToTab(tabId: number, message: TabMessage): Promise<void> {
@@ -570,10 +734,12 @@ export default defineBackground({
     }
 
     browser.commands.onCommand.addListener((command) => {
-      void browser.tabs.query({ active: true, currentWindow: true }).then(([tab]) => {
-        if (tab?.id === undefined) return;
-        if (command === 'toggle-panel') void sendToTab(tab.id, { type: 'panel:toggle' });
-        if (command === 'download-page') void sendToTab(tab.id, { type: 'panel:quick-download' });
+      whenReady(() => {
+        void browser.tabs.query({ active: true, currentWindow: true }).then(([tab]) => {
+          if (tab?.id === undefined) return;
+          if (command === 'toggle-panel') void sendToTab(tab.id, { type: 'panel:toggle' });
+          if (command === 'download-page') void sendToTab(tab.id, { type: 'panel:quick-download' });
+        });
       });
     });
 
@@ -584,6 +750,7 @@ export default defineBackground({
     ) => Promise<BackgroundApi[K]['res']>;
     const handlers: { [K in keyof BackgroundApi]: Handler<K> } = {
       'jobs:create': ({ request }) => engine.createChecked(request),
+      'jobs:start': ({ request }) => startDownload(request),
       'jobs:action': async ({ jobId, action }) => {
         await engine.act(jobId, action);
         return null;
@@ -616,16 +783,32 @@ export default defineBackground({
       'history:requeue': async ({ id }) => {
         const entry = (await db.listHistory()).find((h) => h.id === id);
         if (!entry || entry.refs.length === 0) return null;
-        return engine.createChecked({
+        return startDownload({
           kind: 'refs',
           title: entry.title,
           creator: entry.creator,
           refs: entry.refs,
-          options: { mode: entry.mode, skipDownloaded: false },
+          ...(entry.picks ? { picks: entry.picks } : {}),
+          // What was asked for then, and again even what is there already.
+          options: { ...entry.asked, mode: entry.mode, skipDownloaded: false, askAgain: true },
         });
       },
+      // The panel on the site cannot use the downloads API itself.
+      'links:save': async ({ name, text }) => {
+        const file = await textObjectUrl(text, 'text/plain');
+        try {
+          await browser.downloads.download({
+            url: file.url,
+            filename: name,
+            conflictAction: 'uniquify',
+          });
+        } finally {
+          file.revoke();
+        }
+        return null;
+      },
       'watch:list': () => watchItem.getValue(),
-      'watch:add': ({ service, creatorId, name }) => addWatch(service, creatorId, name),
+      'watch:add': ({ service, creatorId, name, tag }) => addWatch(service, creatorId, name, tag),
       'watch:remove': async ({ key }) => {
         await updateWatch(key, () => null);
         return null;
@@ -634,28 +817,8 @@ export default defineBackground({
         await updateWatch(key, (e) => ({ ...e, ...patch }));
         return null;
       },
-      'watch:check': async ({ key }) => ({ found: await checkWatchlist(key) }),
-      'watch:download-new': async ({ key }) => {
-        // The posts are taken off the new ones in the same step they are
-        // read, so two clicks (or two tabs) queue them once. Posts found
-        // meanwhile stay new.
-        let entry: WatchEntry | undefined;
-        let queued: string[] = [];
-        await updateWatch(key, (e) => {
-          entry = e;
-          queued = e.newPosts.map((p) => p.id);
-          return markSeen(e, queued);
-        });
-        const claimed = entry as WatchEntry | undefined;
-        if (!claimed || queued.length === 0) return null;
-        const jobId = await engine.create({
-          kind: 'creator',
-          service: claimed.service,
-          creatorId: claimed.creatorId,
-          postIds: queued,
-        });
-        return { jobId };
-      },
+      'watch:check': ({ key }) => checkWatchlist(key),
+      'watch:download-new': ({ key }) => downloadNew(key),
       'watch:mark-seen': async ({ key, ids }) => {
         const entries = await watchItem.getValue();
         for (const entry of entries)
@@ -664,24 +827,35 @@ export default defineBackground({
       },
       'watch:import': async ({ lines }) => {
         let added = 0;
-        const existing = new Set((await watchItem.getValue()).map((e) => e.key));
+        const failures: unknown[] = [];
+        const existing = new Set(
+          (await watchItem.getValue()).map((e) => watchId(e.service, e.creatorId, e.tag)),
+        );
         for (const line of lines) {
           const ref = parsePageUrl(line.trim());
           if (ref.kind !== 'creator' && ref.kind !== 'post') continue;
-          if (existing.has(watchKey(ref.service, ref.creatorId))) continue;
-          let name = ref.creatorId;
+          const tag = ref.kind === 'creator' ? ref.tag : null;
+          if (existing.has(watchId(ref.service, ref.creatorId, tag))) continue;
+          let name;
           try {
             name = (await client.getCreator(ref.service, ref.creatorId)).name;
           } catch (error) {
             // A creator the site does not know is no creator to watch. One
-            // that could not be looked up (offline) is kept under its id.
-            if (error instanceof ApiError && error.notFound) continue;
+            // that could not be looked up would have its id for a name, for
+            // good.
+            if (!(error instanceof ApiError && error.notFound)) failures.push(error);
+            continue;
           }
-          await addWatch(ref.service, ref.creatorId, name);
-          existing.add(watchKey(ref.service, ref.creatorId));
+          await addWatch(ref.service, ref.creatorId, name, tag);
+          existing.add(watchId(ref.service, ref.creatorId, tag));
           added += 1;
         }
-        return { added };
+        const [first] = failures;
+        return {
+          added,
+          failed: failures.length,
+          ...(first ? { error: (first as Error).message } : {}),
+        };
       },
       'media:check': async ({ url }) => checkMedia(url),
       'reads:mark': async ({ key }) => {
@@ -716,7 +890,10 @@ export default defineBackground({
           const add = extra.filter((x) => !have.has(x.key));
           return add.length ? [...list, ...add] : list;
         };
-        await editWatchlist((list) => addMissing(list, backup.watchlist));
+        await editWatchlist((list) => {
+          const add = missingWatches(list, backup.watchlist);
+          return add.length ? [...list, ...add] : list;
+        });
         await editFavorites((list) => addMissing(list, backup.favorites));
         for (const entry of plan.newHistory) await db.addHistory(entry);
         await editReads((reads) => {
@@ -736,6 +913,7 @@ export default defineBackground({
           favorite.service,
           favorite.creatorId,
           favorite.postId,
+          favorite.tag,
         );
         let on = false;
         await editFavorites((list) => {
@@ -749,6 +927,16 @@ export default defineBackground({
       'favorites:remove': async ({ keys }) => {
         const drop = new Set(keys);
         await editFavorites((list) => list.filter((f) => !drop.has(f.key)));
+        return null;
+      },
+      'favorites:restore': async ({ favorite, at }) => {
+        await editFavorites((list) => {
+          const rest = list.filter((f) => f.key !== favorite.key);
+          // The newest come first; those of one import share their time.
+          const newer = rest.filter((f) => f.addedAt > favorite.addedAt).length;
+          const same = rest.filter((f) => f.addedAt === favorite.addedAt).length;
+          return rest.toSpliced(Math.min(Math.max(at, newer), newer + same), 0, favorite);
+        });
         return null;
       },
       'favorites:update': async ({ key, title, note }) => {
@@ -808,8 +996,8 @@ export default defineBackground({
         await bridge.act(jobId, action);
         return null;
       },
-      'bridge:watch': async ({ service, creatorId, name }) =>
-        viaBridge(async () => ({ added: await bridge.watch(service, creatorId, name) })),
+      'bridge:watch': async ({ service, creatorId, name, tag }) =>
+        viaBridge(async () => ({ added: await bridge.watch(service, creatorId, name, tag) })),
       'logs:list': async () => logbook.list(),
       'logs:clear': async () => {
         logbook.clear();
@@ -851,7 +1039,7 @@ export default defineBackground({
       // Only the handlers above: not `constructor` or `toString` of the object.
       if (typeof request?.type !== 'string' || !Object.hasOwn(handlers, request.type)) return false;
       const handler = handlers[request.type as keyof BackgroundApi] as Handler<keyof BackgroundApi>;
-      void ready
+      void prepared()
         .then(() => handler(request as never))
         .then(
           (data) => sendResponse({ ok: true, data } satisfies Reply<unknown>),
@@ -870,7 +1058,7 @@ export default defineBackground({
       if (port.name !== LIVE_PORT) return;
       ports.add(port);
       port.onDisconnect.addListener(() => ports.delete(port));
-      void ready.then(async () => {
+      void prepared().then(async () => {
         port.postMessage({ type: 'jobs', jobs: engine.list() } satisfies LiveEvent);
         port.postMessage({
           type: 'watch',
@@ -887,31 +1075,35 @@ export default defineBackground({
 
     function applySettings(next: Settings): void {
       const languageChanged = next.language !== settings.language;
-      settings = next;
-      logbook.level = next.logLevel;
-      limiter.configure({ minIntervalMs: next.requestIntervalMs });
+      takeSettings(next);
       if (languageChanged) void buildMenus();
       scheduleWatchAlarm();
       engine.pump();
     }
 
+    // (Until they could be read, the defaults hold, but not for the schedule.)
+    const readSettings = settingsReader(applySettings, log);
     let started = false;
     let changedWhileStarting = false;
+    function takeSettings(next: Settings): void {
+      settings = next;
+      logbook.level = next.logLevel;
+      limiter.configure({ minIntervalMs: next.requestIntervalMs });
+    }
+    /** A step that fails is no reason to go without the others, least of all the queue. */
+    const attempt = (what: string, step: () => Promise<unknown>) =>
+      step().catch((error) => log.error(`Could not ${what}`, error));
     const ready = (async () => {
-      settings = await loadSettings();
+      await readSettings();
       // Listen at once: a change saved while the rest of startup runs would
       // otherwise go unseen until the next one. Until then only the settings
       // are taken; the steps below read them.
       watchSettings((next) => {
         if (started) return applySettings(next);
         changedWhileStarting = true;
-        settings = next;
-        logbook.level = next.logLevel;
-        limiter.configure({ minIntervalMs: next.requestIntervalMs });
+        takeSettings(next);
       });
-      logbook.level = settings.logLevel;
-      limiter.configure({ minIntervalMs: settings.requestIntervalMs });
-      logbook.restore(await logsItem.getValue());
+      await attempt('read the log', async () => logbook.restore(await logsItem.getValue()));
       // Entries an older version took from a damaged backup could break the
       // pages: rebuilt or dropped once. Sound lists are left as they are.
       const heal =
@@ -920,10 +1112,9 @@ export default defineBackground({
           const healed = coerce(list);
           return JSON.stringify(healed) === JSON.stringify(list) ? list : healed;
         };
-      await editWatchlist(heal(coerceWatchlist)).catch(() => undefined);
-      await editFavorites(heal(coerceFavorites)).catch(() => undefined);
-      await buildMenus();
-      scheduleWatchAlarm();
+      await attempt('read the watchlist', () => editWatchlist(heal(coerceWatchlist)));
+      await attempt('read the favorites', () => editFavorites(heal(coerceFavorites)));
+      await attempt('make the menus', buildMenus);
       await engine.init();
       started = true;
       if (changedWhileStarting) {
@@ -935,6 +1126,11 @@ export default defineBackground({
       void updateBadge();
       updateHeartbeat();
       log.debug('Background ready');
-    })().catch((error) => log.error('Startup failed', error));
+    })();
+    /** Ready, and with the user's settings: read again where the start could not. */
+    const prepared = async (): Promise<void> => {
+      await ready;
+      await readSettings();
+    };
   },
 });

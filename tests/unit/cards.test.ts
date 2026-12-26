@@ -149,8 +149,7 @@ describe('card marks', () => {
     cards.scan();
     const stop = cards.observe();
     addCards(['2']);
-    await settle();
-    expect(page.cards.map((c) => c.postId)).toEqual(['1', '2']);
+    await vi.waitFor(() => expect(page.cards.map((c) => c.postId)).toEqual(['1', '2']));
     expect(cardsEl()[1]!.querySelectorAll('.pdl-card-check')).toHaveLength(1);
     stop();
     cards.destroy();
@@ -179,14 +178,13 @@ describe('card marks', () => {
     const stop = fresh.observe();
     const rev = page.cardsRev;
     old.destroy();
-    await settle();
+    // The old marks went with the old instance; the new one is told to mark.
+    await vi.waitFor(() => expect(page.cardsRev).toBe(rev + 1));
     expect(document.getElementById('pdl-card-style')).not.toBeNull();
     for (const card of cardsEl()) {
       expect(card.classList.contains('pdl-card')).toBe(true);
       expect(card.querySelectorAll(':scope > .pdl-card-check')).toHaveLength(1);
     }
-    // The old marks went with the old instance; the new one is told to mark.
-    expect(page.cardsRev).toBe(rev + 1);
     await fresh.markDownloaded(true, 'Saved');
     for (const card of cardsEl()) expect(marks(card)).toHaveLength(1);
     stop();

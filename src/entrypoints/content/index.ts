@@ -3,7 +3,7 @@ import { browser } from 'wxt/browser';
 import { defineContentScript } from 'wxt/utils/define-content-script';
 import { createShadowRootUi } from 'wxt/utils/content-script-ui/shadow-root';
 import type { TabMessage } from '../../lib/messages';
-import { HOST } from '../../lib/shield';
+import { byHand, HOST } from '../../lib/shield';
 import { installFonts } from '../../ui/styles/fonts';
 import { startApp } from '../../ui/state/app.svelte';
 import { page, setUrl } from './page.svelte';
@@ -54,6 +54,18 @@ export default defineContentScript({
       },
     });
     ui.mount();
+    // The panel is for the person at the screen: the site's own scripts can
+    // reach into it, but not press or type anything there.
+    for (const type of ['click', 'keydown', 'input', 'change'])
+      ui.shadow.addEventListener(
+        type,
+        (event) => {
+          if (byHand(event)) return;
+          event.preventDefault();
+          event.stopImmediatePropagation();
+        },
+        { capture: true },
+      );
 
     // The site is mostly server rendered, but follow history changes too.
     // The event also tells of links that only download a file, and comes before

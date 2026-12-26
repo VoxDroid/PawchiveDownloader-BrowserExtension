@@ -37,12 +37,9 @@
 
   let input = $state<HTMLInputElement>();
 
-  // As if the text had been erased by hand.
-  function clear() {
-    input!.value = '';
-    input!.dispatchEvent(new Event('input', { bubbles: true }));
-    input!.dispatchEvent(new Event('change', { bubbles: true }));
-  }
+  // As if the text had been erased by hand. (An event made here would be taken
+  // for one of the site's scripts, see entrypoints/content.)
+  const clear = () => (value = '');
 
   function onKey(event: KeyboardEvent) {
     // Escape empties a search first; only then it means what is around it.

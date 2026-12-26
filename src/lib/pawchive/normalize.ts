@@ -1,6 +1,6 @@
-import { fileHostLinks, findPasswords } from './links';
+import { fileHostLinks, findPasswords, linkAddress } from './links';
 import { qualify, siteFromUrl, type Site } from './sites';
-import { decodeEntities, htmlToText } from './text';
+import { decodeEntities, htmlToText, tags } from './text';
 import type {
   Announcement,
   Comment,
@@ -92,6 +92,39 @@ const dateOf = (value: unknown): string | null => text(value).trim() || null;
 
 const listOf = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
 
+/**
+ * A post's tags. A single post has an array; Pawchive's post lists write the
+ * same as one piece of text, the way its database does: `{promo,"New Patch"}`.
+ */
+export function tagsOf(value: unknown): string[] {
+  if (Array.isArray(value))
+    return value.filter((t): t is string => typeof t === 'string' && t !== '');
+  if (typeof value !== 'string' || value === '') return [];
+  if (!value.startsWith('{') || !value.endsWith('}')) return [value];
+  const inner = value.slice(1, -1);
+  const tags: string[] = [];
+  let tag = '';
+  let quoted = false;
+  let inQuotes = false;
+  const take = () => {
+    // Without quotes, NULL means there is none.
+    if (tag && (quoted || tag !== 'NULL')) tags.push(tag);
+    tag = '';
+    quoted = false;
+  };
+  for (let i = 0; i < inner.length; i++) {
+    const c = inner.charAt(i);
+    if (c === '\\') tag += inner.charAt(++i);
+    else if (c === '"') {
+      inQuotes = !inQuotes;
+      quoted = true;
+    } else if (c === ',' && !inQuotes) take();
+    else tag += c;
+  }
+  take();
+  return tags;
+}
+
 function record(value: unknown): Record<string, unknown> | null {
   return value && typeof value === 'object' && !Array.isArray(value)
     ? (value as Record<string, unknown>)
@@ -116,6 +149,19 @@ function rawFile(value: unknown): RawFile | null {
     server: text(raw.server) || undefined,
     preview_only: raw.preview_only === true,
   };
+}
+
+/**
+ * A post's embedded video or page: its address when it is `http(s)`, and its
+ * subject. Every part may be missing or anything else.
+ */
+function embedOf(value: unknown): { url: string; name: string } | null {
+  const raw = record(value);
+  if (!raw || typeof raw.url !== 'string' || raw.url.length > 2000) return null;
+  const url = linkAddress(raw.url);
+  if (!url) return null;
+  const name = typeof raw.subject === 'string' ? raw.subject : '';
+  return { url, name: name.replace(/\s+/g, ' ').trim().slice(0, 200) };
 }
 
 export function extensionOf(name: string): string {
@@ -149,7 +195,7 @@ function buildFile(site: Site, raw: RawFile, role: FileRole, index: number): Pos
   };
 }
 
-const IMG_SRC_RE = /<img\b[^>]*?\bsrc\s*=\s*(["'])(.*?)\1/gi;
+const SRC_ATTR_RE = /\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)')/i;
 
 /**
  * Images embedded in the post body that live on the site's own servers. On
@@ -158,8 +204,9 @@ const IMG_SRC_RE = /<img\b[^>]*?\bsrc\s*=\s*(["'])(.*?)\1/gi;
  */
 export function inlineImages(contentHtml: string, site: Site = 'pawchive'): RawFile[] {
   const found: RawFile[] = [];
-  for (const match of contentHtml.matchAll(IMG_SRC_RE)) {
-    const src = decodeEntities(match[2] as string).trim();
+  for (const tag of tags(contentHtml, 'img')) {
+    const match = SRC_ATTR_RE.exec(tag.attrs);
+    const src = decodeEntities(match?.[1] ?? match?.[2] ?? '').trim();
     if (!src) continue;
     if (src.startsWith('/data/') || src.startsWith('/')) {
       if (!hashFromPath(src)) continue;
@@ -192,6 +239,9 @@ export function normalizePost(raw: RawPost, site: Site = 'pawchive'): Post {
   const creatorId = idOf(raw.user) as string;
   const service = qualify(site, raw.service);
   const contentHtml = text(raw.content) || text(raw.substring);
+  // A list of Kemono or Coomer gives the first 50 characters as `substring`;
+  // a shorter one is all there is.
+  const partial = raw.content === undefined && text(raw.substring).length >= 50;
   const attachments = listOf(raw.attachments);
   const candidates: Array<[RawFile, FileRole]> = [];
   const main = rawFile(raw.file);
@@ -213,6 +263,9 @@ export function normalizePost(raw: RawPost, site: Site = 'pawchive'): Post {
     files.push(file);
   }
 
+  const embed = embedOf(raw.embed);
+  const links = fileHostLinks(contentHtml, embed?.url);
+
   return {
     id,
     service,
@@ -222,13 +275,16 @@ export function normalizePost(raw: RawPost, site: Site = 'pawchive'): Post {
     published: dateOf(raw.published),
     added: dateOf(raw.added),
     edited: dateOf(raw.edited),
-    tags: [...new Set(listOf(raw.tags).filter((t): t is string => typeof t === 'string'))],
+    tags: [...new Set(tagsOf(raw.tags))],
     files,
     url: pageUrls.post(service, creatorId, id),
     nextId: idOf(raw.next),
     prevId: idOf(raw.prev),
     incomplete: attachments.some((a) => !rawFile(a)),
-    links: fileHostLinks(contentHtml),
+    ...(partial ? { partial } : {}),
+    links,
+    linkNames: embed?.name && links.includes(embed.url) ? { [embed.url]: embed.name } : {},
+    embed: embed && { url: embed.url, title: embed.name || null },
     passwords: findPasswords(contentHtml),
   };
 }

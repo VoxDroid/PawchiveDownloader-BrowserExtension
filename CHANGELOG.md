@@ -6,6 +6,180 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-26
+
+### Added
+
+- **Tag links.** A creator's address with `?tag=` means only the posts with
+  that tag: they are what is listed, counted and downloaded, from the panel,
+  the popup, the right-click menu and your favorites. The panel names the tag
+  and offers all posts instead. A desktop app older than 2.5.0 is handed the
+  tag's posts one by one, so it does not take everything.
+- **Follow a tag.** Watching from a tag page or a tag link follows that tag
+  only: new posts with it are found, listed as `Name #tag` and downloaded. In
+  the panel, Watch follows what is shown, so with "Take all posts" pressed it
+  is the whole creator. One creator can be followed whole and by tags side by
+  side. With "Send downloads to the app" on, Watch in the panel lets the
+  desktop app follow the tag too, from its version 2.5.0 on.
+- **Save file links.** For another download manager: at a post (the picked
+  files) and in a creator's list (the picked posts), a text file with the
+  address of each file, one a line. Preview-only files have no lasting address,
+  so they are left out and counted.
+- **Files that are gone are not asked for again.** When a file's server says it
+  does not have it, later downloads skip it for 7 days as "No longer on the
+  site", and take its thumbnail where that is allowed in the settings. Retry,
+  "Download again" from the history and unticking "Skip already downloaded" ask
+  again.
+- The video or page a post embeds is listed with its outside links and saved
+  to `links.txt`, once. The desktop app gets it too, from its version 2.5.0 on.
+
+### Changed
+
+- The keyboard shortcuts are now `Alt+Shift+O` for the panel and `Alt+Shift+S`
+  to download the open post. Chrome 160 keeps the old ones for itself, so they
+  would do nothing there. In Firefox the second stays `Alt+Shift+A`, as the new
+  one opens a menu there. Any others can be set in the browser's settings.
+- Preview-only files, which are only there for a limited time, are downloaded
+  before other files waiting in the queue. Downloads under way are left alone.
+
+### Fixed
+
+- Tags are read from a creator's post list, where Pawchive writes them as one
+  piece of text, so `post.json` of posts downloaded from a list has them.
+- **Send downloads to the app** counts everywhere: the popup, the right-click
+  menu, favorites and new posts of the watchlist went to the browser before,
+  whatever the setting said.
+- Watching from the popup keeps the creator's name. On Kemono and Coomer it
+  took the title of the page, and from a post the creator's number.
+- All files of a post go into one folder, and its text, links and comments
+  beside them. With a long title or a long name of the creator there was a
+  second, shortened folder. Names that are short enough stay as they were.
+- A folder template written with backslashes (`Pawchive\{creator}\{title}`)
+  works for ZIPs and announcements, too. They ended up loose in the downloads
+  folder.
+- The watchlist shows names whole where there is room for them.
+- In the right-click menu of a post's link, "Download all posts from this
+  creator" and "Watch this creator" did nothing. They take the post's creator.
+- After a failed check of a watched creator, an old post that moved up the page
+  is not taken for a new one.
+- A download cancelled while its posts were still being looked up fetches all of
+  them when it is tried again.
+- What went wrong is said in plain words everywhere, in your language. Some
+  failures said nothing at all, and "Check all now" said "No new posts" when no
+  creator could be checked.
+- "Also forget which files I downloaded" no longer stays ticked after "Cancel", and the
+  keyboard gets to it.
+- The popup shows both queues, the browser's and the desktop app's, however
+  long they are. Several downloads in the app pushed the browser's own out.
+- **Phones and large text**: long names, titles and buttons stay on the screen
+  in the history, the favorites, the panel and the popup, and dialogs scroll in
+  a low window.
+- "Clear history" could not be read in the light themes, nor in any with the
+  pointer on it. Times like "now" go on, and the bar of something that takes
+  its time moves.
+- "Reload posts" says when it fails, and a creator without posts says so.
+- For keyboards and screen readers: the boxes on the site's posts name their
+  post and say whether it is picked, a button keeps the keyboard's place while
+  it works, and themes and accents say which is chosen.
+- The watchlist finds posts Pawchive adds late, under an older date than posts
+  already there. When a creator with more than one page of posts changes, up to
+  four further pages are read, at most once a day. With automatic downloads
+  on, more than 25 posts found that way at once (a back catalogue imported in
+  one go) are listed as new without being downloaded by themselves.
+- On Kemono and Coomer, downloading a creator or selected posts saves the
+  whole post: the text, its links, passwords and pictures. Their lists only
+  have the first words, and that was all there was.
+- A post that cannot be loaded is shown in its download as failed, with the
+  reason, and Retry loads it. Before, it could be left out without a word, or
+  saved with only the first words of its text.
+- A thumbnail that stands in for a file no longer marks the file itself as
+  downloaded.
+- A post counts as downloaded only when all of its files were saved.
+- Files of a ZIP you deleted are downloaded again, and saving a file into a
+  ZIP no longer forgets where it was saved by itself.
+- A ZIP is no longer saved with only the post's text in it when the server or
+  the connection was down. It fails, and Retry fills it. The text is still
+  saved when the files themselves are gone from the site.
+- "Download again" in the history takes the files you picked, with the choices
+  made for that download, not everything in the posts.
+- A preview-only file never gets another file of the same name, and one too
+  large for a ZIP can still be fetched after its link has expired.
+- A download whose files were all cancelled is shown as cancelled, not as
+  done. In Firefox, cancelling "Save as" no longer opens it again and again.
+- A download queued just before the browser closed is no longer lost.
+- A right-click menu entry, shortcut or notification that woke the extension
+  waits until it has loaded, so the download is kept and uses your settings.
+- The watchlist is checked as often as you set it, not again each time the
+  extension wakes up.
+- Deleting a post no longer makes an old post of a watched creator show as new.
+- Very long or unusual post texts no longer freeze the extension.
+- Sending many selected posts to the desktop app no longer fails.
+- A post saved as a web page (`content.html`) cannot run anything when opened,
+  nor sign in to somebody's network folder on Windows.
+- Looking up a creator on Kemono or Coomer says how far it is ("Reading post 12
+  of 300"), and goes on where it was after a break or a restart. When the site
+  is down it says so soon, instead of asking for every post.
+- "Download again" in the history follows "Send downloads to the app", too.
+- The site's own scripts can no longer press buttons in the panel.
+- Titles that begin like a formula stay text in the table of the history.
+- "Removed from favorites" has an "Undo", which brings the note back, too.
+- A queue that cannot be read when the browser starts is read again, not
+  replaced by an empty one. The same when it was the settings or the log that
+  could not be read. When the queue cannot be saved, because the disk is full,
+  you are told.
+- The automatic check of the watchlist goes through all of it, also when a site
+  asks for a break or does not answer. The browser could stop it half way, and
+  the creators behind were never checked. Those checked longest ago go first.
+- On Kemono and Coomer, more than 50 new posts of a creator since the last check
+  are all found (up to 500), not only the first 50.
+- New posts you download from the watchlist stay new until they are in the
+  queue. Closing the browser in between lost them.
+- Finished downloads that you, or another extension, take off the browser's
+  list right away count as saved, not as cancelled.
+- The text and links of a post are saved when they are still missing, also
+  where all its files are there: because they failed, or you turned them on
+  later.
+- A post queued by itself and with its creator is saved once, not twice.
+- When the desktop app does not say whether it took a download, you are told to
+  look there, and the browser does not download it as well. The app has more
+  time to answer, too.
+- Another program that answers in place of the desktop app, and never ends its
+  answer, no longer holds up every download.
+- One site asking for a break no longer holds up the files of the others.
+- A creator that could not be looked up is tried again by itself later, as
+  failed files are.
+- A ZIP is split at your size limit also when the server does not say how large
+  the files are.
+- Setting the clock back no longer keeps files waiting.
+- Cancel and Pause make room for the next download at once. While a file server
+  did not answer, a cancelled file kept its place for minutes.
+- With the desktop app only closed, Settings keeps "Send downloads to the app"
+  and "Unpair", and no longer asks for a new code.
+- Titles and names that are cut off are shown in full when you point at them.
+- The popular posts are a list to pick from like any other, the panel names the
+  site you are on, and a single favorite is a "Post".
+- Outside links are read as the desktop app reads them: with an apostrophe or
+  brackets in the address, without a word that follows the link, and a Google
+  document once, however it is linked. Addresses in your home network are left
+  out.
+- Favorites and watched creators are kept however many there are. Those over
+  20,000 and 5,000 were dropped.
+- When the browser closes the extension's database by itself, the history and
+  the marks of downloaded posts work again without a restart.
+- A post of which only some files or thumbnails were saved no longer counts as
+  downloaded, and pictures missing from a post are found when it is downloaded
+  again.
+- The watchlist no longer misses a post that came while the site could not be
+  reached.
+- A damaged backup file no longer stops the import with an error.
+- The log shows its times the way your language writes them.
+- With the desktop app 2.5.0 or later, the pairing is only sent to the app it
+  belongs to, and another program on this computer cannot end it. When a second
+  program answers as the app, no pairing code is sent, and it says so. A browser
+  removed in the app can be paired again at once.
+- Restoring a backup or a settings file keeps the settings it does not name, and
+  a backup with impossible dates no longer breaks the history.
+
 ## [1.3.0] - 2026-12-24
 
 ### Added
@@ -359,7 +533,8 @@ history start fresh.
 - Request pacing that follows Pawchive's rules: at most five downloads at
   once, one new request per second, and shared cooldowns on rate limits.
 
-[Unreleased]: https://github.com/VoxDroid/PawchiveDownloader-BrowserExtension/compare/v1.3.0...HEAD
+[Unreleased]: https://github.com/VoxDroid/PawchiveDownloader-BrowserExtension/compare/v1.4.0...HEAD
+[1.4.0]: https://github.com/VoxDroid/PawchiveDownloader-BrowserExtension/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/VoxDroid/PawchiveDownloader-BrowserExtension/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/VoxDroid/PawchiveDownloader-BrowserExtension/compare/v1.1.2...v1.2.0
 [1.1.2]: https://github.com/VoxDroid/PawchiveDownloader-BrowserExtension/compare/v1.1.1...v1.1.2

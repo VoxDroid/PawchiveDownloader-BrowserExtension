@@ -52,6 +52,7 @@ describe('parsePageUrl', () => {
       creatorId: '2581747',
       offset: 100,
       query: 'mod',
+      tag: null,
     });
   });
 
@@ -66,6 +67,8 @@ describe('parsePageUrl', () => {
       query: 'test',
       site: 'pawchive',
     });
+    expect(parsePageUrl('https://kemono.cr/posts/popular?period=week').kind).toBe('listing');
+    expect(parsePageUrl('https://kemono.cr/posts/other').kind).toBe('other');
   });
 
   it('ignores other hosts and pages', () => {

@@ -4,7 +4,8 @@
  * files there instead of attaching them. A port of the desktop app's
  * `links.rs`, so both find exactly the same links.
  */
-import { htmlToText } from './text';
+import { isPublicHost } from '../net/address';
+import { htmlToText, trimTail } from './text';
 
 /** Hosts that serve downloads. Matched against the end of the host name. */
 const FILE_HOSTS: readonly string[] = [
@@ -59,6 +60,16 @@ const FILE_HOSTS: readonly string[] = [
 /** Domains with numbered or changing top-level names (bunkr.si, bunkr.cr...). */
 const FILE_HOST_NAMES: readonly string[] = ['bunkr', 'bunkrr'];
 
+/** A document written in Google Docs, Sheets or Slides: its kind and its id. */
+const GOOGLE_DOC_RE =
+  /^https?:\/\/docs\.google\.com\/(document|spreadsheets|presentation)\/(?:u\/\d+\/)?d\/([\w-]{10,})/;
+
+/** What a link leads to: the same document whatever is asked about it. */
+function target(url: URL): string {
+  const document = GOOGLE_DOC_RE.exec(url.href);
+  return document ? `${document[1]}/${document[2]}` : url.href;
+}
+
 /** Hosts the desktop app downloads from itself; the rest are only listed. */
 export const APP_DOWNLOADABLE_HOSTS: readonly string[] = [
   'mega.nz',
@@ -73,7 +84,7 @@ export const APP_DOWNLOADABLE_HOSTS: readonly string[] = [
   'mediafire.com',
 ];
 
-const HREF_RE = /href\s*=\s*["']([^"']+)["']/gi;
+const HREF_RE = /href\s*=\s*(?:"([^"]+)"|'([^']+)')/gi;
 const URL_RE = /\bhttps?:\/\/[^\s<>"'\])]+/gi;
 /**
  * "Password: abc", "pass：abc", "PW=abc", "パスワード：abc", "密码：abc". A
@@ -90,12 +101,15 @@ function hostMatches(host: string, list: readonly string[]): boolean {
 function isFileHost(url: URL): boolean {
   const host = url.hostname.replace(/^www\./, '').toLowerCase();
   if (hostMatches(host, FILE_HOSTS)) {
-    // Google Docs pages are documents, not downloads, unless shared files.
-    return host !== 'docs.google.com' || url.pathname.includes('/file/');
+    // (A form or a drawing is no download.)
+    return (
+      host !== 'docs.google.com' || url.pathname.includes('/file/') || GOOGLE_DOC_RE.test(url.href)
+    );
   }
   const labels = host.split('.');
   const name = labels[labels.length - 2];
-  return name !== undefined && FILE_HOST_NAMES.includes(name);
+  // (Not `bunkr.local`, which is somebody's home network.)
+  return name !== undefined && FILE_HOST_NAMES.includes(name) && isPublicHost(url);
 }
 
 /** True when the desktop app can download the link itself. */
@@ -109,10 +123,8 @@ export function appCanDownload(link: string): boolean {
 }
 
 function clean(raw: string): URL | null {
-  const text = raw
-    .trim()
-    .replace(/&amp;/g, '&')
-    .replace(/[.,;:!?>]+$/, '');
+  // The punctuation of the sentence around it is not part of the address.
+  const text = trimTail(raw.trim().replace(/&amp;/g, '&'), /[.,;:!?>]/);
   try {
     const url = new URL(text);
     return url.protocol === 'http:' || url.protocol === 'https:' ? url : null;
@@ -126,8 +138,10 @@ function clean(raw: string): URL | null {
  * space ("mega.nz/file/ID #KEY") or label it ("Key: KEY"). 22 characters for
  * a folder, 43 for a file. Same rule as the desktop app.
  */
+// Spaces and colons before the label and behind it are two runs that only a
+// label or a `=` divides: a text of spaces is not tried every way apart.
 const MEGA_KEY_AFTER_RE =
-  /^[\s:：]*(?:(?:decryption\s+)?key|キー|復号キー|密钥|密鑰|키)?[\s:：=]*[#!]?([A-Za-z0-9_-]{43}|[A-Za-z0-9_-]{22})(?:[^A-Za-z0-9_-]|$)/i;
+  /^[\s:：]*(?:(?:(?:decryption\s+)?key|キー|復号キー|密钥|密鑰|키)[\s:：=]*|=[\s:：=]*)?[#!]?([A-Za-z0-9_-]{43}|[A-Za-z0-9_-]{22})(?:[^A-Za-z0-9_-]|$)/i;
 
 function isMega(url: URL): boolean {
   return ['mega.nz', 'mega.co.nz', 'mega.io'].includes(
@@ -135,9 +149,19 @@ function isMega(url: URL): boolean {
   );
 }
 
-/** File-host links in a post's HTML, in order, without duplicates. */
-export function fileHostLinks(contentHtml: string): string[] {
-  const text = htmlToText(contentHtml);
+/** An address as the links list writes it, or null when it is not `http(s)`. */
+export function linkAddress(raw: string): string | null {
+  return clean(raw)?.href ?? null;
+}
+
+/**
+ * File-host links in a post's HTML, in order, without duplicates. `embedUrl`,
+ * the post's embedded video or page, counts too, whatever its host, but not one
+ * in the home network.
+ */
+export function fileHostLinks(contentHtml: string, embedUrl: string | null = null): string[] {
+  // (A word right after a link is not part of its address.)
+  const text = htmlToText(contentHtml.replaceAll('</a>', '</a> '));
   const written = Array.from(text.matchAll(URL_RE), (m) => {
     const raw = m[0];
     const lacksKey = !raw.includes('#') && (clean(raw) ? isMega(clean(raw) as URL) : false);
@@ -145,16 +169,24 @@ export function fileHostLinks(contentHtml: string): string[] {
     return lacksKey && after ? `${raw}#${after[1]}` : raw;
   });
   const candidates = [
-    ...Array.from(contentHtml.matchAll(HREF_RE), (m) => m[1] as string),
+    ...Array.from(contentHtml.matchAll(HREF_RE), (m) => (m[1] ?? m[2]) as string),
     ...written,
   ];
   const urls: URL[] = [];
+  const targets = new Set<string>();
   for (const raw of candidates) {
     const url = clean(raw);
     if (!url || !isFileHost(url)) continue;
-    if (!urls.some((u) => u.href === url.href)) urls.push(url);
+    // The words of a link can be its address, up to where one written in a text
+    // would end; and a document can be linked in more than one way.
+    const cut = ({ href }: URL) =>
+      href.startsWith(url.href) && /^[)'\]]/.test(href.slice(url.href.length));
+    if (!targets.has(target(url)) && !urls.some(cut)) urls.push(url);
+    targets.add(target(url));
     if (urls.length >= 200) break;
   }
+  const embed = embedUrl ? clean(embedUrl) : null;
+  if (embed && isPublicHost(embed) && !urls.some((u) => u.href === embed.href)) urls.push(embed);
   // A Mega link without its key cannot be opened: dropped when the same
   // link with its key is there too.
   const keyed = new Set(

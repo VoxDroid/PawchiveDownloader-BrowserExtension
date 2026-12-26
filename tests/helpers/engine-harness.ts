@@ -1,4 +1,5 @@
 import { vi } from 'vitest';
+import { GoneFiles, type GoneFile } from '../../src/lib/gone';
 import { DownloadEngine, type DownloadSnapshot, type EngineDeps } from '../../src/lib/jobs/engine';
 import type { Job } from '../../src/lib/jobs/types';
 import { SiteLimiter } from '../../src/lib/net/limiter';
@@ -7,7 +8,8 @@ import type { Announcement, Comment } from '../../src/lib/pawchive/types';
 import type { RelayIndex } from '../../src/lib/pawchive/relay';
 import type { Post } from '../../src/lib/pawchive/types';
 import { DEFAULT_SETTINGS, type Settings } from '../../src/lib/settings';
-import type { FileRecord, HistoryEntry } from '../../src/lib/storage/db';
+import { FILE_CATEGORIES } from '../../src/lib/pawchive/normalize';
+import type { FileRecord, HistoryEntry, PostRecord, Whole } from '../../src/lib/storage/db';
 
 export interface FakeDownload {
   id: number;
@@ -56,6 +58,7 @@ export class FakeDownloads {
     removeFile: async (id: number) => {
       this.removedFiles.push(id);
     },
+    running: async () => this.running.map((d) => d.id),
     get: async (id: number): Promise<DownloadSnapshot | null> => {
       const d = this.find(id);
       return d
@@ -107,9 +110,18 @@ export class FakeDownloads {
   }
 }
 
+const ALL = [...FILE_CATEGORIES, 'text', 'html', 'metadata', 'links', 'comments'];
+
 export interface HarnessOptions {
   settings?: Partial<Settings>;
   known?: string[];
+  /** Keys of the posts read in full, of which everything was taken, or what. */
+  whole?: string[];
+  took?: Partial<Whole>;
+  /** The kinds of text saved with them; all when left out. */
+  texts?: string[];
+  /** What was downloaded is known from then on, as it is outside of a test. */
+  remembers?: boolean;
   saved?: Job[];
   posts?: Post[];
   relay?: RelayIndex;
@@ -129,6 +141,7 @@ export function createHarness(options: HarnessOptions = {}) {
   const history: HistoryEntry[] = [];
   const recorded: string[] = [];
   const records: FileRecord[] = [];
+  const postRecords: PostRecord[] = [];
   const revoked: string[] = [];
   let ids = 1;
   const posts = options.posts ?? [];
@@ -176,7 +189,16 @@ export function createHarness(options: HarnessOptions = {}) {
     })),
   };
 
+  const gone = new GoneFiles({
+    getValue: async () => goneList,
+    setValue: async (list) => {
+      goneList = list;
+    },
+  });
+  let goneList: GoneFile[] = [];
+  const statusOf = vi.fn(async (_url: string): Promise<number | null> => null);
   const onFinished = vi.fn();
+  const onUnsaved = vi.fn();
   const limiter = new SiteLimiter({
     maxActive: 5,
     minIntervalMs: 0,
@@ -192,6 +214,8 @@ export function createHarness(options: HarnessOptions = {}) {
       revoke: () => revoked.push('text'),
     }),
     settings: () => settings,
+    gone,
+    statusOf,
     store: {
       load: async () => structuredClone(saved),
       save: async (jobs) => {
@@ -199,10 +223,29 @@ export function createHarness(options: HarnessOptions = {}) {
       },
     },
     history: {
-      knownHashes: async (hashes) => new Set(hashes.filter((h) => options.known?.includes(h))),
-      record: async (files) => {
+      knownHashes: async (hashes) =>
+        new Set(
+          hashes.filter(
+            (h) => options.known?.includes(h) || (options.remembers && recorded.includes(h)),
+          ),
+        ),
+      savedTexts: async (keys) =>
+        new Map([
+          ...keys
+            .filter((k) => options.whole?.includes(k))
+            .map((k) => [k, options.texts ?? ALL] as const),
+          ...(options.remembers ? postRecords.map((p) => [p.key, p.texts!] as const) : []),
+        ]),
+      wholePosts: async (keys) =>
+        new Map(
+          keys
+            .filter((k) => options.whole?.includes(k))
+            .map((k) => [k, { hashes: [], took: ALL, ...options.took }]),
+        ),
+      record: async (files, posts) => {
         recorded.push(...files.map((f) => f.hash));
         records.push(...files);
+        postRecords.push(...posts);
       },
       add: async (entry) => {
         history.push(entry);
@@ -219,6 +262,7 @@ export function createHarness(options: HarnessOptions = {}) {
     },
     onChange: () => undefined,
     onJobFinished: onFinished,
+    onUnsaved,
     newId: () => `job-${ids++}`,
     ...options.deps,
   };
@@ -232,10 +276,15 @@ export function createHarness(options: HarnessOptions = {}) {
     history,
     recorded,
     records,
+    postRecords,
     revoked,
     limiter,
     settings,
     onFinished,
+    onUnsaved,
+    gone,
+    statusOf,
+    goneList: () => goneList,
     saved: () => saved,
   };
 }

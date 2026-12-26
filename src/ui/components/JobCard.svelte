@@ -4,7 +4,7 @@
   import type { JobAction } from '../../lib/jobs/engine';
   import { call } from '../../lib/messages';
   import { fmt, t } from '../state/app.svelte';
-  import { toast } from '../state/toasts.svelte';
+  import { describeText, sayError } from '../state/errors';
   import IconButton from './IconButton.svelte';
   import Progress from './Progress.svelte';
 
@@ -57,7 +57,7 @@
     try {
       await call('jobs:action', { jobId: job.id, action });
     } catch (error) {
-      toast(String(error instanceof Error ? error.message : error), 'error');
+      sayError(error);
     }
   }
 </script>
@@ -102,7 +102,7 @@
         />
       {/if}
       <!-- (Cancelled before anything was found: a retry looks again.) -->
-      {#if finished && (s.failed > 0 || s.cancelled > 0 || job.status === 'failed' || (job.status === 'cancelled' && !s.total))}
+      {#if finished && (s.failed > 0 || s.gone > 0 || s.cancelled > 0 || job.status === 'failed' || (job.status === 'cancelled' && !s.total))}
         <IconButton size="sm" icon="retry" label={t('common.retry')} onclick={() => act('retry')} />
       {/if}
       {#if finished}
@@ -120,7 +120,7 @@
   {#if !finished || !compact}
     <Progress
       value={progress}
-      indeterminate={job.status === 'resolving' || (job.status === 'queued' && settled === 0)}
+      indeterminate={job.status === 'resolving'}
       {tone}
       height={compact ? 6 : 8}
       label={job.title}
@@ -129,7 +129,9 @@
 
   <div class="under">
     <div class="meta mono-num">
-      {#if job.status === 'resolving' && job.scan}
+      {#if job.status === 'resolving' && job.scan?.toRead}
+        <span>{t('jobs.reading', { n: job.scan.read!, total: job.scan.toRead })}</span>
+      {:else if job.status === 'resolving' && job.scan}
         <span>{t('jobs.scanning', { pages: job.scan.pages, posts: job.scan.posts })}</span>
       {:else}
         <span>{t('jobs.progress', { done: s.done, total: s.total })}</span>
@@ -152,7 +154,7 @@
   </div>
   {#if job.error}
     <p class="error">
-      {job.error === 'nothing-found' ? t('error.nothingFound') : job.error}
+      {describeText(job.error)}
     </p>
   {/if}
   {@render details?.()}
@@ -162,6 +164,7 @@
   .job {
     --tone: var(--second, var(--accent));
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 12px;
     padding: 20px 0 14px;
     animation: pdl-rise var(--dur-slow) var(--ease-out);
@@ -247,7 +250,7 @@
     word-break: break-word;
   }
   .current {
-    max-width: 320px;
+    max-width: min(320px, 100%);
   }
   .under {
     display: flex;

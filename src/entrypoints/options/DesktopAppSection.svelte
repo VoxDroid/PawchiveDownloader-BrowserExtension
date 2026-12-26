@@ -17,6 +17,10 @@
   let code = $state('');
   let busy = $state(false);
   let checking = $state(false);
+  /** Paired once, and nobody ended it: the app may just be closed. */
+  const paired = $derived(Boolean(status?.paired || status?.pairedAt));
+  /** An app runs, but it is none that knows this browser: it can be paired (again). */
+  const unknown = $derived(Boolean(status?.running && !status.paired));
 
   async function refresh() {
     checking = true;
@@ -39,6 +43,7 @@
       code = '';
       toast(t('bridge.paired'), 'success');
     } else if (result?.code === 'bad-code') toast(t('bridge.badCode'), 'error');
+    else if (result?.code === 'crowded') toast(t('bridge.crowded'), 'error');
     else toast(t('bridge.notRunning'), 'error');
     await refresh();
   }
@@ -71,7 +76,7 @@
     </Button>
   </div>
 
-  {#if status?.paired}
+  {#if paired}
     <SettingRow label={t('bridge.sendToApp')} description={t('bridge.sendToAppHint')}>
       <Switch
         label={t('bridge.sendToApp')}
@@ -82,7 +87,8 @@
     <SettingRow label={t('bridge.unpair')} description={t('bridge.unpairHint')}>
       <Button variant="ghost" icon="close" onclick={unpair}>{t('bridge.unpair')}</Button>
     </SettingRow>
-  {:else}
+  {/if}
+  {#if unknown || (!paired && (status || !checking))}
     <SettingRow label={t('bridge.code')} description={t('bridge.pairSteps')} stacked>
       <div class="pair">
         <TextInput
@@ -91,7 +97,7 @@
           mono
           value={code}
           oninput={(v) => (code = v)}
-          onkeydown={(e) => e.key === 'Enter' && void pair()}
+          onkeydown={(e) => e.key === 'Enter' && !e.isComposing && void pair()}
         />
         <Button variant="primary" icon="link" loading={busy} onclick={pair}>
           {t('bridge.pair')}

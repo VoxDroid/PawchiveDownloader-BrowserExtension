@@ -3,7 +3,7 @@
   import { fade, slide } from 'svelte/transition';
   import { call } from '../../../lib/messages';
   import type { Creator, Post } from '../../../lib/pawchive/types';
-  import { watchKey } from '../../../lib/watch';
+  import { findWatch, watchKey, type WatchEntry } from '../../../lib/watch';
   import { app, fmt, t } from '../../../ui/state/app.svelte';
   import { toast } from '../../../ui/state/toasts.svelte';
   import Avatar from '../../../ui/components/Avatar.svelte';
@@ -17,22 +17,35 @@
   import VirtualList from '../../../ui/components/VirtualList.svelte';
   import type { CardController } from '../cards';
   import { panel } from '../panel';
-  import { cardKey, describeError, siteClient } from '../page.svelte';
+  import { cardKey, page, siteClient } from '../page.svelte';
+  import { describeError, sayError } from '../../../ui/state/errors';
   import DownloadFooter, { type FooterChoice } from './DownloadFooter.svelte';
   import FavoriteStar from './FavoriteStar.svelte';
   import { bareService, siteName, siteOfService } from '../../../lib/pawchive/sites';
   import { pageUrls } from '../../../lib/pawchive/urls';
   import type { LinkedAccount } from '../../../lib/pawchive/types';
   import SelectionBar from './SelectionBar.svelte';
-  import { choiceOptions, queueJob } from './jobs';
+  import { choiceOptions, queueJob, saveFileLinks } from './jobs';
+  import { linksFileName } from '../../../lib/filelinks';
 
-  let {
-    ref,
-    cards,
-  }: { ref: { service: string; creatorId: string }; cards: CardController | null } = $props();
+  interface Props {
+    ref: { service: string; creatorId: string; tag: string | null };
+    cards: CardController | null;
+  }
+
+  let { ref, cards }: Props = $props();
+
+  // A tag's page means only its posts, until all of them are asked for.
+  let everything = $state(panel.everything === page.url);
+  const tag = $derived(everything ? null : ref.tag);
+  const listKey = () => `${watchKey(ref.service, ref.creatorId)}?${tag ?? ''}`;
+  /** The creator's name, with the tag where only its posts are taken. */
+  const named = () => (tag ? `${creatorInfo().name} #${tag}` : creatorInfo().name);
 
   let creator = $state<Creator | null>(null);
-  let watching = $state(false);
+  let watched = $state<WatchEntry[]>([]);
+  // For exactly what is shown: the tag, or the whole creator.
+  const watch = $derived(findWatch(watched, ref.service, ref.creatorId, tag));
   let watchBusy = $state(false);
   let linked = $state<LinkedAccount[]>([]);
   let posts = $state<Post[] | null>(null);
@@ -49,6 +62,10 @@
   let showFilters = $state(false);
   let busy = $state(false);
   let controller: AbortController | null = null;
+  /** Posts being read in full for their file links. */
+  let reading = $state<{ done: number; total: number } | null>(null);
+  let linksController: AbortController | null = null;
+  const stopLinks = () => linksController?.abort();
   let lastClicked: number | null = null;
 
   const filtered = $derived.by(() => {
@@ -91,7 +108,7 @@
 
   onMount(async () => {
     const kept = panel.posts;
-    if (kept?.key === watchKey(ref.service, ref.creatorId)) {
+    if (kept?.key === listKey()) {
       ({ selected, known, query, from, to, onlyFiles, hideDownloaded } = kept);
       posts = kept.posts;
     }
@@ -99,15 +116,15 @@
       .getCreator(ref.service, ref.creatorId)
       .then((c) => (creator = c))
       .catch(() => undefined);
-    const list = await call('watch:list').catch(() => []);
-    watching = list.some((e) => e.key === watchKey(ref.service, ref.creatorId));
+    watched = await call('watch:list').catch(() => []);
   });
 
   // Closing the panel, even by mistake, keeps the posts, filters and picks.
   onDestroy(() => {
     controller?.abort();
+    stopLinks();
     if (!posts) return;
-    const key = watchKey(ref.service, ref.creatorId);
+    const key = listKey();
     panel.posts = { key, posts, selected, known, query, from, to, onlyFiles, hideDownloaded };
   });
 
@@ -126,23 +143,46 @@
 
   async function scan() {
     controller?.abort();
+    stopLinks();
     controller = new AbortController();
+    const { signal } = controller;
     scanning = true;
     scanError = null;
     scanned = { pages: 0, posts: 0 };
     try {
       const all = await siteClient.getAllCreatorPosts(ref.service, ref.creatorId, {
-        signal: controller.signal,
+        tag,
+        signal,
         onProgress: (p) => (scanned = { pages: p.pages, posts: p.posts }),
       });
       posts = all;
       selected = new Set(all.filter((p) => p.files.length > 0).map((p) => p.id));
       void refreshKnown();
     } catch (error) {
-      if (!controller.signal.aborted) scanError = describeError(error);
+      if (!signal.aborted) {
+        scanError = describeError(error);
+        // (A list that is there stays, and a note says it.)
+        if (posts) toast(scanError, 'error');
+      }
     } finally {
-      scanning = false;
+      // Another look-up started since: the bar is its own.
+      if (controller.signal === signal) scanning = false;
     }
+  }
+
+  /** Between the tag's posts and all of them; a list on screen is read anew. */
+  function takeEverything() {
+    const listed = posts !== null || scanning;
+    controller?.abort();
+    stopLinks();
+    everything = !everything;
+    panel.everything = everything ? page.url : undefined;
+    posts = null;
+    selected = new Set();
+    scanning = false;
+    scanError = null;
+    lastClicked = null;
+    if (listed) void scan();
   }
 
   function toggle(post: Post, index: number, event: MouseEvent | KeyboardEvent) {
@@ -179,14 +219,46 @@
     return { service: ref.service, id: ref.creatorId, name: creator?.name ?? ref.creatorId };
   }
 
+  /**
+   * The file links of the picked posts. Lists leave some files of a post out,
+   * so those posts are read in full first.
+   */
+  async function saveLinks() {
+    const picked = selectedPosts;
+    const name = linksFileName(named());
+    const { categories } = app.settings;
+    linksController = new AbortController();
+    const { signal } = linksController;
+    // (So do those with a shortened text, which may have pictures further down.)
+    const partial = picked.filter((p) => p.incomplete || (p.partial && categories.image));
+    const full = new Map<string, Post>();
+    let unread = 0;
+    for (const [done, p] of partial.entries()) {
+      reading = { done, total: partial.length };
+      try {
+        full.set(p.id, await siteClient.getPost(p.service, p.creatorId, p.id, signal));
+      } catch {
+        if (signal.aborted) break;
+        unread += 1;
+      }
+    }
+    reading = null;
+    // Stopped: a list with files missing would look complete.
+    if (signal.aborted) return;
+    const files = picked.flatMap((p) => (full.get(p.id) ?? p).files);
+    await saveFileLinks(
+      name,
+      files.filter((f) => categories[f.category]),
+      unread,
+    );
+  }
+
   async function downloadSelected(choice: FooterChoice) {
-    // A second click before the button shows it is busy queues nothing.
-    if (busy) return;
     busy = true;
     await queueJob(
       {
         kind: 'posts',
-        title: creator?.name ?? ref.creatorId,
+        title: named(),
         creator: creatorInfo(),
         posts: selectedPosts.map((post) => ({ post })),
         options: choiceOptions(choice),
@@ -198,16 +270,16 @@
   }
 
   async function downloadEverything(choice: FooterChoice) {
-    if (busy) return;
     busy = true;
     await queueJob(
       {
         kind: 'creator',
         service: ref.service,
         creatorId: ref.creatorId,
+        ...(tag ? { tag } : {}),
         options: choiceOptions(choice),
       },
-      t('toast.queuedCreator', { name: creator?.name ?? ref.creatorId }),
+      t('toast.queuedCreator', { name: named() }),
       probeUrl(posts ?? []),
     );
     busy = false;
@@ -215,31 +287,32 @@
 
   async function toggleWatch() {
     watchBusy = true;
+    const name = named();
     try {
-      if (watching) {
-        await call('watch:remove', { key: watchKey(ref.service, ref.creatorId) });
-        watching = false;
-        toast(t('watch.removed', { name: creatorInfo().name }));
+      if (watch) {
+        const { key } = watch;
+        await call('watch:remove', { key });
+        watched = watched.filter((e) => e.key !== key);
+        toast(t('watch.removed', { name }));
       } else {
-        await call('watch:add', {
+        const request = {
           service: ref.service,
           creatorId: ref.creatorId,
           name: creatorInfo().name,
-        });
-        watching = true;
-        toast(t('watch.added', { name: creatorInfo().name }), 'success');
-        // With downloads going to the desktop app, it watches the creator too.
+          ...(tag ? { tag } : {}),
+        };
+        const entry = await call('watch:add', request);
+        watched = [...watched, entry];
+        toast(t('watch.added', { name }), 'success');
+        // With downloads going to the desktop app, it watches it too.
         if (app.settings.sendToApp) {
-          const inApp = await call('bridge:watch', {
-            service: ref.service,
-            creatorId: ref.creatorId,
-            name: creatorInfo().name,
-          }).catch(() => null);
+          const inApp = await call('bridge:watch', request).catch(() => null);
           if (inApp?.ok) toast(t('bridge.watchedInApp'), 'success');
+          else if (inApp?.code === 'tag-app') toast(t('bridge.watchTagOld'), 'warning');
         }
       }
     } catch (error) {
-      toast(error instanceof Error ? error.message : String(error), 'error');
+      sayError(error);
     } finally {
       watchBusy = false;
     }
@@ -292,19 +365,22 @@
         </span>
       </div>
       <div class="profile-actions">
-        <FavoriteStar
-          kind="creator"
-          service={ref.service}
-          creatorId={ref.creatorId}
-          title={creator?.name ?? ref.creatorId}
-        />
+        {#key tag}
+          <FavoriteStar
+            kind="creator"
+            service={ref.service}
+            creatorId={ref.creatorId}
+            {tag}
+            title={named()}
+          />
+        {/key}
         <Button
-          variant={watching ? 'subtle' : 'secondary'}
-          icon={watching ? 'bellRing' : 'bell'}
+          variant={watch ? 'subtle' : 'secondary'}
+          icon={watch ? 'bellRing' : 'bell'}
           loading={watchBusy}
           onclick={toggleWatch}
         >
-          {watching ? t('creator.watching') : t('creator.watch')}
+          {watch ? t('creator.watching') : t('creator.watch')}
         </Button>
       </div>
     </div>
@@ -322,6 +398,17 @@
       </div>
     {/if}
   </div>
+
+  {#if ref.tag}
+    <div class="tag-bar">
+      <p>
+        {everything ? t('creator.tagOff', { tag: ref.tag }) : t('creator.tagOn', { tag: ref.tag })}
+      </p>
+      <Button size="sm" variant="ghost" onclick={takeEverything}>
+        {everything ? t('creator.tagOnly') : t('creator.tagAll')}
+      </Button>
+    </div>
+  {/if}
 
   {#if app.settings.cardSelectors}
     <SelectionBar {cards} />
@@ -372,7 +459,13 @@
           active={showFilters || activeFilters > 0}
           onclick={() => (showFilters = !showFilters)}
         />
-        <IconButton icon="sync" label={t('creator.rescan')} tipSide="left" onclick={scan} />
+        <IconButton
+          icon="sync"
+          label={t('creator.rescan')}
+          tipSide="left"
+          disabled={scanning}
+          onclick={scan}
+        />
       </div>
       {#if showFilters}
         <div class="filters" transition:slide={{ duration: 200 }}>
@@ -408,7 +501,33 @@
             files: selectedFiles,
           })}
         </span>
+        <span class="links">
+          <Button
+            size="sm"
+            variant="ghost"
+            icon="link"
+            title={t('links.hint')}
+            disabled={selectedPosts.length === 0 || reading !== null}
+            onclick={saveLinks}
+          >
+            {t('links.save')}
+          </Button>
+        </span>
       </div>
+      {#if reading}
+        <div class="reading">
+          <div class="scan-text">
+            <span>{t('links.reading')}</span>
+            <span class="mono-num muted">
+              {t('links.readCount', { done: reading.done, total: reading.total })}
+            </span>
+          </div>
+          <Progress value={reading.done / reading.total} label={t('links.reading')} />
+          <Button size="sm" variant="ghost" icon="stop" onclick={stopLinks}>
+            {t('common.cancel')}
+          </Button>
+        </div>
+      {/if}
     </div>
     <div class="list">
       <VirtualList items={filtered} rowHeight={66} key={(p) => p.id}>
@@ -429,7 +548,7 @@
           >
             <Checkbox
               checked={selected.has(post.id)}
-              label={post.title}
+              label={post.title || t('common.untitled')}
               onchange={(_, e) => toggle(post, index, e)}
             />
             <div class="post-main">
@@ -462,7 +581,11 @@
           </div>
         {/snippet}
         {#snippet empty()}
-          <Empty compact icon="search" title={t('creator.noMatches')} />
+          <Empty
+            compact
+            icon="search"
+            title={t(posts?.length ? 'creator.noMatches' : 'posts.none')}
+          />
         {/snippet}
       </VirtualList>
     </div>
@@ -470,7 +593,9 @@
 </div>
 
 <DownloadFooter
-  label={posts ? t('creator.download', { count: selectedPosts.length }) : t('creator.downloadAll')}
+  label={posts
+    ? t('creator.download', { count: selectedPosts.length })
+    : t(tag ? 'creator.downloadTag' : 'creator.downloadAll')}
   disabled={posts !== null && selectedPosts.length === 0}
   {busy}
   ondownload={(choice) => (posts ? downloadSelected(choice) : downloadEverything(choice))}
@@ -548,6 +673,7 @@
     align-items: baseline;
     max-width: 100%;
     padding: 4px 0;
+    overflow-wrap: anywhere;
     color: var(--text);
     font-weight: 700;
     text-decoration: none;
@@ -557,6 +683,25 @@
   }
   .linked-chip:hover {
     text-decoration: underline;
+  }
+  .tag-bar {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px 16px;
+    margin: 0 calc(-1 * var(--pad));
+    padding: 8px var(--pad);
+    background: var(--bg-elev-2);
+  }
+  .tag-bar p {
+    /* A long tag wraps instead of pushing the button out. */
+    flex: 1 1 150px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    font-size: var(--fs-sm);
+    font-weight: 700;
   }
   .scan {
     flex: none;
@@ -577,6 +722,7 @@
   }
   .list-tools {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 12px;
     flex: none;
   }
@@ -587,6 +733,7 @@
   }
   .search-row > :global(.field) {
     flex: 1;
+    min-width: 0;
   }
   .filters {
     display: grid;
@@ -604,9 +751,20 @@
   }
   .summary {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 12px;
+    gap: 4px 12px;
     font-weight: 700;
+  }
+  .links {
+    margin-left: auto;
+  }
+  .reading {
+    display: grid;
+    gap: 8px;
+  }
+  .reading > :global(button) {
+    justify-self: start;
   }
   .list {
     flex: 1 0 min(264px, 100%);
@@ -642,6 +800,8 @@
     font-weight: 700;
   }
   .post-meta {
+    white-space: nowrap;
+    overflow: hidden;
     display: flex;
     align-items: center;
     gap: 14px;

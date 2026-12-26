@@ -59,7 +59,7 @@ describe('relay links written other ways', () => {
       `<a name="top">no address</a>
        <a href="https://example.com/f/a/y.zip">elsewhere</a>
        <a href="${link}?e=oops"><img alt="no source"></a>
-       <a href="${link}?e=0"><img data-src="/thumbnail/data/cover.jpg"></a>`,
+       <a href="${link}?e=oops"><img data-src="/thumbnail/data/cover.jpg"></a>`,
     );
     expect(index.byPath.size).toBe(0);
     expect([...index.byName.keys()]).toEqual(['x.zip']);

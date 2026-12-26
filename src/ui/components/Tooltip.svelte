@@ -2,7 +2,7 @@
   /**
    * One tooltip for a whole page (popup, dashboard, or the panel on the
    * site). Any element with `data-tip="..."` gets it (and `data-tip-side` for
-   * a side other than above). It floats above every container, points at its
+   * a side other than above), and so do words that are cut off. It floats above every container, points at its
    * element and stays inside the window. The first one waits a moment; after
    * that the next ones come at once, and glide over from the one before. On
    * the site it lives in the extension's shadow root, so it listens there:
@@ -27,10 +27,18 @@
   let timer: ReturnType<typeof setTimeout> | undefined;
   let last = -Infinity;
 
+  /** Words that are cut off, with dots. */
+  const isCut = (el: HTMLElement) =>
+    getComputedStyle(el).textOverflow === 'ellipsis' && el.scrollWidth > el.clientWidth;
+
   function anchorOf(node: EventTarget | null): HTMLElement | null {
-    return node instanceof Element
-      ? node.closest<HTMLElement>('[data-tip]:not([data-tip=""])')
-      : null;
+    if (!(node instanceof Element)) return null;
+    const told = node.closest<HTMLElement>('[data-tip]:not([data-tip=""])');
+    // (What has a `title` is told by the browser, which would make it two.)
+    if (told || node.closest('[title]')) return told;
+    // What is cut off says itself in full.
+    const near = [node, node.parentElement].filter((el) => el instanceof HTMLElement);
+    return near.find(isCut) ?? null;
   }
 
   function place(target: HTMLElement, tip: HTMLElement) {
@@ -44,7 +52,7 @@
   }
 
   function show(el: HTMLElement) {
-    const label = el.dataset.tip!;
+    const label = el.dataset.tip || el.innerText.trim();
     target = el;
     clearTimeout(timer);
     const warm = visible || performance.now() - last < WARM_MS;

@@ -3,10 +3,14 @@ import {
   AppBridge,
   BRIDGE_PORTS,
   EMPTY_BRIDGE,
+  REFS_PER_JOB,
   toAppOptions,
   toAppRequest,
   type BridgeState,
 } from '../../src/lib/bridge';
+import type { Post } from '../../src/lib/pawchive/types';
+
+const noList = async () => ({ name: '', refs: [] });
 
 interface FakeApp {
   port: number | null;
@@ -63,6 +67,7 @@ function fakeApp(app: FakeApp): typeof fetch {
 function setup(app: FakeApp, initial: BridgeState = { ...EMPTY_BRIDGE }) {
   let state = { ...initial };
   const bridge = new AppBridge({
+    list: noList,
     fetch: fakeApp(app),
     load: async () => state,
     save: async (next) => {
@@ -96,12 +101,9 @@ describe('finding the app', () => {
     const fake = app({ port: BRIDGE_PORTS[2]! });
     const { bridge, state } = setup(fake);
     expect(await bridge.status()).toMatchObject({ running: true, port: 49519, version: '2.0.0' });
+    await bridge.pair('123456', 'Chrome');
     expect(state().port).toBe(49519);
-    // Next time the remembered port is asked first.
-    fake.calls.length = 0;
-    await bridge.status();
-    expect(fake.calls[0]?.url).toBe('/v1/hello');
-    expect(fake.calls).toHaveLength(1);
+    expect(await bridge.status()).toMatchObject({ paired: true, port: 49519 });
   });
 
   it('ignores something else answering on a port', async () => {
@@ -160,7 +162,13 @@ describe('pairing', () => {
     await bridge.pair('123456', 'x');
     fake.calls.length = 0;
     await bridge.checkIn();
+    // Asked without the token first, on every port; this app gives no proofs, so
+    // it is shown it in the end.
+    const asked = { url: '/v1/hello', method: 'GET', auth: null, body: undefined };
     expect(fake.calls).toEqual([
+      asked,
+      asked,
+      asked,
       { url: '/v1/hello', method: 'GET', auth: `Bearer ${'f'.repeat(64)}`, body: undefined },
     ]);
   });
@@ -198,9 +206,9 @@ describe('using the app', () => {
     await bridge.pair('123456', 'x');
     fake.token = 'revoked-in-the-app';
     await expect(bridge.jobs()).rejects.toMatchObject({ code: 'not-paired' });
-    // The dead pairing is forgotten, so Settings offers to pair again; the
-    // app is still known to run on its port.
-    expect(state()).toMatchObject({ token: null, pairedAt: null, port: 49517 });
+    // Settings offers to pair again, and the app is still known to run on its
+    // port. The token stays: what answered may be another's app.
+    expect(state()).toMatchObject({ token: 'f'.repeat(64), port: 49517 });
     expect(await bridge.status()).toMatchObject({ running: true, paired: false });
   });
 
@@ -287,9 +295,11 @@ describe('answers the bridge cannot use', () => {
     let state = { ...initial };
     const paths: string[] = [];
     const bridge = new AppBridge({
+      list: noList,
       fetch: (async (input: RequestInfo | URL) => {
         const url = new URL(String(input));
         paths.push(`${url.port}${url.pathname}`);
+        if (url.port !== '49517') throw new TypeError('refused');
         const result = url.pathname === '/v1/hello' ? greet() : answer(url.pathname);
         if (result instanceof Error) throw result;
         return result;
@@ -321,9 +331,8 @@ describe('answers the bridge cannot use', () => {
       answering(answer, { ...EMPTY_BRIDGE }).bridge.pair('123456', 'Firefox');
     await expect(pair(status(403))).rejects.toMatchObject({ code: 'forbidden' });
     await expect(pair(status(500))).rejects.toMatchObject({ code: 'http', message: 'HTTP 500' });
-    await expect(pair(() => Response.json({}))).rejects.toMatchObject({
-      message: 'No token in the answer',
-    });
+    for (const answer of [() => Response.json({}), status(200)])
+      await expect(pair(answer)).rejects.toMatchObject({ message: 'No token in the answer' });
   });
 
   it('has nothing to tell the app when unpairing without a pairing', async () => {
@@ -336,7 +345,14 @@ describe('answers the bridge cannot use', () => {
   it('looks for the app first when no port is remembered', async () => {
     const { bridge, paths } = answering(() => Response.json([]), { ...EMPTY_BRIDGE, token: 't' });
     await bridge.jobs();
-    expect(paths).toEqual(['49517/v1/hello', '49517/v1/jobs']);
+    // All ports at once, then the token for the first app, and the request.
+    expect(paths).toEqual([
+      '49517/v1/hello',
+      '49518/v1/hello',
+      '49519/v1/hello',
+      '49517/v1/hello',
+      '49517/v1/jobs',
+    ]);
   });
 
   it('reports a network failure when the app says hello but nothing more', async () => {
@@ -362,7 +378,7 @@ describe('answers the bridge cannot use', () => {
   it('rejects a queued download without an id, and reads a strange queue as empty', async () => {
     const { bridge } = answering(() => Response.json({}));
     await expect(bridge.send({ kind: 'refs', refs: [] })).rejects.toMatchObject({
-      message: 'No job id in the answer',
+      code: 'unsure',
     });
     expect(await bridge.jobs()).toEqual([]);
   });
@@ -403,6 +419,7 @@ describe('an app that does not answer', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     try {
       const bridge = new AppBridge({
+        list: noList,
         fetch: ((_: unknown, init?: RequestInit) =>
           new Promise((_resolve, reject) =>
             init?.signal?.addEventListener('abort', () => reject(new Error('aborted'))),
@@ -413,7 +430,8 @@ describe('an app that does not answer', () => {
       });
       let running: boolean | undefined;
       void bridge.status().then((s) => (running = s.running));
-      await vi.advanceTimersByTimeAsync(3 * 200 - 1);
+      // The ports are asked at the same time.
+      await vi.advanceTimersByTimeAsync(200 - 1);
       expect(running).toBeUndefined();
       await vi.advanceTimersByTimeAsync(1);
       expect(running).toBe(false);
@@ -427,12 +445,111 @@ describe('an app that does not answer', () => {
       throw new Error('storage full');
     });
     const bridge = new AppBridge({
+      list: noList,
       fetch: (async () =>
-        Response.json({ app: 'Pawchive Downloader', version: '2.0.0' })) as typeof fetch,
+        Response.json({
+          app: 'Pawchive Downloader',
+          version: '2.0.0',
+          paired: true,
+        })) as typeof fetch,
       load: async () => ({ ...EMPTY_BRIDGE, token: 't' }),
       save,
     });
     await expect(bridge.checkIn()).resolves.toBeUndefined();
     expect(save).toHaveBeenCalledOnce();
+  });
+});
+
+describe('a download whose fate is not known', () => {
+  const state: BridgeState = { ...EMPTY_BRIDGE, token: 't', port: 49517 };
+  const request = { kind: 'creator', service: 'patreon', creatorId: '1' } as const;
+
+  /** An app that answers a new download with `answer`, and how often it was sent one. */
+  function app(answer: (n: number, signal: AbortSignal) => Promise<Response>, over = {}) {
+    let sent = 0;
+    const bridge = new AppBridge({
+      list: noList,
+      fetch: (async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = new URL(String(input));
+        if (url.port !== '49517') throw new TypeError('refused');
+        if (url.pathname === '/v1/hello')
+          return Response.json({ app: 'Pawchive Downloader', version: '2.0.0', paired: true });
+        return answer(++sent, init!.signal!);
+      }) as typeof fetch,
+      load: async () => state,
+      save: async () => undefined,
+      timeoutMs: 20,
+      queueTimeoutMs: 60,
+      ...over,
+    });
+    return { bridge, sent: () => sent };
+  }
+  const late = (ms: number, signal: AbortSignal) =>
+    new Promise<Response>((resolve, reject) => {
+      setTimeout(() => resolve(Response.json({ jobId: 'j' })), ms);
+      signal.addEventListener('abort', () => reject(signal.reason as Error));
+    });
+
+  it('waits longer for the app to queue it than for anything else', async () => {
+    const { bridge, sent } = app((_, signal) => late(40, signal));
+    expect(await bridge.send(request)).toEqual({ jobId: 'j', duplicate: false });
+    expect(sent()).toBe(1);
+  });
+
+  it('is sent once, and not said to have failed, when the app takes too long', async () => {
+    const { bridge, sent } = app((_, signal) => late(5000, signal));
+    await expect(bridge.send(request)).rejects.toMatchObject({ code: 'unsure' });
+    expect(sent()).toBe(1);
+  });
+
+  it('is not said to have failed when the answer cannot be read', async () => {
+    const { bridge } = app(async () => new Response('<html>'));
+    await expect(bridge.send(request)).rejects.toMatchObject({ code: 'unsure' });
+  });
+
+  it('is sent again when the line broke: the app knows its downloads', async () => {
+    const broken = async (n: number) => {
+      if (n === 1) throw new TypeError('Failed to fetch');
+      return Response.json({ jobId: 'j', duplicate: true });
+    };
+    expect(await app(broken).bridge.send(request)).toEqual({ jobId: 'j', duplicate: true });
+    const gone = app(async () => {
+      throw new TypeError('Failed to fetch');
+    });
+    await expect(gone.bridge.send(request)).rejects.toMatchObject({ code: 'unsure' });
+  });
+
+  it('is not for the browser once the app has a part of it', async () => {
+    const posts = Array.from({ length: REFS_PER_JOB + 1 }, (_, i) => ({
+      post: { service: 'patreon', creatorId: '1', id: String(i) } as Post,
+    }));
+    const fails = (from: number) =>
+      app(async (n) =>
+        n < from ? Response.json({ jobId: 'j' }) : new Response(null, { status: 500 }),
+      ).bridge.send({ kind: 'posts', posts });
+    await expect(fails(1)).rejects.toMatchObject({ code: 'http' });
+    await expect(fails(2)).rejects.toMatchObject({ code: 'unsure' });
+  });
+});
+
+describe('a program that begins an answer and never ends it', () => {
+  it('does not hold up a download', async () => {
+    const bridge = new AppBridge({
+      list: noList,
+      fetch: (async (_: unknown, init?: RequestInit) =>
+        new Response(
+          new ReadableStream({
+            start(controller) {
+              const { signal } = init!;
+              signal!.addEventListener('abort', () => controller.error(signal!.reason));
+            },
+          }),
+        )) as typeof fetch,
+      load: async () => ({ ...EMPTY_BRIDGE, token: 't', port: 49517 }),
+      save: async () => undefined,
+      timeoutMs: 20,
+    });
+    const request = { kind: 'creator', service: 'patreon', creatorId: '1' } as const;
+    await expect(bridge.send(request)).rejects.toMatchObject({ code: 'not-running' });
   });
 });

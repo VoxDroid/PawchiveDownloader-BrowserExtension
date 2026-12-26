@@ -15,6 +15,8 @@ import type { ZipSpec } from './zip/builder';
  */
 export interface BackgroundApi {
   'jobs:create': { req: { request: JobRequest }; res: { jobId: string; duplicate: boolean } };
+  /** In the desktop app when downloads go to it and it runs, else here. */
+  'jobs:start': { req: { request: JobRequest }; res: { duplicate: boolean; inApp: boolean } };
   'jobs:action': { req: { jobId: string; action: JobAction }; res: null };
   'jobs:all': { req: { action: 'pause' | 'resume' }; res: null };
   'jobs:clear-finished': { req: Record<string, never>; res: null };
@@ -31,19 +33,31 @@ export interface BackgroundApi {
   };
   'history:requeue': {
     req: { id: string };
-    res: { jobId: string; duplicate: boolean } | null;
+    res: { duplicate: boolean; inApp: boolean } | null;
   };
+  'links:save': { req: { name: string; text: string }; res: null };
   'watch:list': { req: Record<string, never>; res: WatchEntry[] };
-  'watch:add': { req: { service: string; creatorId: string; name: string }; res: WatchEntry };
+  /** Without a name the site is asked for it. */
+  'watch:add': {
+    req: { service: string; creatorId: string; name?: string; tag?: string };
+    res: WatchEntry;
+  };
   'watch:remove': { req: { key: string }; res: null };
   'watch:update': {
     req: { key: string; patch: Partial<Pick<WatchEntry, 'autoDownload' | 'name'>> };
     res: null;
   };
-  'watch:check': { req: { key?: string }; res: { found: number } };
-  'watch:download-new': { req: { key: string }; res: { jobId: string } | null };
+  'watch:check': { req: { key?: string }; res: { found: number; failed: number } };
+  'watch:download-new': {
+    req: { key: string };
+    res: { duplicate: boolean; inApp: boolean } | null;
+  };
   'watch:mark-seen': { req: { key?: string; ids?: string[] }; res: null };
-  'watch:import': { req: { lines: string[] }; res: { added: number } };
+  /** `failed` could not be looked up, the first for the reason `error`. */
+  'watch:import': {
+    req: { lines: string[] };
+    res: { added: number; failed: number; error?: string };
+  };
   'media:check': { req: { url: string }; res: { reachable: boolean; host: string } };
   'reads:mark': { req: { key: string }; res: null };
   'favorites:list': { req: Record<string, never>; res: Favorite[] };
@@ -57,6 +71,8 @@ export interface BackgroundApi {
     res: { favorite: boolean };
   };
   'favorites:remove': { req: { keys: string[] }; res: null };
+  /** Puts one back that was removed, as it was and where it was in the list. */
+  'favorites:restore': { req: { favorite: Favorite; at: number }; res: null };
   'favorites:update': { req: { key: string; title?: string; note?: string }; res: null };
   'favorites:import': { req: { text: string }; res: { added: number; found: number } };
   'reads:known': { req: { keys: string[] }; res: string[] };
@@ -70,7 +86,7 @@ export interface BackgroundApi {
   'bridge:jobs': { req: Record<string, never>; res: AppJobSummary[] };
   'bridge:action': { req: { jobId: string; action: AppJobAction }; res: null };
   'bridge:watch': {
-    req: { service: string; creatorId: string; name: string };
+    req: { service: string; creatorId: string; name: string; tag?: string };
     res: BridgeOutcome<{ added: boolean }>;
   };
   'logs:list': { req: Record<string, never>; res: LogEntry[] };
@@ -128,6 +144,8 @@ export type LiveEvent =
   | { type: 'jobs'; jobs: JobSummary[] }
   /** A finished download is in the history, and its files count as saved. */
   | { type: 'saved' }
+  /** The queue cannot be written: it is gone when the browser closes. */
+  | { type: 'unsaved' }
   | { type: 'watch'; newCount: number }
   | { type: 'log'; entry: LogEntry };
 
