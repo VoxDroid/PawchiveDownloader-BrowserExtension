@@ -82,7 +82,7 @@
   {/if}
 
   {#if paired}
-    <AppWatches />
+    <AppWatches settings />
     <SettingRow label={t('bridge.sendToApp')} description={t('bridge.sendToAppHint')}>
       <Switch
         label={t('bridge.sendToApp')}

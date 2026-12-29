@@ -52,7 +52,12 @@ test.describe('watching and the desktop app', () => {
     });
     expect(await send(page, 'watch:remove', { key: 'patreon:2581747' })).toEqual({});
     expect(await send(page, 'watch:add', creator)).toMatchObject({ app: 'waiting' });
-    expect(await send(page, 'app:watches')).toEqual({ waiting: 1, blocked: [], offer: 0 });
+    expect(await send(page, 'app:watches')).toEqual({
+      waiting: 1,
+      blocked: [],
+      offer: 0,
+      later: 0,
+    });
     // Sent by the minute's alarm, once: the newest change of the creator.
     app.running = true;
     await alarm(worker);
@@ -118,6 +123,7 @@ test.describe('watching and the desktop app', () => {
       waiting: 2,
       blocked: ['Histy #mod', 'Histy'],
       offer: 0,
+      later: 0,
     });
     await page.goto(dashboard(extensionId, 'watchlist'));
     await expect(page.getByText('2 watch changes are waiting')).toBeVisible();
@@ -205,14 +211,29 @@ test.describe('watching and the desktop app', () => {
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     await expect(offer).toHaveCount(0);
 
-    // Pairing anew offers again; "Not now" ends it.
+    // Pairing anew offers again. No means no, and says where to do it later.
     await send(page, 'bridge:unpair');
-    expect(await send(page, 'app:watches')).toEqual({ waiting: 0, blocked: [], offer: 0 });
+    expect(await send(page, 'app:watches')).toEqual({
+      waiting: 0,
+      blocked: [],
+      offer: 0,
+      later: 0,
+    });
     expect(await send(page, 'bridge:pair', { code: app.code })).toMatchObject({ ok: true });
-    await page.goto(dashboard(extensionId, 'settings'));
-    await page.getByRole('button', { name: 'Not now' }).click();
+    await page.goto(dashboard(extensionId, 'watchlist'));
+    await expect(page.getByText('do this later under Settings > Desktop app')).toBeVisible();
+    await page.getByRole('button', { name: 'No, do not add' }).click();
     await expect(offer).toHaveCount(0);
     expect(calls(app, '/v1/watch')).toHaveLength(2);
+    // It is not asked again, here or there, but can be done in the settings.
+    const left = page.getByText('2 creators you watched before are not added');
+    await expect(left).toHaveCount(0);
+    await page.goto(dashboard(extensionId, 'settings'));
+    await expect(left).toBeVisible();
+    await expect(offer).toHaveCount(0);
+    await page.getByRole('button', { name: 'Add to the app' }).click();
+    await expect(left).toHaveCount(0);
+    await expect.poll(() => calls(app, '/v1/watch').length).toBe(4);
 
     const toggle = page.getByRole('switch', { name: 'Watch in the app too' });
     await expect(toggle).toBeChecked();

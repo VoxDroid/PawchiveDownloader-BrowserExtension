@@ -20,7 +20,8 @@ All notable changes to this project are documented here. The format follows
   version and says so in the popup and dashboard. **Check now** looks once. No
   new permission is needed.
 - **Watch in the app too.** With the desktop app paired, creators you watched
-  before are offered to it once.
+  before are offered to it once. Say no and you can still add them later under
+  Settings > Desktop app.
 
 ### Changed
 

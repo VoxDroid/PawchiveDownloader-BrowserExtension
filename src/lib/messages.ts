@@ -103,11 +103,12 @@ export interface BackgroundApi {
   'app:offer': { req: { add: boolean }; res: { app?: SyncOutcome } };
   /**
    * Watch changes the app has not taken: how many wait, which of them a newer
-   * app is needed for, and how many creators watched earlier can be offered.
+   * app is needed for, and how many creators watched earlier can be offered,
+   * or still added after a "no" (`later`).
    */
   'app:watches': {
     req: Record<string, never>;
-    res: { waiting: number; blocked: string[]; offer: number };
+    res: { waiting: number; blocked: string[]; offer: number; later: number };
   };
   /** A newer published version, or null. */
   'update:status': { req: Record<string, never>; res: { version: string | null } };

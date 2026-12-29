@@ -112,9 +112,10 @@ const pendingItem = storage.defineItem<PendingWatch[]>('local:appPending', { fal
  * told of each change. Without a time it starts with the first change told, or
  * the first time it is asked for.
  */
-const offerItem = storage.defineItem<{ since: number | null; done: boolean }>('local:appOffer', {
-  fallback: { since: null, done: false },
-});
+const offerItem = storage.defineItem<{ since: number | null; done: boolean; declined?: boolean }>(
+  'local:appOffer',
+  { fallback: { since: null, done: false } },
+);
 /** "Watch in the app too" as last acted on, so that no change of it is missed. */
 const switchItem = storage.defineItem<boolean>('local:appSwitch', { fallback: true });
 /** The newest version of the extension, as last looked up (see lib/update.ts). */
@@ -332,7 +333,7 @@ export default defineBackground({
         offer = { ...offer, since: Date.now() };
         await offerItem.setValue(offer);
       }
-      if (offer.done) return [];
+      if (offer.done && !offer.declined) return [];
       return (await watchItem.getValue()).filter((e) => e.addedAt < offer.since!);
     }
 
@@ -1258,7 +1259,7 @@ export default defineBackground({
         return null;
       },
       'app:watches': async () => {
-        if (!(await paired())) return { waiting: 0, blocked: [], offer: 0 };
+        if (!(await paired())) return { waiting: 0, blocked: [], offer: 0, later: 0 };
         await followSwitch();
         // (Nothing is sent from here: the page reads this again after each
         // change, which would try a failing entry over and over.)
@@ -1272,12 +1273,23 @@ export default defineBackground({
                 : p.tag !== undefined && !appReadsTags(status.version),
             )
           : [];
-        const offer = settings.watchInApp ? (await beforeSync()).length : 0;
-        return { waiting: pending.length, blocked: blocked.map(watchName), offer };
+        const before = settings.watchInApp ? (await beforeSync()).length : 0;
+        // Said no to: not asked again, but still there to be done.
+        const { declined } = await offerItem.getValue();
+        return {
+          waiting: pending.length,
+          blocked: blocked.map(watchName),
+          offer: declined ? 0 : before,
+          later: declined ? before : 0,
+        };
       },
       'app:offer': async ({ add }) => {
         const entries = add ? await beforeSync() : [];
-        await offerItem.setValue({ ...(await offerItem.getValue()), done: true });
+        await offerItem.setValue({
+          ...(await offerItem.getValue()),
+          done: true,
+          declined: !add,
+        });
         const app = await tellApp('watch', entries);
         return app ? { app } : {};
       },

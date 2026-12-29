@@ -102,7 +102,7 @@ describe('the app and what it can', () => {
 
   it('keeps files picked by number from an app that may number them otherwise', async () => {
     const refs = [{ service: 'patreon', creatorId: '1', postId: '2' }];
-    const again = { kind: 'refs', refs, picks: { 'patreon:1:2': [2] } } as const;
+    const again = { kind: 'refs' as const, refs, picks: { 'patreon:1:2': [2] } };
     const old = app({ version: '2.6.0' });
     await expect(old.bridge.send(again)).rejects.toMatchObject({ code: 'large-app' });
     expect(old.calls).toEqual([]);

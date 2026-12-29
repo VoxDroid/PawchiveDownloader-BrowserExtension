@@ -11,7 +11,15 @@
    * What the desktop app has yet to hear of watched creators: the one-time
    * offer of those watched before, and the changes that wait.
    */
-  let pending = $state<{ waiting: number; blocked: string[]; offer: number } | null>(null);
+  interface Props {
+    /** Shown where a "no" to the offer can still be taken back. */
+    settings?: boolean;
+  }
+  let { settings = false }: Props = $props();
+
+  let pending = $state<{ waiting: number; blocked: string[]; offer: number; later: number } | null>(
+    null,
+  );
   let busy = $state(false);
 
   async function load() {
@@ -44,12 +52,24 @@
 
 {#if pending?.offer}
   <section class="offer" aria-label={t('settings.app')}>
-    <p>{t('bridge.offer', { count: pending.offer })}</p>
+    <p>
+      {t('bridge.offer', { count: pending.offer })}
+      <span>{t('bridge.offerLater')}</span>
+    </p>
     <div>
       <Button variant="primary" icon="link" loading={busy} onclick={() => answer(true)}>
         {t('bridge.offerYes')}
       </Button>
       <Button variant="ghost" onclick={() => answer(false)}>{t('bridge.offerNo')}</Button>
+    </div>
+  </section>
+{:else if settings && pending?.later}
+  <section class="offer" aria-label={t('settings.app')}>
+    <p>{t('bridge.offerLeft', { count: pending.later })}</p>
+    <div>
+      <Button icon="link" loading={busy} onclick={() => answer(true)}>
+        {t('bridge.offerYes')}
+      </Button>
     </div>
   </section>
 {/if}
@@ -73,6 +93,11 @@
   .offer p {
     flex: 1 1 340px;
     font-weight: 700;
+  }
+  .offer span {
+    display: block;
+    color: var(--text-dim);
+    font-weight: 400;
   }
   .offer div {
     display: flex;
