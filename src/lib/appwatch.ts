@@ -6,7 +6,8 @@
  * The rules: one entry for each creator (or tag of one), the newest change
  * wins, so nothing is sent twice. No more than `PENDING_MAX` entries, and none
  * older than `PENDING_DAYS` days. What the running app cannot do yet (it is
- * too old) waits with the rest.
+ * too old) waits with the rest. Each goes with the time it was made, so that
+ * the app can keep a choice made there since.
  */
 import { BridgeError } from './bridge';
 import { watchId } from './watch';
@@ -72,8 +73,19 @@ export interface AppWatchDeps {
   load(): Promise<PendingWatch[]>;
   /** Changes the saved list, one change after the other. */
   edit(change: (list: PendingWatch[]) => PendingWatch[]): Promise<unknown>;
-  watch(service: string, creatorId: string, name: string, tag?: string): Promise<unknown>;
-  unwatch(service: string, creatorId: string, tag?: string): Promise<unknown>;
+  watch(
+    service: string,
+    creatorId: string,
+    name: string,
+    tag: string | undefined,
+    at: number,
+  ): Promise<unknown>;
+  unwatch(
+    service: string,
+    creatorId: string,
+    tag: string | undefined,
+    at: number,
+  ): Promise<unknown>;
   /** Told of an entry that is given up. */
   dropped(entry: PendingWatch, error: unknown): void;
   now?: () => number;
@@ -123,12 +135,12 @@ export class AppWatchQueue {
         outcomes.set(id, 'waiting');
         continue;
       }
-      const { op, service, creatorId, name, tag } = entry;
+      const { op, service, creatorId, name, tag, at } = entry;
       // A newer change of the same creator, made meanwhile, stays.
       const same = (p: PendingWatch) => pendingId(p) === id && p.at === entry.at && p.op === op;
       try {
-        if (op === 'watch') await this.deps.watch(service, creatorId, name, tag);
-        else await this.deps.unwatch(service, creatorId, tag);
+        if (op === 'watch') await this.deps.watch(service, creatorId, name, tag, at);
+        else await this.deps.unwatch(service, creatorId, tag, at);
         await this.deps.edit((all) => all.filter((p) => !same(p)));
         outcomes.set(id, 'sent');
       } catch (error) {

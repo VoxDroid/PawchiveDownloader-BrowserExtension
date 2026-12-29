@@ -340,7 +340,13 @@ test.describe('following a tag', () => {
     await panel.getByRole('button', { name: 'Watch', exact: true }).click();
     await expect(ui.getByText('Also watching in Pawchive Downloader')).toBeVisible();
     expect(told()).toEqual([
-      { service: 'patreon', creatorId: '2581747', name: 'Histy', tag: 'wip' },
+      {
+        service: 'patreon',
+        creatorId: '2581747',
+        name: 'Histy',
+        tag: 'wip',
+        at: expect.any(Number),
+      },
     ]);
   });
 });

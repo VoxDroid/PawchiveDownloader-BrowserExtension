@@ -627,9 +627,16 @@ export class AppBridge {
   /**
    * Adds a creator, or one tag of theirs, to the app's watchlist; false when it
    * was already there. An app that does not read `tag` would follow the whole
-   * creator, so it is not told at all.
+   * creator, so it is not told at all. `at` is when this was chosen (epoch ms),
+   * for a change that waited.
    */
-  async watch(service: string, creatorId: string, name: string, tag?: string): Promise<boolean> {
+  async watch(
+    service: string,
+    creatorId: string,
+    name: string,
+    tag?: string,
+    at?: number,
+  ): Promise<boolean> {
     if (tag) {
       const status = await this.status();
       if (!status.running) throw new BridgeError('not-running');
@@ -637,7 +644,7 @@ export class AppBridge {
     }
     const response = await this.authed('/v1/watch', {
       method: 'POST',
-      body: { service, creatorId, name, ...(tag ? { tag } : {}) },
+      body: { service, creatorId, name, ...(tag ? { tag } : {}), at },
     });
     return (response.body as { added?: boolean } | undefined)?.added === true;
   }
@@ -650,12 +657,15 @@ export class AppBridge {
     if (!status.features.includes(feature)) throw new BridgeError(otherwise);
   }
 
-  /** Stops following a creator, or one tag of theirs, in the app. */
-  async unwatch(service: string, creatorId: string, tag?: string): Promise<boolean> {
+  /**
+   * Stops following a creator, or one tag of theirs, in the app. With `at`, the
+   * app keeps one that was added there after that time.
+   */
+  async unwatch(service: string, creatorId: string, tag?: string, at?: number): Promise<boolean> {
     await this.able('unwatch', 'unwatch-app');
     const response = await this.authed('/v1/unwatch', {
       method: 'POST',
-      body: { service, creatorId, ...(tag ? { tag } : {}) },
+      body: { service, creatorId, ...(tag ? { tag } : {}), at },
     });
     return (response.body as { removed?: boolean } | undefined)?.removed === true;
   }

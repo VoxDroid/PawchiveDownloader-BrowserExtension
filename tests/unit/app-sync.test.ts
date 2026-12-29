@@ -144,6 +144,16 @@ describe('the app and what it can', () => {
     ]);
   });
 
+  it('says when a change was made, so that the app can keep a newer choice', async () => {
+    const { bridge, calls } = app();
+    await bridge.watch('patreon', '1', 'Ann', undefined, 1000);
+    await bridge.unwatch('patreon', '1', undefined, 2000);
+    expect(calls.map((c) => c.body)).toEqual([
+      { service: 'patreon', creatorId: '1', name: 'Ann', at: 1000 },
+      { service: 'patreon', creatorId: '1', at: 2000 },
+    ]);
+  });
+
   it('does not call what an app cannot', async () => {
     const old = app({ features: [] });
     await expect(old.bridge.unwatch('patreon', '1')).rejects.toMatchObject({ code: 'unwatch-app' });
@@ -210,19 +220,21 @@ describe('the changes that wait for the app', () => {
     let list = start;
     const told: string[] = [];
     const dropped: string[] = [];
-    const tell = async (op: string, id: string) => {
+    const times: number[] = [];
+    const tell = async (op: string, id: string, at: number) => {
+      times.push(at);
       told.push(`${op} ${id}`);
       if (id in errors) throw errors[id];
     };
     const q = new AppWatchQueue({
       load: async () => list,
       edit: async (edit) => (list = edit(list)),
-      watch: (_s, id) => tell('watch', id),
-      unwatch: (_s, id) => tell('unwatch', id),
+      watch: (_s, id, _name, _tag, at) => tell('watch', id, at),
+      unwatch: (_s, id, _tag, at) => tell('unwatch', id, at),
       dropped: (entry) => dropped.push(entry.creatorId),
       now: () => NOW,
     });
-    return { q, list: () => list, told, dropped };
+    return { q, list: () => list, told, times, dropped };
   }
 
   it('sends each once, watching and not watching alike', async () => {
@@ -236,6 +248,13 @@ describe('the changes that wait for the app', () => {
     expect(second.size).toBe(0);
     expect(told).toEqual(['watch 1', 'unwatch 2']);
     expect(list()).toEqual([]);
+  });
+
+  it('sends each change with the time it was made, however long it waited', async () => {
+    const waited = [change('1', { at: NOW - DAY }), change('2', { op: 'unwatch', at: NOW - 5 })];
+    const { q, times } = queue({}, waited);
+    await q.flush();
+    expect(times).toEqual([NOW - DAY, NOW - 5]);
   });
 
   it('keeps everything while the app is away', async () => {

@@ -44,7 +44,8 @@ test.describe('watching and the desktop app', () => {
     expect(await send(page, 'watch:add', creator)).toMatchObject({ app: 'sent' });
     // Watched already: nothing to tell.
     expect(await send(page, 'watch:add', creator)).not.toHaveProperty('app');
-    expect(calls(app, '/v1/watch')).toEqual([creator]);
+    const told = { ...creator, at: expect.any(Number) };
+    expect(calls(app, '/v1/watch')).toEqual([told]);
 
     app.running = false;
     expect(await send(page, 'watch:remove', { key: 'patreon:2581747' })).toEqual({
@@ -66,7 +67,9 @@ test.describe('watching and the desktop app', () => {
     expect(calls(app, '/v1/unwatch')).toEqual([]);
 
     expect(await send(page, 'watch:remove', { key: 'patreon:2581747' })).toEqual({ app: 'sent' });
-    expect(calls(app, '/v1/unwatch')).toEqual([{ service: 'patreon', creatorId: '2581747' }]);
+    expect(calls(app, '/v1/unwatch')).toEqual([
+      { service: 'patreon', creatorId: '2581747', at: expect.any(Number) },
+    ]);
 
     // The right-click menu, an import and a restored backup.
     await worker.evaluate(
@@ -284,7 +287,9 @@ test.describe('watching and the desktop app', () => {
     app.running = true;
     await alarm(worker);
     await expect.poll(() => local(worker, 'appPending')).toEqual([]);
-    expect(calls(app, '/v1/watch')).toEqual([{ service: 'patreon', creatorId: '3', name: 'Cay' }]);
+    expect(calls(app, '/v1/watch')).toEqual([
+      { service: 'patreon', creatorId: '3', name: 'Cay', at: expect.any(Number) },
+    ]);
 
     // On again while it sleeps: what was watched before is offered anew.
     await stopWorker(context, worker, page);

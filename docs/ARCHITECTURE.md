@@ -159,8 +159,9 @@ and no record the item fails (not skipped), so that it is told of and retried.
 `local:appPending`: one entry for each creator or tag, the newest change wins,
 5,000 entries and 90 days at most. It is flushed after each change, on the
 minute's alarm and when a page asks for the app's state. A closed app stops the
-run. What the app is too old for (`unwatch` without the feature, a tag before
-2.5.0) stays and is shown in Settings. `local:appOffer` remembers since when the
+run. Each change goes with the time it was made (`at`), so that the app keeps
+a choice made there since. What the app is too old for (`unwatch` without the
+feature, a tag before 2.5.0) stays and is shown in Settings. `local:appOffer` remembers since when the
 app was told of each change, for the one-time offer of creators watched before.
 `local:appSwitch` is "Watch in the app too" as last acted on: it is compared at
 the start and before each send, and a listener registered at once wakes the

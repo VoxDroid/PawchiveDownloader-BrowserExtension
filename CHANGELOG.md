@@ -31,7 +31,8 @@ All notable changes to this project are documented here. The format follows
   only Watch in the panel did. It no longer needs "Send downloads to the app",
   and has its own switch. While the app is closed, the changes wait, one for each
   creator, 90 days at most. Switched off, what waits is dropped, but favorites
-  of a site that you picked for the app are still sent.
+  of a site that you picked for the app are still sent. A change that waited
+  does not overrule what you chose in the app since (app 2.7.0 or later).
 - Stopping in the extension stops in the app too, with a version of the app that
   can (it says so itself). With an older one you are told, and it waits.
 

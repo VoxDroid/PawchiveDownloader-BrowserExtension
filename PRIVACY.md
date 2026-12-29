@@ -39,8 +39,8 @@ The extension contacts only:
   session, exactly like visiting the sites.
 - `127.0.0.1` (this computer only). The popup and Settings ask there whether the
   Pawchive Downloader desktop app is running. It is handed downloads, creators
-  to watch or stop watching, and favorites you pick for it, only after you pair
-  it. Nothing leaves your computer this way.
+  to watch or stop watching (with the time you chose that), and favorites you
+  pick for it, only after you pair it. Nothing leaves your computer this way.
 - `api.github.com`, only if you turn on **Look for new versions** or press
   **Check now**: a request for the newest published version. With the switch on
   it asks right away, then about once a day (an hour after one that failed). It

@@ -244,8 +244,8 @@ export default defineBackground({
     const appWatches = new AppWatchQueue({
       load: () => pendingItem.getValue(),
       edit: editPending,
-      watch: (service, creatorId, name, tag) => bridge.watch(service, creatorId, name, tag),
-      unwatch: (service, creatorId, tag) => bridge.unwatch(service, creatorId, tag),
+      watch: (service, creatorId, name, tag, at) => bridge.watch(service, creatorId, name, tag, at),
+      unwatch: (service, creatorId, tag, at) => bridge.unwatch(service, creatorId, tag, at),
       dropped: (entry, why) =>
         log.warn(`Not told Pawchive Downloader: ${entry.op} ${watchName(entry)}`, why),
     });
