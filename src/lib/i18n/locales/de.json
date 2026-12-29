@@ -465,7 +465,7 @@
   "about.ethicsTitle": "Verantwortungsvoll nutzen",
   "about.ethicsBody": "Creator leben von ihren Unterstützern. Lade nur herunter, wozu du berechtigt bist, nutze es privat und unterstütze die Creator, die du magst, auf ihren eigenen Seiten.",
   "about.privacyTitle": "Privat",
-  "about.privacyBody": "Keine Konten, kein Tracking, keine Analysen. Einstellungen, Verlauf und Protokoll bleiben in deinem Browser. Die Erweiterung spricht nur mit Pawchive, Kemono und Coomer und sucht nach Pawchive Downloader auf diesem Computer. Er bekommt nur Downloads, wenn du ihn verbindest. GitHub wird nur gefragt, wenn du die Suche nach neuen Versionen einschaltest.",
+  "about.privacyBody": "Keine Konten, kein Tracking, keine Analysen. Einstellungen, Verlauf und Protokoll bleiben in deinem Browser. Die Erweiterung spricht nur mit Pawchive, Kemono und Coomer und sucht nach Pawchive Downloader auf diesem Computer. Er bekommt nur Downloads, wenn du ihn verbindest. GitHub wird nur gefragt, wenn du die Suche nach neuen Versionen einschaltest oder „Jetzt prüfen“ drückst.",
   "about.source": "Quellcode",
   "about.report": "Problem melden",
   "about.credits": "Schrift: JetBrains Mono Nerd Font (SIL Open Font License 1.1). Gebaut mit WXT, Svelte und fflate. Nicht mit Pawchive, Kemono oder Coomer verbunden.",
@@ -646,7 +646,7 @@
   "update.available": "Version {version} ist da",
   "update.get": "Holen",
   "update.check": "Nach neuen Versionen suchen",
-  "update.checkHint": "Einmal am Tag fragt die Erweiterung GitHub nach der neuesten Versionsnummer. GitHub sieht deine Internetadresse, sonst nichts.",
+  "update.checkHint": "Eingeschaltet fragt die Erweiterung GitHub einmal am Tag nach der neuesten Version. „Jetzt prüfen“ fragt einmal. In beiden Fällen sieht GitHub deine Internetadresse, deinen Browser und dein System und dass diese Erweiterung fragt.",
   "update.now": "Jetzt prüfen",
   "update.current": "Du hast die neueste Version.",
   "update.failed": "Nach einer neuen Version konnte nicht gesucht werden. Prüfe die Verbindung."

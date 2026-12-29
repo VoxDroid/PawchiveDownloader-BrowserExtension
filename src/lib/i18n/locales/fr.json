@@ -497,7 +497,7 @@
   "about.ethicsTitle": "Utilisez-le de façon responsable",
   "about.ethicsBody": "Les créateurs vivent grâce à leurs soutiens. Ne téléchargez que ce à quoi vous avez droit, pour un usage personnel, et soutenez les créateurs que vous aimez sur leurs propres pages.",
   "about.privacyTitle": "Confidentiel",
-  "about.privacyBody": "Ni compte, ni pistage, ni statistiques. Paramètres, historique et journal restent dans votre navigateur. L'extension ne communique qu'avec Pawchive, Kemono et Coomer, et cherche Pawchive Downloader sur cet ordinateur, qui ne reçoit des téléchargements que si vous le connectez. Elle n'interroge GitHub que si vous activez la recherche de nouvelles versions.",
+  "about.privacyBody": "Ni compte, ni pistage, ni statistiques. Paramètres, historique et journal restent dans votre navigateur. L'extension ne communique qu'avec Pawchive, Kemono et Coomer, et cherche Pawchive Downloader sur cet ordinateur, qui ne reçoit des téléchargements que si vous le connectez. Elle n'interroge GitHub que si vous activez la recherche de nouvelles versions ou appuyez sur « Vérifier ».",
   "about.source": "Code source",
   "about.report": "Signaler un problème",
   "about.credits": "Police : JetBrains Mono Nerd Font (SIL Open Font License 1.1). Conçu avec WXT, Svelte et fflate. Sans lien avec Pawchive, Kemono ni Coomer.",
@@ -691,7 +691,7 @@
   "update.available": "La version {version} est disponible",
   "update.get": "L'obtenir",
   "update.check": "Chercher les nouvelles versions",
-  "update.checkHint": "Une fois par jour, l'extension demande à GitHub le numéro de la dernière version. GitHub voit votre adresse internet, rien d'autre.",
+  "update.checkHint": "Activée, l'extension demande à GitHub la dernière version une fois par jour. « Vérifier » la demande une fois. Dans les deux cas, GitHub voit votre adresse internet, votre navigateur et votre système, et que c'est cette extension qui demande.",
   "update.now": "Vérifier",
   "update.current": "Vous avez la dernière version.",
   "update.failed": "Impossible de chercher une nouvelle version. Vérifiez la connexion."

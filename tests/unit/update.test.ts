@@ -35,6 +35,11 @@ describe('a new version', () => {
       LATEST_RELEASE_API,
       expect.objectContaining({ credentials: 'omit', referrerPolicy: 'no-referrer' }),
     );
+    // The browser would add the person's languages.
+    expect(send).toHaveBeenCalledWith(
+      LATEST_RELEASE_API,
+      expect.objectContaining({ headers: expect.objectContaining({ 'Accept-Language': '*' }) }),
+    );
   });
 
   it('gives nothing when it cannot be read', async () => {

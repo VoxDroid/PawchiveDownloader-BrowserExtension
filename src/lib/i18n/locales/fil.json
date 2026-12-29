@@ -465,7 +465,7 @@
   "about.ethicsTitle": "Gamitin nang responsable",
   "about.ethicsBody": "Umaasa ang mga creator sa mga sumusuporta sa kanila. I-download lang ang may karapatan kang kunin, gamitin lang ito para sa sarili mo, at suportahan sa sarili nilang page ang mga creator na gusto mo.",
   "about.privacyTitle": "Pribado",
-  "about.privacyBody": "Walang account, tracking o analytics. Nananatili sa browser mo ang mga setting, history at log. Sa Pawchive, Kemono at Coomer lang nakikipag-usap ang extension, at hinahanap ang Pawchive Downloader sa computer na ito, na nakakatanggap lang ng download kapag ikinonekta mo. Nagtatanong lang ito sa GitHub kapag in-on mo ang paghahanap ng bagong version.",
+  "about.privacyBody": "Walang account, tracking o analytics. Nananatili sa browser mo ang mga setting, history at log. Sa Pawchive, Kemono at Coomer lang nakikipag-usap ang extension, at hinahanap ang Pawchive Downloader sa computer na ito, na nakakatanggap lang ng download kapag ikinonekta mo. Nagtatanong lang ito sa GitHub kapag in-on mo ang paghahanap ng bagong version o pinindot mo ang \"I-check ngayon\".",
   "about.source": "Source code",
   "about.report": "Mag-report ng problema",
   "about.credits": "Font: JetBrains Mono Nerd Font (SIL Open Font License 1.1). Ginawa gamit ang WXT, Svelte at fflate. Walang kaugnayan sa Pawchive, Kemono o Coomer.",
@@ -646,7 +646,7 @@
   "update.available": "May bersyong {version} na",
   "update.get": "Kunin",
   "update.check": "Maghanap ng bagong version",
-  "update.checkHint": "Isang beses kada araw, tinatanong ng extension sa GitHub ang pinakabagong numero ng version. Ang internet address mo lang ang nakikita ng GitHub.",
+  "update.checkHint": "Kapag naka-on, tinatanong ng extension sa GitHub ang pinakabagong version isang beses kada araw. Isang beses nagtatanong ang \"I-check ngayon\". Sa dalawang paraan, nakikita ng GitHub ang internet address mo, ang browser at system mo, at na ang extension na ito ang nagtatanong.",
   "update.now": "I-check ngayon",
   "update.current": "Nasa iyo ang pinakabagong version.",
   "update.failed": "Hindi makahanap ng bagong version. Tingnan ang koneksyon."

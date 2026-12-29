@@ -497,7 +497,7 @@
   "about.ethicsTitle": "Usalo in modo responsabile",
   "about.ethicsBody": "I creator contano su chi li sostiene. Scarica solo ciò che hai il diritto di scaricare, tienilo per uso personale e sostieni i creator che ti piacciono sulle loro pagine.",
   "about.privacyTitle": "Privato",
-  "about.privacyBody": "Nessun account, tracciamento o statistiche. Impostazioni, cronologia e registro restano nel browser. L'estensione comunica solo con Pawchive, Kemono e Coomer e cerca Pawchive Downloader su questo computer, che riceve i download solo se lo colleghi. Chiede a GitHub solo se attivi la ricerca di nuove versioni.",
+  "about.privacyBody": "Nessun account, tracciamento o statistiche. Impostazioni, cronologia e registro restano nel browser. L'estensione comunica solo con Pawchive, Kemono e Coomer e cerca Pawchive Downloader su questo computer, che riceve i download solo se lo colleghi. Chiede a GitHub solo se attivi la ricerca di nuove versioni o premi \"Controlla ora\".",
   "about.source": "Codice sorgente",
   "about.report": "Segnala un problema",
   "about.credits": "Font: JetBrains Mono Nerd Font (SIL Open Font License 1.1). Realizzato con WXT, Svelte e fflate. Non affiliato a Pawchive, Kemono o Coomer.",
@@ -691,7 +691,7 @@
   "update.available": "È disponibile la versione {version}",
   "update.get": "Scaricala",
   "update.check": "Cerca nuove versioni",
-  "update.checkHint": "Una volta al giorno l'estensione chiede a GitHub il numero dell'ultima versione. GitHub vede il tuo indirizzo internet, nient'altro.",
+  "update.checkHint": "Se attivo, l'estensione chiede a GitHub l'ultima versione una volta al giorno. \"Controlla ora\" la chiede una volta. In entrambi i casi GitHub vede il tuo indirizzo internet, il tuo browser e sistema, e che a chiedere è questa estensione.",
   "update.now": "Controlla ora",
   "update.current": "Hai la versione più recente.",
   "update.failed": "Non è stato possibile cercare una nuova versione. Controlla la connessione."

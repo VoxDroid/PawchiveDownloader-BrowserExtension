@@ -433,7 +433,7 @@
   "about.ethicsTitle": "Gunakan dengan bertanggung jawab",
   "about.ethicsBody": "Kreator bergantung pada pendukung mereka. Unduh hanya yang berhak Anda unduh, simpan untuk pemakaian pribadi, dan dukung kreator yang Anda sukai di halaman mereka sendiri.",
   "about.privacyTitle": "Privat",
-  "about.privacyBody": "Tanpa akun, pelacakan, atau analitik. Setelan, riwayat, dan log tetap di browser Anda. Ekstensi hanya berkomunikasi dengan Pawchive, Kemono, dan Coomer, serta mencari Pawchive Downloader di komputer ini, yang hanya menerima unduhan bila Anda menghubungkannya. GitHub hanya ditanya bila Anda menyalakan pemeriksaan versi baru.",
+  "about.privacyBody": "Tanpa akun, pelacakan, atau analitik. Setelan, riwayat, dan log tetap di browser Anda. Ekstensi hanya berkomunikasi dengan Pawchive, Kemono, dan Coomer, serta mencari Pawchive Downloader di komputer ini, yang hanya menerima unduhan bila Anda menghubungkannya. GitHub hanya ditanya bila Anda menyalakan pemeriksaan versi baru atau menekan \"Periksa sekarang\".",
   "about.source": "Kode sumber",
   "about.report": "Laporkan masalah",
   "about.credits": "Font: JetBrains Mono Nerd Font (SIL Open Font License 1.1). Dibuat dengan WXT, Svelte, dan fflate. Tidak berafiliasi dengan Pawchive, Kemono, atau Coomer.",
@@ -601,7 +601,7 @@
   "update.available": "Versi {version} tersedia",
   "update.get": "Dapatkan",
   "update.check": "Cari versi baru",
-  "update.checkHint": "Sekali sehari ekstensi menanyakan nomor versi terbaru ke GitHub. GitHub melihat alamat internet Anda, tidak lebih.",
+  "update.checkHint": "Jika menyala, ekstensi menanyakan versi terbaru ke GitHub sekali sehari. \"Periksa sekarang\" bertanya sekali. Dalam kedua cara, GitHub melihat alamat internet Anda, browser dan sistem Anda, dan bahwa ekstensi ini yang bertanya.",
   "update.now": "Periksa sekarang",
   "update.current": "Anda memakai versi terbaru.",
   "update.failed": "Tidak bisa mencari versi baru. Periksa koneksi."

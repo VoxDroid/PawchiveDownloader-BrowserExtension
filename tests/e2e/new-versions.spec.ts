@@ -19,9 +19,15 @@ const RELEASES =
 
 /** GitHub, as far as the check asks it; Ko-fi as an empty page. */
 async function serveReleases(context: BrowserContext) {
-  const releases = { tag: 'v9.0.0', status: 200, asked: 0 };
-  await context.route(RELEASES, (route) => {
+  const releases = {
+    tag: 'v9.0.0',
+    status: 200,
+    asked: 0,
+    sent: {} as Record<string, string>,
+  };
+  await context.route(RELEASES, async (route) => {
     releases.asked += 1;
+    releases.sent = await route.request().allHeaders();
     return json(route, { tag_name: releases.tag }, releases.status);
   });
   await context.route('https://ko-fi.com/**', (route) =>
@@ -41,6 +47,14 @@ test.describe('new versions', () => {
     expect(releases.asked).toBe(0);
     await check.click();
     await expect(page.getByText('You have the newest version.')).toBeVisible();
+    // What GitHub gets to see is what the texts about it say, no more.
+    expect(releases.sent).not.toHaveProperty('cookie');
+    expect(releases.sent).not.toHaveProperty('referer');
+    expect(releases.sent).not.toHaveProperty('authorization');
+    expect(releases.sent['accept-language']).toBe('*');
+    // These two go along: the texts name them.
+    expect(releases.sent['user-agent']).toContain('Chrome');
+    expect(releases.sent['origin']).toBe(`chrome-extension://${extensionId}`);
     releases.status = 500;
     await check.click();
     await expect(page.getByText('Could not look for a new version.')).toBeVisible();

@@ -497,7 +497,7 @@
   "about.ethicsTitle": "Úsalo con responsabilidad",
   "about.ethicsBody": "Los creadores dependen de sus seguidores. Descarga solo aquello a lo que tienes derecho, para uso personal, y apoya a los creadores que te gustan en sus propias páginas.",
   "about.privacyTitle": "Privado",
-  "about.privacyBody": "Sin cuentas, rastreo ni analíticas. Los ajustes, el historial y los registros se quedan en tu navegador. La extensión solo se comunica con Pawchive, Kemono y Coomer, y busca Pawchive Downloader en este ordenador, que solo recibe descargas si lo conectas. Solo pregunta a GitHub si activas la búsqueda de versiones nuevas.",
+  "about.privacyBody": "Sin cuentas, rastreo ni analíticas. Los ajustes, el historial y los registros se quedan en tu navegador. La extensión solo se comunica con Pawchive, Kemono y Coomer, y busca Pawchive Downloader en este ordenador, que solo recibe descargas si lo conectas. Solo pregunta a GitHub si activas la búsqueda de versiones nuevas o pulsas «Buscar ahora».",
   "about.source": "Código fuente",
   "about.report": "Informar de un problema",
   "about.credits": "Fuente: JetBrains Mono Nerd Font (SIL Open Font License 1.1). Hecho con WXT, Svelte y fflate. Sin relación con Pawchive, Kemono ni Coomer.",
@@ -691,7 +691,7 @@
   "update.available": "Ya está la versión {version}",
   "update.get": "Conseguirla",
   "update.check": "Buscar versiones nuevas",
-  "update.checkHint": "Una vez al día la extensión pregunta a GitHub el número de la última versión. GitHub ve tu dirección de internet y nada más.",
+  "update.checkHint": "Activado, la extensión pregunta a GitHub por la última versión una vez al día. «Buscar ahora» pregunta una vez. En ambos casos GitHub ve tu dirección de internet, tu navegador y sistema, y que pregunta esta extensión.",
   "update.now": "Buscar ahora",
   "update.current": "Tienes la última versión.",
   "update.failed": "No se ha podido buscar una versión nueva. Revisa la conexión."

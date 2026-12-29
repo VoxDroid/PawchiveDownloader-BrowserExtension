@@ -1,6 +1,6 @@
 # Privacy Policy
 
-Last updated: December 29, 2026
+Last updated: December 30, 2026
 
 Pawchive Downloader does not collect, sell or share any personal data. It has
 no accounts, analytics, tracking or advertising.
@@ -40,10 +40,14 @@ The extension contacts only:
   Pawchive Downloader desktop app is running. It is handed downloads, creators
   to watch or stop watching, and favorites you pick for it, only after you pair
   it. Nothing leaves your computer this way.
-- `api.github.com`, only if you turn on **Look for new versions** (once a day)
-  or press **Check now**: one request for the newest published version, without
-  cookies or referrer. GitHub sees your internet address and which extension
-  asks. It is off until you turn it on.
+- `api.github.com`, only if you turn on **Look for new versions** or press
+  **Check now**: a request for the newest published version. With the switch on
+  it asks right away, then about once a day (an hour after one that failed). It
+  is off until you turn it on. Each request shows GitHub your internet address,
+  your browser and system, and that this extension asks: the browser adds the
+  extension's own address, which in Firefox holds a random ID of your
+  installation, so GitHub can tell it from other installations. No cookies,
+  referrer or language settings are sent.
 
 ## The favorites of your account on a site
 

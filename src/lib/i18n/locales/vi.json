@@ -433,7 +433,7 @@
   "about.ethicsTitle": "Sử dụng có trách nhiệm",
   "about.ethicsBody": "Nhà sáng tạo sống nhờ người ủng hộ. Chỉ tải những gì được phép, giữ để dùng cá nhân và ủng hộ những nhà sáng tạo yêu thích ngay trên trang của họ.",
   "about.privacyTitle": "Riêng tư",
-  "about.privacyBody": "Không tài khoản, không theo dõi, không phân tích. Cài đặt, lịch sử và nhật ký nằm lại trong trình duyệt. Tiện ích chỉ liên lạc với Pawchive, Kemono và Coomer, và tìm Pawchive Downloader trên máy này, ứng dụng chỉ nhận lượt tải khi bạn kết nối. Tiện ích chỉ hỏi GitHub khi bạn bật kiểm tra phiên bản mới.",
+  "about.privacyBody": "Không tài khoản, không theo dõi, không phân tích. Cài đặt, lịch sử và nhật ký nằm lại trong trình duyệt. Tiện ích chỉ liên lạc với Pawchive, Kemono và Coomer, và tìm Pawchive Downloader trên máy này, ứng dụng chỉ nhận lượt tải khi bạn kết nối. Tiện ích chỉ hỏi GitHub khi bạn bật kiểm tra phiên bản mới hoặc bấm \"Kiểm tra ngay\".",
   "about.source": "Mã nguồn",
   "about.report": "Báo lỗi",
   "about.credits": "Phông chữ: JetBrains Mono Nerd Font (SIL Open Font License 1.1). Làm bằng WXT, Svelte và fflate. Không liên kết với Pawchive, Kemono hay Coomer.",
@@ -601,7 +601,7 @@
   "update.available": "Đã có phiên bản {version}",
   "update.get": "Tải về",
   "update.check": "Tìm phiên bản mới",
-  "update.checkHint": "Mỗi ngày một lần tiện ích hỏi GitHub số phiên bản mới nhất. GitHub thấy địa chỉ mạng của bạn, ngoài ra không gì khác.",
+  "update.checkHint": "Khi bật, mỗi ngày một lần tiện ích hỏi GitHub phiên bản mới nhất. \"Kiểm tra ngay\" hỏi một lần. Cả hai trường hợp, GitHub thấy địa chỉ mạng, trình duyệt và hệ điều hành của bạn, và biết tiện ích này đang hỏi.",
   "update.now": "Kiểm tra ngay",
   "update.current": "Bạn đang dùng bản mới nhất.",
   "update.failed": "Không tìm được phiên bản mới. Kiểm tra kết nối."

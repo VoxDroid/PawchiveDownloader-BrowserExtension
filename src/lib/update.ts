@@ -1,7 +1,8 @@
 /**
  * Whether a newer version of the extension is published. Only when the person
- * asks for it: GitHub lets any page read this, so no permission is needed, and
- * nothing but the request itself goes out (no cookies, no referrer).
+ * asks for it: GitHub lets any page read this, so no permission is needed. No
+ * cookies, referrer or languages go along; what a browser cannot leave out
+ * (address, browser and system, the extension's origin) is named in PRIVACY.md.
  */
 export const LATEST_RELEASE_API =
   'https://api.github.com/repos/VoxDroid/PawchiveDownloader-BrowserExtension/releases/latest';
@@ -41,7 +42,7 @@ export function isDue(state: UpdateState, now = Date.now()): boolean {
 export async function readLatest(send: typeof fetch, timeoutMs = 15_000): Promise<string | null> {
   try {
     const response = await send(LATEST_RELEASE_API, {
-      headers: { Accept: 'application/vnd.github+json' },
+      headers: { Accept: 'application/vnd.github+json', 'Accept-Language': '*' },
       credentials: 'omit',
       referrerPolicy: 'no-referrer',
       cache: 'no-store',

@@ -433,7 +433,7 @@
   "about.ethicsTitle": "請負責任地使用",
   "about.ethicsBody": "創作者仰賴支持者。請只下載你有權下載的內容，僅供個人使用，並到你喜歡的創作者自己的頁面支持他們。",
   "about.privacyTitle": "隱私",
-  "about.privacyBody": "沒有帳號、追蹤或分析。設定、紀錄和日誌都留在你的瀏覽器裡。擴充功能只與 Pawchive、Kemono 和 Coomer 通訊，並尋找這台電腦上的 Pawchive Downloader，只有在你連接後它才會收到下載。只有在你開啟檢查新版本時，才會詢問 GitHub。",
+  "about.privacyBody": "沒有帳號、追蹤或分析。設定、紀錄和日誌都留在你的瀏覽器裡。擴充功能只與 Pawchive、Kemono 和 Coomer 通訊，並尋找這台電腦上的 Pawchive Downloader，只有在你連接後它才會收到下載。只有在你開啟檢查新版本或按下「立即檢查」時，才會詢問 GitHub。",
   "about.source": "原始碼",
   "about.report": "回報問題",
   "about.credits": "字型：JetBrains Mono Nerd Font（SIL Open Font License 1.1）。使用 WXT、Svelte 和 fflate 製作。與 Pawchive、Kemono 或 Coomer 沒有關聯。",
@@ -601,7 +601,7 @@
   "update.available": "已有新版本 {version}",
   "update.get": "取得",
   "update.check": "檢查新版本",
-  "update.checkHint": "擴充功能每天向 GitHub 詢問一次最新版本號。GitHub 只看得到你的網路位址。",
+  "update.checkHint": "開啟後，擴充功能每天向 GitHub 詢問一次最新版本。「立即檢查」只詢問一次。兩種情況下，GitHub 都看得到你的網路位址、你的瀏覽器和系統，以及是這個擴充功能在詢問。",
   "update.now": "立即檢查",
   "update.current": "你用的是最新版本。",
   "update.failed": "無法檢查新版本。請檢查網路連線。"
