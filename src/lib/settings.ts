@@ -115,6 +115,8 @@ export interface Settings {
   sendToApp: boolean;
   /** Watching and stopping here does the same in the paired desktop app. */
   watchInApp: boolean;
+  /** Look once a day for a newer version of the extension (asks GitHub). */
+  checkUpdates: boolean;
   watchIntervalMinutes: number;
   recordHistory: boolean;
   logLevel: LogLevel;
@@ -170,6 +172,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze({
   privateNotifications: false,
   sendToApp: false,
   watchInApp: true,
+  checkUpdates: false,
   watchIntervalMinutes: 360,
   recordHistory: true,
   logLevel: 'info',
@@ -278,6 +281,7 @@ export function coerceSettings(input: unknown): Settings {
     privateNotifications: bool(s.privateNotifications, d.privateNotifications),
     sendToApp: bool(s.sendToApp, d.sendToApp),
     watchInApp: bool(s.watchInApp, d.watchInApp),
+    checkUpdates: bool(s.checkUpdates, d.checkUpdates),
     watchIntervalMinutes: (WATCH_INTERVALS as readonly number[]).includes(
       Number(s.watchIntervalMinutes),
     )

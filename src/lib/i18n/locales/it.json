@@ -686,5 +686,12 @@
   "sitefav.added": "Aggiunti: {added}. Già presenti: {already}.",
   "sitefav.appOff": "Avvia Pawchive Downloader, poi riprova.",
   "sitefav.appOld": "Questa versione di Pawchive Downloader non può ricevere preferiti. Aggiorna l'app.",
-  "sitefav.hint": "Per importare i preferiti del tuo account su Pawchive, Kemono o Coomer: accedi sul sito, apri il pannello e premi la stella in alto."
+  "sitefav.hint": "Per importare i preferiti del tuo account su Pawchive, Kemono o Coomer: accedi sul sito, apri il pannello e premi la stella in alto.",
+  "update.available": "È disponibile la versione {version}",
+  "update.get": "Scaricala",
+  "update.check": "Cerca nuove versioni",
+  "update.checkHint": "Una volta al giorno l'estensione chiede a GitHub il numero dell'ultima versione. GitHub vede il tuo indirizzo internet, nient'altro.",
+  "update.now": "Controlla ora",
+  "update.current": "Hai la versione più recente.",
+  "update.failed": "Non è stato possibile cercare una nuova versione. Controlla la connessione."
 }

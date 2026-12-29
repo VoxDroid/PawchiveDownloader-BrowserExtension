@@ -54,7 +54,11 @@
     return job.status === 'queued' || job.status === 'paused' ? 1 : 2;
   }
 
+  /** A newer version of the extension, where one is known. */
+  let newer = $state<string | null>(null);
+
   onMount(async () => {
+    void call('update:status').then((found) => (newer = found.version));
     const [active] = await browser.tabs.query({ active: true, currentWindow: true });
     tab = { id: active?.id, url: active?.url ?? '', title: active?.title ?? '' };
     ref = parsePageUrl(tab.url);
@@ -251,6 +255,13 @@
       </div>
     {/if}
   </section>
+
+  {#if newer}
+    <button type="button" class="news" onclick={() => browser.tabs.create({ url: LINKS.kofi })}>
+      <span>{t('update.available', { version: newer })}</span>
+      <Icon name="external" />
+    </button>
+  {/if}
 
   {#if app.watchNew > 0}
     <button type="button" class="news" onclick={() => dashboard('watchlist')} in:fade>

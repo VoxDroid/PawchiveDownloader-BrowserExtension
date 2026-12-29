@@ -465,7 +465,7 @@
   "about.ethicsTitle": "Use it responsibly",
   "about.ethicsBody": "Creators rely on their supporters. Download only what you have the right to, keep it for personal use, and support the creators you enjoy on their own pages.",
   "about.privacyTitle": "Private",
-  "about.privacyBody": "No accounts, tracking or analytics. Settings, history and logs stay in your browser. The extension only talks to Pawchive, Kemono and Coomer, and looks for Pawchive Downloader on this computer, which gets downloads only if you connect it.",
+  "about.privacyBody": "No accounts, tracking or analytics. Settings, history and logs stay in your browser. The extension only talks to Pawchive, Kemono and Coomer, and looks for Pawchive Downloader on this computer, which gets downloads only if you connect it. It asks GitHub only if you turn on the check for new versions.",
   "about.source": "Source code",
   "about.report": "Report a problem",
   "about.credits": "Font: JetBrains Mono Nerd Font (SIL Open Font License 1.1). Built with WXT, Svelte and fflate. Not affiliated with Pawchive, Kemono or Coomer.",
@@ -641,5 +641,12 @@
   "sitefav.added": "Added: {added}. Already there: {already}.",
   "sitefav.appOff": "Start Pawchive Downloader, then try again.",
   "sitefav.appOld": "This version of Pawchive Downloader cannot take favorites. Update the app.",
-  "sitefav.hint": "To bring in the favorites of your account on Pawchive, Kemono or Coomer: sign in there, open the panel and press the star at the top."
+  "sitefav.hint": "To bring in the favorites of your account on Pawchive, Kemono or Coomer: sign in there, open the panel and press the star at the top.",
+  "update.available": "Version {version} is available",
+  "update.get": "Get it",
+  "update.check": "Look for new versions",
+  "update.checkHint": "Once a day the extension asks GitHub for the newest version number. GitHub sees your internet address, nothing else.",
+  "update.now": "Check now",
+  "update.current": "You have the newest version.",
+  "update.failed": "Could not look for a new version. Check the connection."
 }

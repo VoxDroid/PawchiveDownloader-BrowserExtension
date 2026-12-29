@@ -28,6 +28,15 @@ import {
 import { favoriteKey, parseFavorites, type Favorite } from '../lib/favorites';
 import { AppWatchQueue, pendingId, type PendingWatch, type SyncOutcome } from '../lib/appwatch';
 import type { SiteFavorite } from '../lib/pawchive/account';
+import {
+  CHECK_EVERY_MS,
+  isDue,
+  isNewer,
+  NO_UPDATE,
+  readLatest,
+  RETRY_AFTER_MS,
+  type UpdateState,
+} from '../lib/update';
 import { GoneFiles, type GoneFile } from '../lib/gone';
 import {
   coerceFavorites,
@@ -105,6 +114,8 @@ const pendingItem = storage.defineItem<PendingWatch[]>('local:appPending', { fal
 const offerItem = storage.defineItem<{ since: number | null; done: boolean }>('local:appOffer', {
   fallback: { since: null, done: false },
 });
+/** The newest version of the extension, as last looked up (see lib/update.ts). */
+const updateItem = storage.defineItem<UpdateState>('local:update', { fallback: NO_UPDATE });
 
 const editWatchlist = editor(watchItem);
 const editFavorites = editor(favoritesItem);
@@ -447,6 +458,28 @@ export default defineBackground({
       });
     }
 
+    // --------------------------------------------------------- new versions
+
+    async function lookForUpdate(): Promise<boolean> {
+      const latest = await readLatest((input, init) => fetch(input, init));
+      const now = Date.now();
+      await updateItem.setValue(
+        latest
+          ? { latest, checkedAt: now }
+          : {
+              latest: (await updateItem.getValue()).latest,
+              checkedAt: now - CHECK_EVERY_MS + RETRY_AFTER_MS,
+            },
+      );
+      return latest !== null;
+    }
+
+    /** The published version, when it is newer than this one. */
+    async function newerVersion(): Promise<string | null> {
+      const { latest } = await updateItem.getValue();
+      return isNewer(latest, browser.runtime.getManifest().version) ? latest : null;
+    }
+
     // ------------------------------------------------------- notifications
 
     async function notify(id: string, title: string, message: string): Promise<void> {
@@ -779,6 +812,9 @@ export default defineBackground({
         // Once a minute while paired: lets the desktop app show this browser
         // as connected (a local request, nothing leaves the computer).
         if (alarm.name === RETRY_ALARM) void bridge.checkIn().then(sendPending);
+        // Once a day, for whoever asked for it.
+        if (alarm.name === RETRY_ALARM && settings.checkUpdates)
+          void updateItem.getValue().then((state) => isDue(state) && lookForUpdate());
       });
     });
 
@@ -1208,6 +1244,8 @@ export default defineBackground({
         return app ? { app } : {};
       },
       'sitefav:add': ({ items, list, where }) => addSiteFavorites(items, list, where),
+      'update:status': async () => ({ version: await newerVersion() }),
+      'update:check': async () => ({ ok: await lookForUpdate(), version: await newerVersion() }),
       'logs:list': async () => logbook.list(),
       'logs:clear': async () => {
         logbook.clear();
@@ -1297,6 +1335,7 @@ export default defineBackground({
       // meanwhile can be offered to it.
       if (before.watchInApp !== next.watchInApp)
         void forgetSync(next.watchInApp ? Date.now() : null);
+      if (next.checkUpdates && !before.checkUpdates) void lookForUpdate();
     }
 
     // (Until they could be read, the defaults hold, but not for the schedule.)

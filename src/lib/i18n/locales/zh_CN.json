@@ -433,7 +433,7 @@
   "about.ethicsTitle": "负责任地使用",
   "about.ethicsBody": "创作者依靠支持者生活。只下载你有权获取的内容，仅供个人使用，并在创作者自己的页面上支持你喜欢的创作者。",
   "about.privacyTitle": "注重隐私",
-  "about.privacyBody": "没有账户、跟踪或统计分析。设置、历史记录和日志都保存在你的浏览器中。扩展只与 Pawchive、Kemono 和 Coomer 通信，并会查找这台电脑上的 Pawchive Downloader；只有在你连接它之后，才会把下载交给它。",
+  "about.privacyBody": "没有账户、跟踪或统计分析。设置、历史记录和日志都保存在你的浏览器中。扩展只与 Pawchive、Kemono 和 Coomer 通信，并会查找这台电脑上的 Pawchive Downloader；只有在你连接它之后，才会把下载交给它。只有在你开启新版本检查时，才会询问 GitHub。",
   "about.source": "源代码",
   "about.report": "报告问题",
   "about.credits": "字体：JetBrains Mono Nerd Font（SIL Open Font License 1.1）。基于 WXT、Svelte 和 fflate 构建。与 Pawchive、Kemono 和 Coomer 无关。",
@@ -596,5 +596,12 @@
   "sitefav.added": "已添加：{added}。原本就有：{already}。",
   "sitefav.appOff": "请启动 Pawchive Downloader，再试一次。",
   "sitefav.appOld": "这个版本的 Pawchive Downloader 无法接收收藏。请更新应用。",
-  "sitefav.hint": "要导入你在 Pawchive、Kemono 或 Coomer 账户的收藏：在网站登录，打开面板，点上方的星号。"
+  "sitefav.hint": "要导入你在 Pawchive、Kemono 或 Coomer 账户的收藏：在网站登录，打开面板，点上方的星号。",
+  "update.available": "有新版本 {version}",
+  "update.get": "获取",
+  "update.check": "检查新版本",
+  "update.checkHint": "扩展每天向 GitHub 询问一次最新版本号。GitHub 只能看到你的网络地址。",
+  "update.now": "立即检查",
+  "update.current": "你用的是最新版本。",
+  "update.failed": "无法检查新版本。请检查网络连接。"
 }

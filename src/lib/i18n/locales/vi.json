@@ -596,5 +596,12 @@
   "sitefav.added": "Đã thêm: {added}. Đã có sẵn: {already}.",
   "sitefav.appOff": "Mở Pawchive Downloader rồi thử lại.",
   "sitefav.appOld": "Phiên bản Pawchive Downloader này không nhận được mục yêu thích. Hãy cập nhật ứng dụng.",
-  "sitefav.hint": "Để đưa mục yêu thích của tài khoản Pawchive, Kemono hay Coomer vào: đăng nhập trên trang, mở bảng và bấm ngôi sao ở trên cùng."
+  "sitefav.hint": "Để đưa mục yêu thích của tài khoản Pawchive, Kemono hay Coomer vào: đăng nhập trên trang, mở bảng và bấm ngôi sao ở trên cùng.",
+  "update.available": "Đã có phiên bản {version}",
+  "update.get": "Tải về",
+  "update.check": "Tìm phiên bản mới",
+  "update.checkHint": "Mỗi ngày một lần tiện ích hỏi GitHub số phiên bản mới nhất. GitHub thấy địa chỉ mạng của bạn, ngoài ra không gì khác.",
+  "update.now": "Kiểm tra ngay",
+  "update.current": "Bạn đang dùng bản mới nhất.",
+  "update.failed": "Không tìm được phiên bản mới. Kiểm tra kết nối."
 }

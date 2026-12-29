@@ -596,5 +596,12 @@
   "sitefav.added": "已加入：{added}。原本就有：{already}。",
   "sitefav.appOff": "請啟動 Pawchive Downloader，再試一次。",
   "sitefav.appOld": "這個版本的 Pawchive Downloader 無法接收最愛。請更新應用程式。",
-  "sitefav.hint": "要匯入你在 Pawchive、Kemono 或 Coomer 帳號的最愛：在網站登入，開啟面板，按上方的星號。"
+  "sitefav.hint": "要匯入你在 Pawchive、Kemono 或 Coomer 帳號的最愛：在網站登入，開啟面板，按上方的星號。",
+  "update.available": "已有新版本 {version}",
+  "update.get": "取得",
+  "update.check": "檢查新版本",
+  "update.checkHint": "擴充功能每天向 GitHub 詢問一次最新版本號。GitHub 只看得到你的網路位址。",
+  "update.now": "立即檢查",
+  "update.current": "你用的是最新版本。",
+  "update.failed": "無法檢查新版本。請檢查網路連線。"
 }

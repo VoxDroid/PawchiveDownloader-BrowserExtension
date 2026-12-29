@@ -596,5 +596,12 @@
   "sitefav.added": "Ditambahkan: {added}. Sudah ada: {already}.",
   "sitefav.appOff": "Jalankan Pawchive Downloader, lalu coba lagi.",
   "sitefav.appOld": "Versi Pawchive Downloader ini tidak bisa menerima favorit. Perbarui aplikasinya.",
-  "sitefav.hint": "Untuk mengambil favorit akun Anda di Pawchive, Kemono, atau Coomer: masuk di sana, buka panel, lalu tekan bintang di atas."
+  "sitefav.hint": "Untuk mengambil favorit akun Anda di Pawchive, Kemono, atau Coomer: masuk di sana, buka panel, lalu tekan bintang di atas.",
+  "update.available": "Versi {version} tersedia",
+  "update.get": "Dapatkan",
+  "update.check": "Cari versi baru",
+  "update.checkHint": "Sekali sehari ekstensi menanyakan nomor versi terbaru ke GitHub. GitHub melihat alamat internet Anda, tidak lebih.",
+  "update.now": "Periksa sekarang",
+  "update.current": "Anda memakai versi terbaru.",
+  "update.failed": "Tidak bisa mencari versi baru. Periksa koneksi."
 }

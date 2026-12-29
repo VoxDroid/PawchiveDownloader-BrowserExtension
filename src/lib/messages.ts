@@ -109,6 +109,10 @@ export interface BackgroundApi {
     req: Record<string, never>;
     res: { waiting: number; blocked: string[]; offer: number };
   };
+  /** A newer published version, or null. */
+  'update:status': { req: Record<string, never>; res: { version: string | null } };
+  /** Looks for one now; `ok` is false when it could not. */
+  'update:check': { req: Record<string, never>; res: { ok: boolean; version: string | null } };
   'logs:list': { req: Record<string, never>; res: LogEntry[] };
   'logs:clear': { req: Record<string, never>; res: null };
   'app:open-dashboard': { req: { tab?: string }; res: null };

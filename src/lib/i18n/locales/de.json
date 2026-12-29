@@ -465,7 +465,7 @@
   "about.ethicsTitle": "Verantwortungsvoll nutzen",
   "about.ethicsBody": "Creator leben von ihren Unterstützern. Lade nur herunter, wozu du berechtigt bist, nutze es privat und unterstütze die Creator, die du magst, auf ihren eigenen Seiten.",
   "about.privacyTitle": "Privat",
-  "about.privacyBody": "Keine Konten, kein Tracking, keine Analysen. Einstellungen, Verlauf und Protokoll bleiben in deinem Browser. Die Erweiterung spricht nur mit Pawchive, Kemono und Coomer und sucht nach Pawchive Downloader auf diesem Computer. Er bekommt nur Downloads, wenn du ihn verbindest.",
+  "about.privacyBody": "Keine Konten, kein Tracking, keine Analysen. Einstellungen, Verlauf und Protokoll bleiben in deinem Browser. Die Erweiterung spricht nur mit Pawchive, Kemono und Coomer und sucht nach Pawchive Downloader auf diesem Computer. Er bekommt nur Downloads, wenn du ihn verbindest. GitHub wird nur gefragt, wenn du die Suche nach neuen Versionen einschaltest.",
   "about.source": "Quellcode",
   "about.report": "Problem melden",
   "about.credits": "Schrift: JetBrains Mono Nerd Font (SIL Open Font License 1.1). Gebaut mit WXT, Svelte und fflate. Nicht mit Pawchive, Kemono oder Coomer verbunden.",
@@ -641,5 +641,12 @@
   "sitefav.added": "Hinzugefügt: {added}. Schon da: {already}.",
   "sitefav.appOff": "Starte Pawchive Downloader und versuche es erneut.",
   "sitefav.appOld": "Diese Version von Pawchive Downloader kann keine Favoriten annehmen. Aktualisiere die App.",
-  "sitefav.hint": "So holst du die Favoriten deines Kontos auf Pawchive, Kemono oder Coomer: dort anmelden, das Panel öffnen und oben den Stern drücken."
+  "sitefav.hint": "So holst du die Favoriten deines Kontos auf Pawchive, Kemono oder Coomer: dort anmelden, das Panel öffnen und oben den Stern drücken.",
+  "update.available": "Version {version} ist da",
+  "update.get": "Holen",
+  "update.check": "Nach neuen Versionen suchen",
+  "update.checkHint": "Einmal am Tag fragt die Erweiterung GitHub nach der neuesten Versionsnummer. GitHub sieht deine Internetadresse, sonst nichts.",
+  "update.now": "Jetzt prüfen",
+  "update.current": "Du hast die neueste Version.",
+  "update.failed": "Nach einer neuen Version konnte nicht gesucht werden. Prüfe die Verbindung."
 }

@@ -433,7 +433,7 @@
   "about.ethicsTitle": "책임감 있게 사용하세요",
   "about.ethicsBody": "크리에이터는 후원자의 지원으로 활동합니다. 권리가 있는 것만 다운로드해 개인적으로만 사용하고, 좋아하는 크리에이터는 그들의 페이지에서 후원해 주세요.",
   "about.privacyTitle": "개인 정보 보호",
-  "about.privacyBody": "계정, 추적, 분석이 없습니다. 설정, 기록, 로그는 브라우저에만 남습니다. 확장 프로그램은 Pawchive, Kemono, Coomer와만 통신합니다. 이 컴퓨터의 Pawchive Downloader도 찾지만, 연결한 경우에만 다운로드를 넘깁니다.",
+  "about.privacyBody": "계정, 추적, 분석이 없습니다. 설정, 기록, 로그는 브라우저에만 남습니다. 확장 프로그램은 Pawchive, Kemono, Coomer와만 통신합니다. 이 컴퓨터의 Pawchive Downloader도 찾지만, 연결한 경우에만 다운로드를 넘깁니다. 새 버전 확인을 켠 경우에만 GitHub에 묻습니다.",
   "about.source": "소스 코드",
   "about.report": "문제 신고",
   "about.credits": "글꼴: JetBrains Mono Nerd Font (SIL Open Font License 1.1). WXT, Svelte, fflate로 제작. Pawchive, Kemono, Coomer와 무관합니다.",
@@ -596,5 +596,12 @@
   "sitefav.added": "추가됨: {added}. 이미 있음: {already}.",
   "sitefav.appOff": "Pawchive Downloader를 실행한 뒤 다시 시도하세요.",
   "sitefav.appOld": "이 버전의 Pawchive Downloader는 즐겨찾기를 받을 수 없습니다. 앱을 업데이트하세요.",
-  "sitefav.hint": "Pawchive, Kemono, Coomer 계정의 즐겨찾기를 가져오려면 사이트에서 로그인하고 패널을 연 뒤 위의 별을 누르세요."
+  "sitefav.hint": "Pawchive, Kemono, Coomer 계정의 즐겨찾기를 가져오려면 사이트에서 로그인하고 패널을 연 뒤 위의 별을 누르세요.",
+  "update.available": "{version} 버전이 나왔습니다",
+  "update.get": "받기",
+  "update.check": "새 버전 확인",
+  "update.checkHint": "하루에 한 번 확장 프로그램이 GitHub에 최신 버전 번호를 묻습니다. GitHub에는 인터넷 주소만 보입니다.",
+  "update.now": "지금 확인",
+  "update.current": "최신 버전입니다.",
+  "update.failed": "새 버전을 확인하지 못했습니다. 연결을 확인하세요."
 }

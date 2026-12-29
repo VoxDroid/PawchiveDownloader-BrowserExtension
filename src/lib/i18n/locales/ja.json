@@ -433,7 +433,7 @@
   "about.ethicsTitle": "責任ある利用を",
   "about.ethicsBody": "クリエイターは支援者に支えられています。権利のあるものだけをダウンロードして個人利用にとどめ、気に入ったクリエイターは本人のページで支援してください。",
   "about.privacyTitle": "プライバシー",
-  "about.privacyBody": "アカウント、トラッキング、解析は一切ありません。設定、履歴、ログはブラウザー内に保存されます。通信先は Pawchive、Kemono、Coomer だけです。このコンピューターの Pawchive Downloader も探しますが、ダウンロードを渡すのは接続した場合だけです。",
+  "about.privacyBody": "アカウント、トラッキング、解析は一切ありません。設定、履歴、ログはブラウザー内に保存されます。通信先は Pawchive、Kemono、Coomer だけです。このコンピューターの Pawchive Downloader も探しますが、ダウンロードを渡すのは接続した場合だけです。新しいバージョンの確認をオンにした場合にのみ、GitHub に問い合わせます。",
   "about.source": "ソースコード",
   "about.report": "問題を報告",
   "about.credits": "フォント: JetBrains Mono Nerd Font (SIL Open Font License 1.1)。WXT、Svelte、fflate で構築。Pawchive、Kemono、Coomer とは無関係です。",
@@ -596,5 +596,12 @@
   "sitefav.added": "追加: {added}。登録済み: {already}。",
   "sitefav.appOff": "Pawchive Downloader を起動して、もう一度お試しください。",
   "sitefav.appOld": "このバージョンの Pawchive Downloader はお気に入りを受け取れません。アプリを更新してください。",
-  "sitefav.hint": "Pawchive、Kemono、Coomer のアカウントのお気に入りを取り込むには、サイトでログインし、パネルを開いて上の星を押してください。"
+  "sitefav.hint": "Pawchive、Kemono、Coomer のアカウントのお気に入りを取り込むには、サイトでログインし、パネルを開いて上の星を押してください。",
+  "update.available": "バージョン {version} があります",
+  "update.get": "入手する",
+  "update.check": "新しいバージョンを確認する",
+  "update.checkHint": "1 日に 1 回、拡張機能が GitHub に最新のバージョン番号を問い合わせます。GitHub に分かるのはインターネットアドレスだけです。",
+  "update.now": "今すぐ確認",
+  "update.current": "最新バージョンです。",
+  "update.failed": "新しいバージョンを確認できませんでした。接続を確認してください。"
 }

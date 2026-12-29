@@ -4,6 +4,8 @@
   import { cubicOut } from 'svelte/easing';
   import { browser } from 'wxt/browser';
   import { app, overallProgress, t, themeDocument } from '../../ui/state/app.svelte';
+  import { call } from '../../lib/messages';
+  import { LINKS } from '../../lib/links';
   import Cat from '../../ui/components/Cat.svelte';
   import Logo from '../../ui/components/Logo.svelte';
   import ScrollRow from '../../ui/components/ScrollRow.svelte';
@@ -39,8 +41,11 @@
   let route = $state<Route>(fromHash());
   const progress = $derived(overallProgress(app.jobs));
   const version = browser.runtime.getManifest().version;
+  /** A newer version of the extension, where one is known. */
+  let newer = $state<string | null>(null);
 
   onMount(() => {
+    void call('update:status').then((found) => (newer = found.version));
     const onHash = () => show(fromHash());
     // (The page lives as long as its tab: nothing to take off again.)
     window.addEventListener('hashchange', onHash);
@@ -100,6 +105,11 @@
           <span>{t('nav.activeJobs', { count: progress.running })}</span>
           <div class="bar"><div></div></div>
         </div>
+      {/if}
+      {#if newer}
+        <a class="update" href={LINKS.kofi} target="_blank" rel="noopener noreferrer">
+          {t('update.available', { version: newer })}
+        </a>
       {/if}
       <SupportCard variant="compact" />
       <span class="conn" class:off={!app.connected}>
@@ -221,6 +231,10 @@
     height: auto !important;
     padding: 0 !important;
     font-size: inherit !important;
+  }
+  .update {
+    color: var(--second);
+    font-weight: 800;
   }
   .now {
     width: 100%;

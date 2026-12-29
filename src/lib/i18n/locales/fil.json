@@ -641,5 +641,12 @@
   "sitefav.added": "Naidagdag: {added}. Nandoon na: {already}.",
   "sitefav.appOff": "Buksan ang Pawchive Downloader, tapos subukan ulit.",
   "sitefav.appOld": "Hindi kayang tumanggap ng paborito ang bersyong ito ng Pawchive Downloader. I-update ang app.",
-  "sitefav.hint": "Para ipasok ang mga paborito ng account mo sa Pawchive, Kemono o Coomer: mag-sign in doon, buksan ang panel at pindutin ang bituin sa itaas."
+  "sitefav.hint": "Para ipasok ang mga paborito ng account mo sa Pawchive, Kemono o Coomer: mag-sign in doon, buksan ang panel at pindutin ang bituin sa itaas.",
+  "update.available": "May bersyong {version} na",
+  "update.get": "Kunin",
+  "update.check": "Maghanap ng bagong version",
+  "update.checkHint": "Isang beses kada araw, tinatanong ng extension sa GitHub ang pinakabagong numero ng version. Ang internet address mo lang ang nakikita ng GitHub.",
+  "update.now": "I-check ngayon",
+  "update.current": "Nasa iyo ang pinakabagong version.",
+  "update.failed": "Hindi makahanap ng bagong version. Tingnan ang koneksyon."
 }
