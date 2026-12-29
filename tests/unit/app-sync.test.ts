@@ -100,6 +100,25 @@ describe('the app and what it can', () => {
     expect((await app().bridge.send(creator)).large).toBeUndefined();
   });
 
+  it('keeps files picked by number from an app that may number them otherwise', async () => {
+    const refs = [{ service: 'patreon', creatorId: '1', postId: '2' }];
+    const again = { kind: 'refs', refs, picks: { 'patreon:1:2': [2] } } as const;
+    const old = app({ version: '2.6.0' });
+    await expect(old.bridge.send(again)).rejects.toMatchObject({ code: 'large-app' });
+    expect(old.calls).toEqual([]);
+    const current = app();
+    await current.bridge.send(again);
+    expect(current.calls).toHaveLength(1);
+    // Only Pawchive has such files: elsewhere the numbers are the same.
+    const elsewhere = [{ service: 'fanbox@kemono', creatorId: '1', postId: '2' }];
+    const picks = { 'fanbox@kemono:1:2': [2] };
+    await old.bridge.send({ kind: 'refs', refs: elsewhere, picks });
+    expect(old.calls).toHaveLength(1);
+    // A closed app is said to be closed.
+    const closed = app({ version: '2.6.0', running: false });
+    await expect(closed.bridge.send(again)).rejects.toMatchObject({ code: 'not-running' });
+  });
+
   it('stops watching there, a tag or the whole creator', async () => {
     const { bridge, calls } = app({ answer: () => Response.json({ removed: true }) });
     expect(await bridge.unwatch('patreon', '1', 'art')).toBe(true);

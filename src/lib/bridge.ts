@@ -189,6 +189,20 @@ function readByApp(request: JobRequest): boolean {
   );
 }
 
+/**
+ * Whether files are picked by their number in Pawchive posts the app reads
+ * itself. Without the posts at hand nobody knows whether those have large
+ * files, which an older app does not count: the numbers would name other files.
+ */
+function picksByNumber(request: JobRequest): boolean {
+  return (
+    request.kind === 'refs' &&
+    request.refs.some(
+      (ref) => request.picks?.[postKey(ref)] && siteOfService(ref.service) === 'pawchive',
+    )
+  );
+}
+
 /** An app that answered on a port. */
 interface FoundApp {
   port: number;
@@ -505,6 +519,10 @@ export class AppBridge {
   /** Queues a download in the app. */
   async send(request: JobRequest): Promise<SentJob> {
     if (request.kind === 'posts' && request.posts.length > 0) return this.sendPosts(request);
+    if (picksByNumber(request)) {
+      const app = await this.status();
+      if (app.paired && !appTakesTemporary(app.version)) throw new BridgeError('large-app');
+    }
     const sent = await this.sendRead(request);
     const old = !appTakesTemporary(this.calledVersion);
     return readByApp(request) && old ? { ...sent, large: true } : sent;
