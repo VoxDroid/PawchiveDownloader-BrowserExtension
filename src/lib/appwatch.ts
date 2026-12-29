@@ -41,6 +41,8 @@ export type SyncOutcome =
   | 'sent'
   /** The app does not run: it gets it later. */
   | 'waiting'
+  /** The app runs, but does not know this browser: it waits for a new pairing. */
+  | 'unknown-browser'
   /** The app is too old for it: it waits for a newer one. */
   | 'old-app';
 
@@ -91,7 +93,7 @@ export interface AppWatchDeps {
   now?: () => number;
 }
 
-/** The app is not there to be told: no entry after this one would get through. */
+/** The app cannot be told now: no entry after this one would get through. */
 const AWAY = new Set(['not-running', 'not-paired', 'forbidden', 'network']);
 
 export class AppWatchQueue {
@@ -128,11 +130,11 @@ export class AppWatchQueue {
         this.deps.dropped(entry, 'waited too long');
       await this.deps.edit((all) => freshPending(all, now));
     }
-    let away = false;
+    let away: SyncOutcome | null = null;
     for (const entry of fresh) {
       const id = pendingId(entry);
       if (away) {
-        outcomes.set(id, 'waiting');
+        outcomes.set(id, away);
         continue;
       }
       const { op, service, creatorId, name, tag, at } = entry;
@@ -147,8 +149,9 @@ export class AppWatchQueue {
         const code = error instanceof BridgeError ? error.code : 'network';
         if (code === 'tag-app' || code === 'unwatch-app') outcomes.set(id, 'old-app');
         else if (AWAY.has(code)) {
-          away = true;
-          outcomes.set(id, 'waiting');
+          // (It runs: saying that it does not would be untrue.)
+          away = code === 'not-paired' ? 'unknown-browser' : 'waiting';
+          outcomes.set(id, away);
         } else {
           // The app answered with an error: it says so again, or it was a
           // passing one.

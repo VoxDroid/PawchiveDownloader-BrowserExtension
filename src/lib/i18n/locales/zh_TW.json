@@ -568,6 +568,8 @@
   "bridge.watchInApp": "應用程式也一起追蹤",
   "bridge.watchInAppHint": "在這裡追蹤或停止追蹤，Pawchive Downloader 也會照做。應用程式關閉時，變更最多等待 90 天。",
   "bridge.watchLater": "Pawchive Downloader 沒有執行。等它執行時會收到這項變更。",
+  "bridge.forgotten": "Pawchive Downloader 不再認得這個瀏覽器。請到「設定」重新配對。",
+  "bridge.unwatchForgotten": "Pawchive Downloader 不再認得這個瀏覽器。請到「設定」重新配對，應用程式也會停止追蹤。",
   "bridge.unwatchedInApp": "Pawchive Downloader 也停止追蹤",
   "bridge.unwatchOld": "這個版本的 Pawchive Downloader 無法從這裡停止追蹤。請也在應用程式中移除，或更新應用程式。",
   "bridge.waiting_other": "有 {count} 項追蹤變更正在等待 Pawchive Downloader。",

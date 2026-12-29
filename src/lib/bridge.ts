@@ -640,6 +640,7 @@ export class AppBridge {
     if (tag) {
       const status = await this.status();
       if (!status.running) throw new BridgeError('not-running');
+      if (!status.paired) throw new BridgeError('not-paired');
       if (!appReadsTags(status.version)) throw new BridgeError('tag-app');
     }
     const response = await this.authed('/v1/watch', {

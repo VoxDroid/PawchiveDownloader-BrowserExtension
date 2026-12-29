@@ -192,13 +192,26 @@ test.describe("the favorites of a site's account", () => {
       ui.getByText('Added: 1. Already there: 0. Not accepted by the app: 1.'),
     ).toBeVisible();
 
-    // The app forgot this browser: nothing is added there.
+    // The app forgot this browser, and runs: starting it would not help.
     const start = ui.getByText('Start Pawchive Downloader, then try again.');
     // (The one said above must be gone, or it would pass for this one.)
     await expect(start).toHaveCount(0, { timeout: 30_000 });
+    const gone = ui.getByText('no longer knows this browser. Pair again in Settings.');
+    app.forgot = true;
+    await add.click();
+    await expect(gone).toBeVisible();
+    await panel.getByRole('radio', { name: 'Watchlist' }).click();
+    await expect(gone).toHaveCount(0, { timeout: 30_000 });
+    await add.click();
+    await expect(gone).toBeVisible();
+
+    // One that says so to the token: the pairing is gone here, too.
+    await expect(gone).toHaveCount(0, { timeout: 30_000 });
+    app.forgot = false;
     app.failWith['/v1/watch'] = 401;
     await add.click();
-    await expect(start).toBeVisible();
+    await expect(gone).toBeVisible();
+    await expect(start).toHaveCount(0);
   });
 
   test('keeps to what it could read, and stops when the page is left', async ({

@@ -568,6 +568,8 @@
   "bridge.watchInApp": "アプリでもウォッチする",
   "bridge.watchInAppHint": "ここでのウォッチと解除は Pawchive Downloader にも反映されます。アプリが閉じている間の変更は最大 90 日間待ちます。",
   "bridge.watchLater": "Pawchive Downloader は起動していません。起動したときにこの変更を渡します。",
+  "bridge.forgotten": "Pawchive Downloader はこのブラウザーを認識しなくなりました。設定でもう一度ペアリングしてください。",
+  "bridge.unwatchForgotten": "Pawchive Downloader はこのブラウザーを認識しなくなりました。設定でもう一度ペアリングすると、アプリでもウォッチをやめます。",
   "bridge.unwatchedInApp": "Pawchive Downloader でもウォッチをやめました",
   "bridge.unwatchOld": "このバージョンの Pawchive Downloader は、ここからウォッチを解除できません。アプリ側でも削除するか、アプリを更新してください。",
   "bridge.waiting_other": "ウォッチの変更 {count} 件が Pawchive Downloader を待っています。",

@@ -189,6 +189,78 @@ test.describe('watching and the desktop app', () => {
     await expect(ui.getByText('cannot stop watching from here')).toBeVisible();
   });
 
+  test('one that no longer knows this browser is not said to be closed, and a stop is kept', async ({
+    context,
+    worker,
+    extensionId,
+  }) => {
+    const app = await newApp(context);
+    await backgroundReady(worker);
+    await paired(worker, app);
+    const page = await openDashboard(context, extensionId, 'watchlist');
+    const link = page.getByRole('textbox', { name: 'Creator link' });
+    const watch = page.getByRole('button', { name: 'Watch', exact: true });
+    await link.fill(`${SITE}/patreon/user/2581747`);
+    await watch.click();
+    await expect(page.getByText('Also watching in Pawchive Downloader')).toBeVisible();
+
+    // Removed in the app's settings, while the app runs.
+    app.forgot = true;
+    const before = Date.now();
+    await page.getByRole('button', { name: 'Remove' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Remove' }).click();
+    const gone = 'Pawchive Downloader no longer knows this browser. Pair again in Settings';
+    await expect(page.getByText(`${gone}, and it stops watching too.`)).toBeVisible();
+    await expect(page.getByText('gets this change when it runs')).toHaveCount(0);
+    const after = Date.now();
+    await link.fill(`${SITE}/patreon/user/11`);
+    await watch.click();
+    await expect(page.getByText(`${gone}.`, { exact: true })).toBeVisible();
+    await send(page, 'sitefav:add', {
+      items: [
+        { kind: 'creator', service: 'patreon', creatorId: '12', postId: null, name: 'Picked' },
+      ],
+      list: 'watch',
+      where: 'app',
+    });
+    expect(calls(app, '/v1/unwatch')).toEqual([]);
+
+    // Paired again: the stop and the one picked by hand are still to be told;
+    // the other watch is offered with the rest.
+    await send(page, 'bridge:pair', { code: app.code });
+    expect(await local(worker, 'appPending')).toMatchObject([
+      { op: 'unwatch', creatorId: '2581747' },
+      { op: 'watch', creatorId: '12', byHand: true },
+    ]);
+    await alarm(worker);
+    await expect.poll(() => local(worker, 'appPending')).toEqual([]);
+    // With the time it was stopped, not the time it got through.
+    const [stop] = calls(app, '/v1/unwatch') as Array<{ creatorId: string; at: number }>;
+    expect(stop!.creatorId).toBe('2581747');
+    expect(stop!.at).toBeGreaterThanOrEqual(before);
+    expect(stop!.at).toBeLessThanOrEqual(after);
+    expect(await send(page, 'app:watches')).toMatchObject({ waiting: 0, offer: 1 });
+
+    // The pairing ends with a 401 to a stop, and the creator is watched again
+    // while there is none: that stop is no longer meant.
+    const back = { service: 'patreon', creatorId: '13', name: 'Back' };
+    await send(page, 'watch:add', back);
+    app.failWith['/v1/unwatch'] = 401;
+    await send(page, 'watch:remove', { key: 'patreon:13' });
+    delete app.failWith['/v1/unwatch'];
+    await send(page, 'watch:add', back);
+    expect(await local(worker, 'appPending')).toMatchObject([{ op: 'unwatch', creatorId: '13' }]);
+    await send(page, 'bridge:pair', { code: app.code });
+    expect(await local(worker, 'appPending')).toEqual([]);
+
+    // Ended here, nothing is kept for another pairing.
+    app.running = false;
+    await send(page, 'watch:remove', { key: 'patreon:11' });
+    expect(await local(worker, 'appPending')).toHaveLength(1);
+    await send(page, 'bridge:unpair');
+    expect(await local(worker, 'appPending')).toEqual([]);
+  });
+
   test('an app too old to follow a tag is said to be so', async ({ context, worker }) => {
     const app = await oldApp(context);
     await backgroundReady(worker);

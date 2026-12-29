@@ -154,6 +154,14 @@ describe('the app and what it can', () => {
     ]);
   });
 
+  it('does not call an app that does not know this browser too old for a tag', async () => {
+    const { bridge, calls } = app({ paired: false, version: '2.4.0' });
+    await expect(bridge.watch('patreon', '1', 'Ann', 'art')).rejects.toMatchObject({
+      code: 'not-paired',
+    });
+    expect(calls).toEqual([]);
+  });
+
   it('does not call what an app cannot', async () => {
     const old = app({ features: [] });
     await expect(old.bridge.unwatch('patreon', '1')).rejects.toMatchObject({ code: 'unwatch-app' });
@@ -257,8 +265,15 @@ describe('the changes that wait for the app', () => {
     expect(times).toEqual([NOW - DAY, NOW - 5]);
   });
 
+  it('does not say the app is away when it runs but does not know this browser', async () => {
+    const w = queue({ '1': new BridgeError('not-paired') }, [change('1'), change('2')]);
+    expect([...(await w.q.flush()).values()]).toEqual(['unknown-browser', 'unknown-browser']);
+    expect(w.told).toEqual(['watch 1']);
+    expect(w.list()).toHaveLength(2);
+  });
+
   it('keeps everything while the app is away', async () => {
-    for (const code of ['not-running', 'not-paired', 'forbidden', 'network'] as const) {
+    for (const code of ['not-running', 'forbidden', 'network'] as const) {
       const w = queue({ '1': new BridgeError(code) }, [change('1'), change('2')]);
       expect([...(await w.q.flush()).values()]).toEqual(['waiting', 'waiting']);
       expect(w.told).toEqual(['watch 1']);

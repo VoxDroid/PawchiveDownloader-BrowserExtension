@@ -568,6 +568,8 @@
   "bridge.watchInApp": "应用里也一起关注",
   "bridge.watchInAppHint": "在这里关注或取消关注，Pawchive Downloader 也会照做。应用关闭时，更改最多等待 90 天。",
   "bridge.watchLater": "Pawchive Downloader 没有运行。等它运行时会收到这项更改。",
+  "bridge.forgotten": "Pawchive Downloader 已不再识别此浏览器。请在设置中重新配对。",
+  "bridge.unwatchForgotten": "Pawchive Downloader 已不再识别此浏览器。请在设置中重新配对，应用里也会取消关注。",
   "bridge.unwatchedInApp": "Pawchive Downloader 也已取消关注",
   "bridge.unwatchOld": "这个版本的 Pawchive Downloader 无法从这里取消关注。请也在应用里移除，或更新应用。",
   "bridge.waiting_other": "有 {count} 项关注更改在等待 Pawchive Downloader。",

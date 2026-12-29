@@ -568,6 +568,8 @@
   "bridge.watchInApp": "Theo dõi cả trong ứng dụng",
   "bridge.watchInAppHint": "Theo dõi hoặc bỏ theo dõi ở đây cũng được làm trong Pawchive Downloader. Khi ứng dụng đóng, thay đổi chờ tối đa 90 ngày.",
   "bridge.watchLater": "Pawchive Downloader không chạy. Ứng dụng sẽ nhận thay đổi này khi chạy.",
+  "bridge.forgotten": "Pawchive Downloader không còn nhận ra trình duyệt này. Ghép nối lại trong Cài đặt.",
+  "bridge.unwatchForgotten": "Pawchive Downloader không còn nhận ra trình duyệt này. Ghép nối lại trong Cài đặt, ứng dụng cũng sẽ bỏ theo dõi.",
   "bridge.unwatchedInApp": "Pawchive Downloader cũng đã bỏ theo dõi",
   "bridge.unwatchOld": "Phiên bản Pawchive Downloader này không thể bỏ theo dõi từ đây. Hãy xóa cả trong ứng dụng, hoặc cập nhật ứng dụng.",
   "bridge.waiting_other": "{count} thay đổi theo dõi đang chờ Pawchive Downloader.",

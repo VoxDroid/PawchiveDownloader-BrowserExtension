@@ -124,7 +124,14 @@
       const items = $state.snapshot(picked);
       const result = await call('sitefav:add', { items, list, where });
       if (!result.ok) {
-        toast(t(result.code === 'favorites-app' ? 'sitefav.appOld' : 'sitefav.appOff'), 'warning');
+        const why =
+          result.code === 'favorites-app'
+            ? 'sitefav.appOld'
+            : // (It runs, or the pairing is gone: starting it would not help.)
+              result.code === 'not-paired'
+              ? 'bridge.forgotten'
+              : 'sitefav.appOff';
+        toast(t(why), 'warning');
         return;
       }
       const { added, already, skipped, app } = result;

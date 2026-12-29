@@ -648,6 +648,8 @@
   "bridge.watchInApp": "Suivre aussi dans l'application",
   "bridge.watchInAppHint": "Suivre ou arrêter ici fait de même dans Pawchive Downloader. Tant que l'application est fermée, les changements attendent jusqu'à 90 jours.",
   "bridge.watchLater": "Pawchive Downloader n'est pas lancé. Il recevra ce changement à son prochain lancement.",
+  "bridge.forgotten": "Pawchive Downloader ne connaît plus ce navigateur. Associez-le de nouveau dans les paramètres.",
+  "bridge.unwatchForgotten": "Pawchive Downloader ne connaît plus ce navigateur. Associez-le de nouveau dans les paramètres, et l'application arrêtera aussi de suivre.",
   "bridge.unwatchedInApp": "Arrêté aussi dans Pawchive Downloader",
   "bridge.unwatchOld": "Cette version de Pawchive Downloader ne peut pas arrêter un suivi d'ici. Retirez-le aussi dans l'application, ou mettez-la à jour.",
   "bridge.waiting_one": "{count} changement de suivi attend Pawchive Downloader.",

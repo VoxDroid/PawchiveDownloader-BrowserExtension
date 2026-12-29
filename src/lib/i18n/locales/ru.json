@@ -688,6 +688,8 @@
   "bridge.watchInApp": "Отслеживать и в приложении",
   "bridge.watchInAppHint": "Отслеживание и его отмена здесь повторяются в Pawchive Downloader. Пока приложение закрыто, изменения ждут до 90 дней.",
   "bridge.watchLater": "Pawchive Downloader не запущен. Он получит это изменение, когда запустится.",
+  "bridge.forgotten": "Pawchive Downloader больше не знает этот браузер. Выполните сопряжение снова в настройках.",
+  "bridge.unwatchForgotten": "Pawchive Downloader больше не знает этот браузер. Выполните сопряжение снова в настройках, и приложение тоже перестанет отслеживать.",
   "bridge.unwatchedInApp": "В Pawchive Downloader отслеживание тоже отменено",
   "bridge.unwatchOld": "Эта версия Pawchive Downloader не умеет отменять отслеживание отсюда. Удалите и в приложении или обновите его.",
   "bridge.waiting_one": "{count} изменение отслеживания ждёт Pawchive Downloader.",

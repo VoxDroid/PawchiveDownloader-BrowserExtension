@@ -287,7 +287,9 @@ export default defineBackground({
       // (The app may have forgotten this browser just now: nothing to promise.)
       if (!(await paired())) return undefined;
       const all = changes.map((change) => outcomes.get(pendingId(change)));
-      return (['old-app', 'waiting', 'sent'] as const).find((o) => all.includes(o));
+      return (['unknown-browser', 'old-app', 'waiting', 'sent'] as const).find((o) =>
+        all.includes(o),
+      );
     }
 
     /** The same, where the settings say that watching goes to the app too. */
@@ -350,9 +352,15 @@ export default defineBackground({
       return (await watchItem.getValue()).filter((e) => e.addedAt < offer.since!);
     }
 
-    /** A new pairing (or none): what waited was for the old one. */
+    /**
+     * A new pairing (`since`), or none. Ended, what waited goes. A new one
+     * keeps what nothing else would bring back: stops, and what was picked by
+     * hand. The other watches are offered again.
+     */
     async function forgetSync(since: number | null): Promise<void> {
-      await editPending(() => []);
+      await editPending((list) =>
+        since === null ? [] : list.filter((p) => p.op === 'unwatch' || p.byHand),
+      );
       await offerItem.setValue({ since, done: false });
     }
 

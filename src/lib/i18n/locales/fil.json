@@ -608,6 +608,8 @@
   "bridge.watchInApp": "Bantayan din sa app",
   "bridge.watchInAppHint": "Ang pagbabantay o paghinto rito ay ginagawa rin sa Pawchive Downloader. Habang sarado ang app, naghihintay ang mga pagbabago nang hanggang 90 araw.",
   "bridge.watchLater": "Hindi tumatakbo ang Pawchive Downloader. Makukuha nito ang pagbabagong ito kapag tumakbo.",
+  "bridge.forgotten": "Hindi na kilala ng Pawchive Downloader ang browser na ito. Mag-pair ulit sa Settings.",
+  "bridge.unwatchForgotten": "Hindi na kilala ng Pawchive Downloader ang browser na ito. Mag-pair ulit sa Settings, at ititigil din ng app ang pagbabantay.",
   "bridge.unwatchedInApp": "Itinigil na rin sa Pawchive Downloader",
   "bridge.unwatchOld": "Hindi kayang ihinto ng bersyong ito ng Pawchive Downloader ang pagbabantay mula rito. Alisin din ito sa app, o i-update ang app.",
   "bridge.waiting_one": "{count} pagbabago sa binabantayan ang naghihintay sa Pawchive Downloader.",
