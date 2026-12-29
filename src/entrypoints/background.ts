@@ -66,6 +66,7 @@ import {
   settingsReader,
   watchSettings,
 } from '../lib/storage/settings-store';
+import { updateAsk } from '../lib/storage/prefs';
 import {
   applyCheck,
   createWatchEntry,
@@ -306,13 +307,22 @@ export default defineBackground({
         await switchItem.setValue(now);
       });
 
-    // Listened to at once: only then does a change wake a sleeping worker.
+    // What a change of the settings sets off. Listened to at once: only then
+    // does a change wake a sleeping worker.
     browser.storage.onChanged.addListener((changes, area) => {
       if (area !== 'sync' || !changes.settings) return;
-      const stored = changes.settings.newValue as Partial<Settings> | undefined;
-      void followSwitch(coerceSettings({ ...DEFAULT_SETTINGS, ...stored }).watchInApp).catch(
-        (error) => log.error('Could not act on "Watch in the app too"', error),
+      const { oldValue, newValue } = changes.settings;
+      const read = (stored: unknown) =>
+        coerceSettings({ ...DEFAULT_SETTINGS, ...(stored as Partial<Settings> | undefined) });
+      const next = read(newValue);
+      void followSwitch(next.watchInApp).catch((error) =>
+        log.error('Could not act on "Watch in the app too"', error),
       );
+      if (next.checkUpdates !== read(oldValue).checkUpdates) {
+        // Decided by hand: the question is not to come up any more.
+        void updateAsk.setValue('answered');
+        if (next.checkUpdates) void lookForUpdate();
+      }
     });
 
     /** Sends what waits, as the switch stands now. */
@@ -1379,11 +1389,6 @@ export default defineBackground({
       engine.pump();
     }
 
-    /** What a change the person makes sets off; reading them at the start does not. */
-    function settingsChanged(before: Settings, next: Settings): void {
-      if (next.checkUpdates && !before.checkUpdates) void lookForUpdate();
-    }
-
     // (Until they could be read, the defaults hold, but not for the schedule.)
     const readSettings = settingsReader(applySettings, log);
     let started = false;
@@ -1402,10 +1407,7 @@ export default defineBackground({
       // otherwise go unseen until the next one. Until then only the settings
       // are taken; the steps below read them.
       watchSettings((next) => {
-        if (started) {
-          settingsChanged(settings, next);
-          return applySettings(next);
-        }
+        if (started) return applySettings(next);
         changedWhileStarting = true;
         takeSettings(next);
       });

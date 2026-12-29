@@ -698,5 +698,8 @@
   "update.checkHint": "Se attivo, l'estensione chiede a GitHub l'ultima versione una volta al giorno. \"Controlla ora\" la chiede una volta. In entrambi i casi GitHub vede il tuo indirizzo internet, il tuo browser e sistema, e che a chiedere è questa estensione.",
   "update.now": "Controlla ora",
   "update.current": "Hai la versione più recente.",
-  "update.failed": "Non è stato possibile cercare una nuova versione. Controlla la connessione."
+  "update.failed": "Non è stato possibile cercare una nuova versione. Controlla la connessione.",
+  "update.ask": "Chiedere a GitHub una volta al giorno se c'è una nuova versione di questa estensione?",
+  "update.askYes": "Sì",
+  "update.askNo": "No"
 }

@@ -606,5 +606,8 @@
   "update.checkHint": "Jika menyala, ekstensi menanyakan versi terbaru ke GitHub sekali sehari. \"Periksa sekarang\" bertanya sekali. Dalam kedua cara, GitHub melihat alamat internet Anda, browser dan sistem Anda, dan bahwa ekstensi ini yang bertanya.",
   "update.now": "Periksa sekarang",
   "update.current": "Anda memakai versi terbaru.",
-  "update.failed": "Tidak bisa mencari versi baru. Periksa koneksi."
+  "update.failed": "Tidak bisa mencari versi baru. Periksa koneksi.",
+  "update.ask": "Tanyakan ke GitHub sekali sehari apakah ada versi baru ekstensi ini?",
+  "update.askYes": "Ya",
+  "update.askNo": "Tidak"
 }

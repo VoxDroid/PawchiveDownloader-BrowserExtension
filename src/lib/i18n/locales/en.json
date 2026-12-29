@@ -652,5 +652,8 @@
   "update.checkHint": "When on, the extension asks GitHub for the newest version once a day. \"Check now\" asks once. Either way GitHub sees your internet address, your browser and system, and that this extension asks.",
   "update.now": "Check now",
   "update.current": "You have the newest version.",
-  "update.failed": "Could not look for a new version. Check the connection."
+  "update.failed": "Could not look for a new version. Check the connection.",
+  "update.ask": "Ask GitHub once a day whether there is a new version of this extension?",
+  "update.askYes": "Yes",
+  "update.askNo": "No"
 }

@@ -606,5 +606,8 @@
   "update.checkHint": "开启后，扩展每天向 GitHub 询问一次最新版本。“立即检查”只询问一次。两种情况下，GitHub 都能看到你的网络地址、你的浏览器和系统，以及是这个扩展在询问。",
   "update.now": "立即检查",
   "update.current": "你用的是最新版本。",
-  "update.failed": "无法检查新版本。请检查网络连接。"
+  "update.failed": "无法检查新版本。请检查网络连接。",
+  "update.ask": "要每天向 GitHub 询问一次这个扩展有没有新版本吗？",
+  "update.askYes": "是",
+  "update.askNo": "否"
 }

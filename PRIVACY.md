@@ -18,6 +18,7 @@ no accounts, analytics, tracking or advertising.
 | Desktop app pairing                         | Extension storage on this device (a random token)                                             | To send downloads to Pawchive Downloader on this computer         |
 | Watch changes the desktop app has not taken | Extension storage on this device (5,000 at most, 90 days at most)                             | To send them when the app runs                                    |
 | The newest version number, when looked up   | Extension storage on this device                                                              | To say that there is one                                          |
+| Whether you were asked about new versions   | Extension storage on this device                                                              | To ask only once                                                  |
 | Logs                                        | Extension storage on this device (last 500 lines)                                             | To help you troubleshoot                                          |
 
 You can clear history and file fingerprints from the History page, remove

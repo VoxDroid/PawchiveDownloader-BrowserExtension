@@ -698,5 +698,8 @@
   "update.checkHint": "Activado, la extensión pregunta a GitHub por la última versión una vez al día. «Buscar ahora» pregunta una vez. En ambos casos GitHub ve tu dirección de internet, tu navegador y sistema, y que pregunta esta extensión.",
   "update.now": "Buscar ahora",
   "update.current": "Tienes la última versión.",
-  "update.failed": "No se ha podido buscar una versión nueva. Revisa la conexión."
+  "update.failed": "No se ha podido buscar una versión nueva. Revisa la conexión.",
+  "update.ask": "¿Preguntar a GitHub una vez al día si hay una versión nueva de esta extensión?",
+  "update.askYes": "Sí",
+  "update.askNo": "No"
 }

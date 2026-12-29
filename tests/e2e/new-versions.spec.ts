@@ -5,12 +5,19 @@ import {
   json,
   backgroundReady,
   setLocal,
+  setSettings,
+  local,
+  stopWorker,
   alarm,
   dashboard,
   openDashboard,
   popupOver,
   intercept,
 } from './next-helpers';
+
+declare const chrome: {
+  storage: { sync: { set(items: object): Promise<void> } };
+};
 
 const RELEASES =
   'https://api.github.com/repos/VoxDroid/PawchiveDownloader-BrowserExtension/releases/latest';
@@ -103,5 +110,52 @@ test.describe('new versions', () => {
     await expect(setting).toBeChecked();
     await setting.click();
     await expect(setting).not.toBeChecked();
+  });
+
+  test('are asked about once, in the popup, and not the first time', async ({
+    context,
+    worker,
+    extensionId,
+  }) => {
+    const releases = await serveReleases(context);
+    await backgroundReady(worker);
+    const popup = await context.newPage();
+    await popup.goto(`chrome-extension://${extensionId}/popup.html`);
+    const question = popup.getByText('Ask GitHub once a day');
+    const asked = () => local(worker, 'updateAsk');
+    await expect.poll(asked).toBe('opened');
+    await expect(question).toHaveCount(0);
+
+    // The next time it asks, and nothing goes to GitHub before the yes.
+    await popup.reload();
+    await expect(question).toBeVisible();
+    await alarm(worker);
+    expect(releases.asked).toBe(0);
+    await popup.getByRole('button', { name: 'Yes', exact: true }).click();
+    await expect(question).toHaveCount(0);
+    await expect.poll(() => releases.asked).toBe(1);
+    await popup.reload();
+    await expect(popup.getByRole('heading', { name: 'Downloads' })).toBeVisible();
+    await expect(question).toHaveCount(0);
+
+    // "No" asks GitHub nothing, and is not asked again.
+    await setSettings(worker, { checkUpdates: false });
+    await setLocal(worker, { updateAsk: 'opened' });
+    await popup.reload();
+    await popup.getByRole('button', { name: 'No', exact: true }).click();
+    await expect(question).toHaveCount(0);
+    await expect.poll(asked).toBe('answered');
+    await popup.reload();
+    await expect(popup.getByRole('heading', { name: 'Downloads' })).toBeVisible();
+    await expect(question).toHaveCount(0);
+    expect(releases.asked).toBe(1);
+
+    // The switch used before the question came up answers it, also while the
+    // worker sleeps, and it looks at once.
+    await setLocal(worker, { updateAsk: 'opened' });
+    await stopWorker(context, worker, popup);
+    await popup.evaluate(() => chrome.storage.sync.set({ settings: { checkUpdates: true } }));
+    await expect.poll(() => releases.asked).toBe(2);
+    await expect.poll(asked).toBe('answered');
   });
 });

@@ -606,5 +606,8 @@
   "update.checkHint": "開啟後，擴充功能每天向 GitHub 詢問一次最新版本。「立即檢查」只詢問一次。兩種情況下，GitHub 都看得到你的網路位址、你的瀏覽器和系統，以及是這個擴充功能在詢問。",
   "update.now": "立即檢查",
   "update.current": "你用的是最新版本。",
-  "update.failed": "無法檢查新版本。請檢查網路連線。"
+  "update.failed": "無法檢查新版本。請檢查網路連線。",
+  "update.ask": "要每天向 GitHub 詢問一次這個擴充功能有沒有新版本嗎？",
+  "update.askYes": "是",
+  "update.askNo": "否"
 }

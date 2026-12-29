@@ -606,5 +606,8 @@
   "update.checkHint": "Khi bật, mỗi ngày một lần tiện ích hỏi GitHub phiên bản mới nhất. \"Kiểm tra ngay\" hỏi một lần. Cả hai trường hợp, GitHub thấy địa chỉ mạng, trình duyệt và hệ điều hành của bạn, và biết tiện ích này đang hỏi.",
   "update.now": "Kiểm tra ngay",
   "update.current": "Bạn đang dùng bản mới nhất.",
-  "update.failed": "Không tìm được phiên bản mới. Kiểm tra kết nối."
+  "update.failed": "Không tìm được phiên bản mới. Kiểm tra kết nối.",
+  "update.ask": "Mỗi ngày một lần hỏi GitHub xem tiện ích này có phiên bản mới không?",
+  "update.askYes": "Có",
+  "update.askNo": "Không"
 }

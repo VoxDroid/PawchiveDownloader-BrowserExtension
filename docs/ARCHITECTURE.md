@@ -181,7 +181,9 @@ interface of the software the sites run; it is not proven against the live sites
 `src/lib/update.ts`. Only with the setting on (or on **Check now**) the
 background asks GitHub's `releases/latest`, at most once a day (an hour after a
 failure). GitHub allows any origin, so no permission is needed and none is
-added: a new required permission would switch the extension off on update.
+added: a new required permission would switch the extension off on update. The
+popup asks once whether to turn it on, from its second opening
+(`local:updateAsk`); any change of the switch answers the question.
 
 ## Politeness
 

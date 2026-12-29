@@ -16,7 +16,7 @@ All notable changes to this project are documented here. The format follows
 - **Six more languages:** Filipino, Traditional Chinese, Italian, Indonesian,
   Vietnamese and Thai, with the desktop app's words. Fifteen in all.
 - **New versions are said.** Off until you turn on **Look for new versions**
-  (About or Settings). Once a day the extension then asks GitHub for the newest
+  (About or Settings, or say yes when the popup asks, once). Once a day the extension then asks GitHub for the newest
   version and says so in the popup and dashboard. **Check now** looks once. No
   new permission is needed.
 - **Watch in the app too.** With the desktop app paired, creators you watched

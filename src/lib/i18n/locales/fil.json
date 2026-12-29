@@ -652,5 +652,8 @@
   "update.checkHint": "Kapag naka-on, tinatanong ng extension sa GitHub ang pinakabagong version isang beses kada araw. Isang beses nagtatanong ang \"I-check ngayon\". Sa dalawang paraan, nakikita ng GitHub ang internet address mo, ang browser at system mo, at na ang extension na ito ang nagtatanong.",
   "update.now": "I-check ngayon",
   "update.current": "Nasa iyo ang pinakabagong version.",
-  "update.failed": "Hindi makahanap ng bagong version. Tingnan ang koneksyon."
+  "update.failed": "Hindi makahanap ng bagong version. Tingnan ang koneksyon.",
+  "update.ask": "Tanungin ang GitHub isang beses kada araw kung may bagong version ang extension na ito?",
+  "update.askYes": "Oo",
+  "update.askNo": "Hindi"
 }

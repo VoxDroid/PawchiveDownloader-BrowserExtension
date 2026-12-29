@@ -138,7 +138,7 @@ Get the package for your browser from the [official build on Ko-fi](https://ko-f
 
 To update, replace the folder's contents with the new version and press the reload button on the extension's card. Settings, history, the watchlist and favorites are kept. Requires Chrome 116 or newer.
 
-The extension does not update itself. To be told of a new version, turn on **Look for new versions** on the About page or in Settings.
+The extension does not update itself. To be told of a new version, turn on **Look for new versions** on the About page or in Settings. The popup asks you this once, from the second time you open it; nothing is asked of GitHub before you say yes.
 
 ### Firefox
 

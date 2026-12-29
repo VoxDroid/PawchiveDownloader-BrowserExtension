@@ -698,5 +698,8 @@
   "update.checkHint": "Ligado, a extensão pergunta ao GitHub a versão mais nova uma vez por dia. \"Verificar agora\" pergunta uma vez. Nos dois casos o GitHub vê seu endereço de internet, seu navegador e sistema, e que é esta extensão que pergunta.",
   "update.now": "Verificar agora",
   "update.current": "Você tem a versão mais nova.",
-  "update.failed": "Não foi possível procurar uma versão nova. Confira a conexão."
+  "update.failed": "Não foi possível procurar uma versão nova. Confira a conexão.",
+  "update.ask": "Perguntar ao GitHub uma vez por dia se há uma versão nova desta extensão?",
+  "update.askYes": "Sim",
+  "update.askNo": "Não"
 }

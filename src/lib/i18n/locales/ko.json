@@ -606,5 +606,8 @@
   "update.checkHint": "켜면 확장 프로그램이 하루에 한 번 GitHub에 최신 버전을 묻습니다. \"지금 확인\"은 한 번 묻습니다. 어느 쪽이든 GitHub에는 인터넷 주소, 브라우저와 운영체제, 이 확장 프로그램이 묻는다는 사실이 보입니다.",
   "update.now": "지금 확인",
   "update.current": "최신 버전입니다.",
-  "update.failed": "새 버전을 확인하지 못했습니다. 연결을 확인하세요."
+  "update.failed": "새 버전을 확인하지 못했습니다. 연결을 확인하세요.",
+  "update.ask": "이 확장 프로그램의 새 버전이 있는지 하루에 한 번 GitHub에 물어볼까요?",
+  "update.askYes": "예",
+  "update.askNo": "아니요"
 }

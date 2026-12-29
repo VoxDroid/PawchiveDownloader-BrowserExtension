@@ -652,5 +652,8 @@
   "update.checkHint": "Eingeschaltet fragt die Erweiterung GitHub einmal am Tag nach der neuesten Version. „Jetzt prüfen“ fragt einmal. In beiden Fällen sieht GitHub deine Internetadresse, deinen Browser und dein System und dass diese Erweiterung fragt.",
   "update.now": "Jetzt prüfen",
   "update.current": "Du hast die neueste Version.",
-  "update.failed": "Nach einer neuen Version konnte nicht gesucht werden. Prüfe die Verbindung."
+  "update.failed": "Nach einer neuen Version konnte nicht gesucht werden. Prüfe die Verbindung.",
+  "update.ask": "Einmal am Tag bei GitHub nachsehen, ob es eine neue Version dieser Erweiterung gibt?",
+  "update.askYes": "Ja",
+  "update.askNo": "Nein"
 }

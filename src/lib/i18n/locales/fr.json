@@ -698,5 +698,8 @@
   "update.checkHint": "Activée, l'extension demande à GitHub la dernière version une fois par jour. « Vérifier » la demande une fois. Dans les deux cas, GitHub voit votre adresse internet, votre navigateur et votre système, et que c'est cette extension qui demande.",
   "update.now": "Vérifier",
   "update.current": "Vous avez la dernière version.",
-  "update.failed": "Impossible de chercher une nouvelle version. Vérifiez la connexion."
+  "update.failed": "Impossible de chercher une nouvelle version. Vérifiez la connexion.",
+  "update.ask": "Demander à GitHub une fois par jour s'il existe une nouvelle version de cette extension ?",
+  "update.askYes": "Oui",
+  "update.askNo": "Non"
 }
