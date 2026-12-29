@@ -11,7 +11,7 @@
   import { LINKS } from '../../lib/links';
   import { app, overallProgress, t, themeDocument, fmt } from '../../ui/state/app.svelte';
   import { describeError } from '../../ui/state/errors';
-  import { sayLeftOut } from '../../ui/state/appnote';
+  import { sayLeftOut, sayWatchNote } from '../../ui/state/appnote';
   import { toast } from '../../ui/state/toasts.svelte';
   import Button from '../../ui/components/Button.svelte';
   import Empty from '../../ui/components/Empty.svelte';
@@ -229,13 +229,17 @@
                 loading={busy === 'watch'}
                 onclick={() =>
                   run('watch', async () => {
-                    if (watch) await call('watch:remove', { key: watch.key });
-                    else
-                      await call('watch:add', {
+                    if (watch) {
+                      const { app: inApp } = await call('watch:remove', { key: watch.key });
+                      sayWatchNote('unwatch', inApp);
+                    } else {
+                      const added = await call('watch:add', {
                         service: r.service,
                         creatorId: r.creatorId,
                         ...(tag ? { tag } : {}),
                       });
+                      sayWatchNote('watch', added.app);
+                    }
                     watched = await call('watch:list');
                   })}
               >

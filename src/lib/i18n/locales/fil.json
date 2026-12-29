@@ -603,5 +603,17 @@
   "file.briefHint": "Ilang linggo lang itinatago ng Pawchive ang malaking file na ito",
   "file.briefNoLink": "Ilang linggo lang itinatago ng Pawchive ang malaking file na ito, at wala itong link sa ngayon",
   "bridge.largeLeftOut": "Hindi kinukuha ng bersyong ito ng Pawchive Downloader ang malalaking file na ilang linggo lang itinatago ng Pawchive. I-update ang app.",
-  "bridge.fallbackLarge": "Masyadong luma ang Pawchive Downloader para sa malalaking file ng download na ito, kaya ang extension ang magda-download."
+  "bridge.fallbackLarge": "Masyadong luma ang Pawchive Downloader para sa malalaking file ng download na ito, kaya ang extension ang magda-download.",
+  "bridge.watchInApp": "Bantayan din sa app",
+  "bridge.watchInAppHint": "Ang pagbabantay o paghinto rito ay ginagawa rin sa Pawchive Downloader. Habang sarado ang app, naghihintay ang mga pagbabago nang hanggang 90 araw.",
+  "bridge.watchLater": "Hindi tumatakbo ang Pawchive Downloader. Makukuha nito ang pagbabagong ito kapag tumakbo.",
+  "bridge.unwatchedInApp": "Itinigil na rin sa Pawchive Downloader",
+  "bridge.unwatchOld": "Hindi kayang ihinto ng bersyong ito ng Pawchive Downloader ang pagbabantay mula rito. Alisin din ito sa app, o i-update ang app.",
+  "bridge.waiting_one": "{count} pagbabago sa binabantayan ang naghihintay sa Pawchive Downloader.",
+  "bridge.waiting_other": "{count} pagbabago sa binabantayan ang naghihintay sa Pawchive Downloader.",
+  "bridge.needsUpdate": "Kailangang i-update ang app para tanggapin ang mga pagbabago para sa: {names}",
+  "bridge.offer_one": "May binabantayan kang {count} creator dito. Idagdag din ba ito sa watchlist ng Pawchive Downloader?",
+  "bridge.offer_other": "May binabantayan kang {count} creator dito. Idagdag din ba sila sa watchlist ng Pawchive Downloader?",
+  "bridge.offerYes": "Idagdag sa app",
+  "bridge.offerNo": "Huwag muna"
 }

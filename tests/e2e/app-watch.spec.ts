@@ -1,0 +1,233 @@
+/** Watching and stopping reach the desktop app. */
+import { paired } from './fake-app';
+import { CREATOR_URL, expect, test } from './fixtures';
+import {
+  SITE,
+  backgroundReady,
+  setSettings,
+  local,
+  setLocal,
+  alarm,
+  dashboard,
+  openDashboard,
+  popupOver,
+  intercept,
+  send,
+  logs,
+  calls,
+  openPanel,
+  watched,
+  newApp,
+  oldApp,
+} from './next-helpers';
+
+declare const chrome: {
+  contextMenus: { onClicked: { dispatch(info: object, tab?: object): void } };
+};
+
+// ------------------------------------------------------ watching in the app
+
+test.describe('watching and the desktop app', () => {
+  test('every way of watching reaches it, at once or when it runs', async ({
+    context,
+    worker,
+    extensionId,
+  }) => {
+    const app = await newApp(context);
+    await backgroundReady(worker);
+    await paired(worker, app);
+    const page = await openDashboard(context, extensionId, 'downloads');
+    const creator = { service: 'patreon', creatorId: '2581747', name: 'Histy' };
+
+    expect(await send(page, 'watch:add', creator)).toMatchObject({ app: 'sent' });
+    // Watched already: nothing to tell.
+    expect(await send(page, 'watch:add', creator)).not.toHaveProperty('app');
+    expect(calls(app, '/v1/watch')).toEqual([creator]);
+
+    app.running = false;
+    expect(await send(page, 'watch:remove', { key: 'patreon:2581747' })).toEqual({
+      app: 'waiting',
+    });
+    expect(await send(page, 'watch:remove', { key: 'patreon:2581747' })).toEqual({});
+    expect(await send(page, 'watch:add', creator)).toMatchObject({ app: 'waiting' });
+    expect(await send(page, 'app:watches')).toEqual({ waiting: 1, blocked: [], offer: 0 });
+    // Sent by the minute's alarm, once: the newest change of the creator.
+    app.running = true;
+    await alarm(worker);
+    await expect.poll(() => local(worker, 'appPending')).toEqual([]);
+    expect(calls(app, '/v1/watch')).toHaveLength(2);
+    expect(calls(app, '/v1/unwatch')).toEqual([]);
+
+    expect(await send(page, 'watch:remove', { key: 'patreon:2581747' })).toEqual({ app: 'sent' });
+    expect(calls(app, '/v1/unwatch')).toEqual([{ service: 'patreon', creatorId: '2581747' }]);
+
+    // The right-click menu, an import and a restored backup.
+    await worker.evaluate(
+      (linkUrl) =>
+        chrome.contextMenus.onClicked.dispatch({ menuItemId: 'watch-creator-link', linkUrl }),
+      `${SITE}/patreon/user/2581747`,
+    );
+    await expect.poll(() => calls(app, '/v1/watch').length).toBe(3);
+    // Watched already, the menu tells nothing twice.
+    await worker.evaluate(
+      (linkUrl) =>
+        chrome.contextMenus.onClicked.dispatch({ menuItemId: 'watch-creator-link', linkUrl }),
+      `${SITE}/patreon/user/2581747`,
+    );
+    expect(await send(page, 'watch:import', { lines: [`${SITE}/patreon/user/11`] })).toMatchObject({
+      added: 1,
+      app: 'sent',
+    });
+    const backup = await send<{ watchlist: unknown[] }>(page, 'backup:create');
+    backup.watchlist.push(watched('12', 'Restored'));
+    await send(page, 'backup:restore', { text: JSON.stringify(backup) });
+    await expect.poll(() => calls(app, '/v1/watch').length).toBe(5);
+
+    // Switched off, nothing more is told.
+    await setSettings(worker, { watchInApp: false });
+    await expect
+      .poll(async () => (await local(worker, 'appOffer')) as object)
+      .toMatchObject({
+        since: null,
+      });
+    expect(await send(page, 'watch:remove', { key: 'patreon:12' })).toEqual({});
+    expect(await send(page, 'app:watches')).toMatchObject({ offer: 0 });
+  });
+
+  test('what an older app cannot do waits for a newer one', async ({
+    context,
+    worker,
+    extensionId,
+  }) => {
+    const app = await oldApp(context);
+    await backgroundReady(worker);
+    await paired(worker, app);
+    const page = await openDashboard(context, extensionId, 'downloads');
+    const creator = { service: 'patreon', creatorId: '2581747', name: 'Histy' };
+
+    expect(await send(page, 'watch:add', { ...creator, tag: 'mod' })).toMatchObject({
+      app: 'old-app',
+    });
+    await send(page, 'watch:add', creator);
+    expect(await send(page, 'watch:remove', { key: 'patreon:2581747' })).toEqual({
+      app: 'old-app',
+    });
+    expect(await send(page, 'app:watches')).toEqual({
+      waiting: 2,
+      blocked: ['Histy #mod', 'Histy'],
+      offer: 0,
+    });
+    await page.goto(dashboard(extensionId, 'watchlist'));
+    await expect(page.getByText('2 watch changes are waiting')).toBeVisible();
+    await expect(page.getByText('take the changes for: Histy #mod, Histy')).toBeVisible();
+
+    // An app that answers with errors is tried again, then given up.
+    app.failWith['/v1/watch'] = 500;
+    expect(await send(page, 'watch:add', { ...creator, creatorId: '13' })).toMatchObject({
+      app: 'waiting',
+    });
+    app.failWith['/v1/watch'] = 400;
+    await alarm(worker);
+    await expect.poll(() => logs(page)).toContain('Not told Pawchive Downloader: watch Histy');
+    // One that forgot this browser: nothing is promised.
+    app.failWith['/v1/watch'] = 401;
+    expect(await send(page, 'watch:add', { ...creator, creatorId: '14' })).not.toHaveProperty(
+      'app',
+    );
+  });
+
+  test('the dashboard, popup and panel say what reached it', async ({
+    context,
+    worker,
+    extensionId,
+  }) => {
+    const app = await newApp(context);
+    await backgroundReady(worker);
+    await paired(worker, app);
+    const also = 'Also watching in Pawchive Downloader';
+    const stopped = 'Also stopped in Pawchive Downloader';
+    const later = 'gets this change when it runs';
+
+    const page = await openDashboard(context, extensionId, 'watchlist');
+    await page.getByRole('textbox', { name: 'Creator link' }).fill(`${SITE}/patreon/user/2581747`);
+    await page.getByRole('button', { name: 'Watch', exact: true }).click();
+    await expect(page.getByText(also)).toBeVisible();
+    await page.getByRole('button', { name: 'Remove' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Remove' }).click();
+    await expect(page.getByText(stopped)).toBeVisible();
+
+    const popup = await popupOver(context, extensionId, CREATOR_URL);
+    await popup.getByRole('button', { name: 'Watch', exact: true }).click();
+    await expect(popup.getByText(also)).toBeVisible();
+    app.running = false;
+    await popup.getByRole('button', { name: 'Watching' }).click();
+    await expect(popup.getByText(later)).toBeVisible();
+
+    app.running = true;
+    const { ui, panel } = await openPanel(context, CREATOR_URL);
+    await panel.getByRole('button', { name: 'Watch', exact: true }).click();
+    await expect(ui.getByText(also)).toBeVisible();
+    await panel.getByRole('button', { name: 'Watching' }).click();
+    await expect(ui.getByText(stopped)).toBeVisible();
+
+    // One that proves itself, but cannot stop watching yet.
+    app.version = '2.6.0';
+    app.features = [];
+    await panel.getByRole('button', { name: 'Watch', exact: true }).click();
+    await panel.getByRole('button', { name: 'Watching' }).click();
+    await expect(ui.getByText('cannot stop watching from here')).toBeVisible();
+  });
+
+  test('an app too old to follow a tag is said to be so', async ({ context, worker }) => {
+    const app = await oldApp(context);
+    await backgroundReady(worker);
+    await paired(worker, app);
+    const { ui, panel } = await openPanel(context, `${CREATOR_URL}?tag=mod`);
+    await panel.getByRole('button', { name: 'Watch', exact: true }).click();
+    await expect(ui.getByText('needs an update to follow a tag')).toBeVisible();
+  });
+
+  test('creators watched before are offered once', async ({ context, worker, extensionId }) => {
+    const app = await newApp(context);
+    await backgroundReady(worker);
+    await setLocal(worker, { watchlist: [watched('1', 'Ann'), watched('2', 'Ben')] });
+    await paired(worker, app);
+    const page = await openDashboard(context, extensionId, 'watchlist');
+    const offer = page.getByText('You watch 2 creators here.');
+    await expect(offer).toBeVisible();
+    await page.getByRole('button', { name: 'Add to the app' }).click();
+    await expect(page.getByText('Also watching in Pawchive Downloader')).toBeVisible();
+    await expect(offer).toHaveCount(0);
+    expect(calls(app, '/v1/watch')).toHaveLength(2);
+    await page.reload();
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await expect(offer).toHaveCount(0);
+
+    // Pairing anew offers again; "Not now" ends it.
+    await send(page, 'bridge:unpair');
+    expect(await send(page, 'app:watches')).toEqual({ waiting: 0, blocked: [], offer: 0 });
+    expect(await send(page, 'bridge:pair', { code: app.code })).toMatchObject({ ok: true });
+    await page.goto(dashboard(extensionId, 'settings'));
+    await page.getByRole('button', { name: 'Not now' }).click();
+    await expect(offer).toHaveCount(0);
+    expect(calls(app, '/v1/watch')).toHaveLength(2);
+
+    const toggle = page.getByRole('switch', { name: 'Watch in the app too' });
+    await expect(toggle).toBeChecked();
+    await toggle.click();
+    await expect(toggle).not.toBeChecked();
+    // On again: what was watched meanwhile can be added.
+    await toggle.click();
+    await expect(offer).toBeVisible();
+
+    const failing = await openDashboard(context, extensionId, 'settings', (p) =>
+      intercept(p, { 'app:offer': { fail: 'Storage is full' } }),
+    );
+    await failing.getByRole('button', { name: 'Add to the app' }).click();
+    await expect(failing.getByText('Storage is full')).toBeVisible();
+    const broken = await openDashboard(context, extensionId, 'watchlist', (p) =>
+      intercept(p, { 'app:watches': { fail: 'No' } }),
+    );
+    await expect(broken.getByRole('button', { name: 'Add to the app' })).toHaveCount(0);
+  });
+});

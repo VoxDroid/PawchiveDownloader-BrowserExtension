@@ -603,5 +603,17 @@
   "file.briefHint": "Pawchive keeps this large file for a few weeks only",
   "file.briefNoLink": "Pawchive keeps this large file for a few weeks only, and has no link to it right now",
   "bridge.largeLeftOut": "This version of Pawchive Downloader leaves out large files that Pawchive keeps for a few weeks only. Update the app.",
-  "bridge.fallbackLarge": "Pawchive Downloader is too old for the large files in this download, so the extension downloads it."
+  "bridge.fallbackLarge": "Pawchive Downloader is too old for the large files in this download, so the extension downloads it.",
+  "bridge.watchInApp": "Watch in the app too",
+  "bridge.watchInAppHint": "Watching or stopping here does the same in Pawchive Downloader. While the app is closed, changes wait up to 90 days.",
+  "bridge.watchLater": "Pawchive Downloader is not running. It gets this change when it runs.",
+  "bridge.unwatchedInApp": "Also stopped in Pawchive Downloader",
+  "bridge.unwatchOld": "This version of Pawchive Downloader cannot stop watching from here. Remove it in the app too, or update the app.",
+  "bridge.waiting_one": "{count} watch change is waiting for Pawchive Downloader.",
+  "bridge.waiting_other": "{count} watch changes are waiting for Pawchive Downloader.",
+  "bridge.needsUpdate": "The app needs an update to take the changes for: {names}",
+  "bridge.offer_one": "You watch {count} creator here. Add it to the watchlist in Pawchive Downloader too?",
+  "bridge.offer_other": "You watch {count} creators here. Add them to the watchlist in Pawchive Downloader too?",
+  "bridge.offerYes": "Add to the app",
+  "bridge.offerNo": "Not now"
 }

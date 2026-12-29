@@ -113,6 +113,8 @@ export interface Settings {
   // Desktop app
   /** Send downloads to the paired desktop app when it runs. */
   sendToApp: boolean;
+  /** Watching and stopping here does the same in the paired desktop app. */
+  watchInApp: boolean;
   watchIntervalMinutes: number;
   recordHistory: boolean;
   logLevel: LogLevel;
@@ -167,6 +169,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze({
   notifications: 'all',
   privateNotifications: false,
   sendToApp: false,
+  watchInApp: true,
   watchIntervalMinutes: 360,
   recordHistory: true,
   logLevel: 'info',
@@ -274,6 +277,7 @@ export function coerceSettings(input: unknown): Settings {
     notifications: oneOf(s.notifications, ['all', 'errors', 'none'] as const, d.notifications),
     privateNotifications: bool(s.privateNotifications, d.privateNotifications),
     sendToApp: bool(s.sendToApp, d.sendToApp),
+    watchInApp: bool(s.watchInApp, d.watchInApp),
     watchIntervalMinutes: (WATCH_INTERVALS as readonly number[]).includes(
       Number(s.watchIntervalMinutes),
     )

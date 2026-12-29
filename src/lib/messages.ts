@@ -1,4 +1,5 @@
 import { browser } from 'wxt/browser';
+import type { SyncOutcome } from './appwatch';
 import type { AppJobAction, AppJobSummary, BridgeStatus } from './bridge';
 import type { Backup } from './backup';
 import type { Favorite } from './favorites';
@@ -41,12 +42,15 @@ export interface BackgroundApi {
   };
   'links:save': { req: { name: string; text: string }; res: null };
   'watch:list': { req: Record<string, never>; res: WatchEntry[] };
-  /** Without a name the site is asked for it. */
+  /**
+   * Without a name the site is asked for it. `app` says what became of telling
+   * the paired desktop app, where it was told.
+   */
   'watch:add': {
     req: { service: string; creatorId: string; name?: string; tag?: string };
-    res: WatchEntry;
+    res: WatchEntry & { app?: SyncOutcome };
   };
-  'watch:remove': { req: { key: string }; res: null };
+  'watch:remove': { req: { key: string }; res: { app?: SyncOutcome } };
   'watch:update': {
     req: { key: string; patch: Partial<Pick<WatchEntry, 'autoDownload' | 'name'>> };
     res: null;
@@ -60,7 +64,7 @@ export interface BackgroundApi {
   /** `failed` could not be looked up, the first for the reason `error`. */
   'watch:import': {
     req: { lines: string[] };
-    res: { added: number; failed: number; error?: string };
+    res: { added: number; failed: number; error?: string; app?: SyncOutcome };
   };
   'media:check': { req: { url: string }; res: { reachable: boolean; host: string } };
   'reads:mark': { req: { key: string }; res: null };
@@ -89,9 +93,15 @@ export interface BackgroundApi {
   };
   'bridge:jobs': { req: Record<string, never>; res: AppJobSummary[] };
   'bridge:action': { req: { jobId: string; action: AppJobAction }; res: null };
-  'bridge:watch': {
-    req: { service: string; creatorId: string; name: string; tag?: string };
-    res: BridgeOutcome<{ added: boolean }>;
+  /** The one-time offer, taken or not. */
+  'app:offer': { req: { add: boolean }; res: { app?: SyncOutcome } };
+  /**
+   * Watch changes the app has not taken: how many wait, which of them a newer
+   * app is needed for, and how many creators watched earlier can be offered.
+   */
+  'app:watches': {
+    req: Record<string, never>;
+    res: { waiting: number; blocked: string[]; offer: number };
   };
   'logs:list': { req: Record<string, never>; res: LogEntry[] };
   'logs:clear': { req: Record<string, never>; res: null };

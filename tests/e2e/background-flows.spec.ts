@@ -445,12 +445,8 @@ test.describe('the desktop app', () => {
     await send(page, 'bridge:action', { jobId: 'app-1', action: 'pause' });
     expect(calls(app, '/v1/jobs/app-1/pause')).toHaveLength(1);
     expect(
-      await send(page, 'bridge:watch', {
-        service: 'patreon',
-        creatorId: CREATOR_ID,
-        name: 'Histy',
-      }),
-    ).toEqual({ ok: true, added: true });
+      await send(page, 'watch:add', { service: 'patreon', creatorId: CREATOR_ID, name: 'Histy' }),
+    ).toMatchObject({ app: 'sent' });
 
     // The app is closed: said so, without an error.
     app.running = false;

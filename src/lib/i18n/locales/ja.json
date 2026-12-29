@@ -563,5 +563,15 @@
   "file.briefHint": "Pawchive がこの大きなファイルを保存するのは数週間だけです",
   "file.briefNoLink": "Pawchive がこの大きなファイルを保存するのは数週間だけで、今はリンクがありません",
   "bridge.largeLeftOut": "このバージョンの Pawchive Downloader は、Pawchive が数週間だけ保存する大きなファイルを取りこぼします。アプリを更新してください。",
-  "bridge.fallbackLarge": "Pawchive Downloader が古く、このダウンロードの大きなファイルを扱えないため、拡張機能がダウンロードします。"
+  "bridge.fallbackLarge": "Pawchive Downloader が古く、このダウンロードの大きなファイルを扱えないため、拡張機能がダウンロードします。",
+  "bridge.watchInApp": "アプリでもウォッチする",
+  "bridge.watchInAppHint": "ここでのウォッチと解除は Pawchive Downloader にも反映されます。アプリが閉じている間の変更は最大 90 日間待ちます。",
+  "bridge.watchLater": "Pawchive Downloader は起動していません。起動したときにこの変更を渡します。",
+  "bridge.unwatchedInApp": "Pawchive Downloader でもウォッチをやめました",
+  "bridge.unwatchOld": "このバージョンの Pawchive Downloader は、ここからウォッチを解除できません。アプリ側でも削除するか、アプリを更新してください。",
+  "bridge.waiting_other": "ウォッチの変更 {count} 件が Pawchive Downloader を待っています。",
+  "bridge.needsUpdate": "次の変更を反映するにはアプリの更新が必要です: {names}",
+  "bridge.offer_other": "ここでは {count} 人のクリエイターをウォッチしています。Pawchive Downloader のウォッチリストにも追加しますか?",
+  "bridge.offerYes": "アプリに追加",
+  "bridge.offerNo": "今はしない"
 }

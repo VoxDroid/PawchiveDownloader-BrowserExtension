@@ -563,5 +563,15 @@
   "file.briefHint": "Pawchive เก็บไฟล์ใหญ่นี้ไว้แค่ไม่กี่สัปดาห์",
   "file.briefNoLink": "Pawchive เก็บไฟล์ใหญ่นี้ไว้แค่ไม่กี่สัปดาห์ และตอนนี้ยังไม่มีลิงก์",
   "bridge.largeLeftOut": "Pawchive Downloader รุ่นนี้จะข้ามไฟล์ใหญ่ที่ Pawchive เก็บไว้แค่ไม่กี่สัปดาห์ อัปเดตแอป",
-  "bridge.fallbackLarge": "Pawchive Downloader เก่าเกินไปสำหรับไฟล์ใหญ่ในการดาวน์โหลดนี้ ส่วนขยายจึงดาวน์โหลดเอง"
+  "bridge.fallbackLarge": "Pawchive Downloader เก่าเกินไปสำหรับไฟล์ใหญ่ในการดาวน์โหลดนี้ ส่วนขยายจึงดาวน์โหลดเอง",
+  "bridge.watchInApp": "ให้แอปติดตามด้วย",
+  "bridge.watchInAppHint": "การติดตามหรือเลิกติดตามที่นี่จะทำใน Pawchive Downloader ด้วย ขณะแอปปิดอยู่ การเปลี่ยนแปลงจะรอได้ถึง 90 วัน",
+  "bridge.watchLater": "Pawchive Downloader ไม่ได้ทำงาน จะได้รับการเปลี่ยนแปลงนี้เมื่อแอปทำงาน",
+  "bridge.unwatchedInApp": "Pawchive Downloader เลิกติดตามด้วยแล้ว",
+  "bridge.unwatchOld": "Pawchive Downloader รุ่นนี้เลิกติดตามจากที่นี่ไม่ได้ ลบในแอปด้วย หรืออัปเดตแอป",
+  "bridge.waiting_other": "มีการเปลี่ยนแปลงการติดตาม {count} รายการรอ Pawchive Downloader อยู่",
+  "bridge.needsUpdate": "ต้องอัปเดตแอปเพื่อรับการเปลี่ยนแปลงของ: {names}",
+  "bridge.offer_other": "คุณติดตามครีเอเตอร์ {count} คนที่นี่ ต้องการเพิ่มในรายการติดตามของ Pawchive Downloader ด้วยไหม",
+  "bridge.offerYes": "เพิ่มในแอป",
+  "bridge.offerNo": "ไว้ก่อน"
 }

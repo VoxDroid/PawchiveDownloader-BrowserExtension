@@ -563,5 +563,15 @@
   "file.briefHint": "Pawchive 只保留這個大型檔案幾週",
   "file.briefNoLink": "Pawchive 只保留這個大型檔案幾週，目前沒有它的連結",
   "bridge.largeLeftOut": "這個版本的 Pawchive Downloader 會漏掉 Pawchive 只保留幾週的大型檔案。請更新應用程式。",
-  "bridge.fallbackLarge": "Pawchive Downloader 版本太舊，無法處理這次下載中的大型檔案，所以由擴充功能下載。"
+  "bridge.fallbackLarge": "Pawchive Downloader 版本太舊，無法處理這次下載中的大型檔案，所以由擴充功能下載。",
+  "bridge.watchInApp": "應用程式也一起追蹤",
+  "bridge.watchInAppHint": "在這裡追蹤或停止追蹤，Pawchive Downloader 也會照做。應用程式關閉時，變更最多等待 90 天。",
+  "bridge.watchLater": "Pawchive Downloader 沒有執行。等它執行時會收到這項變更。",
+  "bridge.unwatchedInApp": "Pawchive Downloader 也停止追蹤",
+  "bridge.unwatchOld": "這個版本的 Pawchive Downloader 無法從這裡停止追蹤。請也在應用程式中移除，或更新應用程式。",
+  "bridge.waiting_other": "有 {count} 項追蹤變更正在等待 Pawchive Downloader。",
+  "bridge.needsUpdate": "應用程式需要更新才能套用這些變更：{names}",
+  "bridge.offer_other": "你在這裡追蹤了 {count} 位創作者。也要加到 Pawchive Downloader 的追蹤清單嗎？",
+  "bridge.offerYes": "加到應用程式",
+  "bridge.offerNo": "先不要"
 }

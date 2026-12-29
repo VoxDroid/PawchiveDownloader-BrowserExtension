@@ -563,5 +563,15 @@
   "file.briefHint": "Pawchive는 이 대용량 파일을 몇 주 동안만 보관합니다",
   "file.briefNoLink": "Pawchive는 이 대용량 파일을 몇 주 동안만 보관하며, 지금은 링크가 없습니다",
   "bridge.largeLeftOut": "이 버전의 Pawchive Downloader는 Pawchive가 몇 주만 보관하는 대용량 파일을 빠뜨립니다. 앱을 업데이트하세요.",
-  "bridge.fallbackLarge": "Pawchive Downloader가 오래되어 이 다운로드의 대용량 파일을 처리할 수 없으므로 확장 프로그램이 다운로드합니다."
+  "bridge.fallbackLarge": "Pawchive Downloader가 오래되어 이 다운로드의 대용량 파일을 처리할 수 없으므로 확장 프로그램이 다운로드합니다.",
+  "bridge.watchInApp": "앱에서도 관심 등록",
+  "bridge.watchInAppHint": "여기서 관심 등록하거나 해제하면 Pawchive Downloader에도 적용됩니다. 앱이 닫혀 있으면 변경 사항은 최대 90일 동안 기다립니다.",
+  "bridge.watchLater": "Pawchive Downloader가 실행 중이 아닙니다. 실행되면 이 변경 사항을 받습니다.",
+  "bridge.unwatchedInApp": "Pawchive Downloader에서도 해제했습니다",
+  "bridge.unwatchOld": "이 버전의 Pawchive Downloader는 여기서 해제할 수 없습니다. 앱에서도 삭제하거나 앱을 업데이트하세요.",
+  "bridge.waiting_other": "관심 목록 변경 {count}건이 Pawchive Downloader를 기다리고 있습니다.",
+  "bridge.needsUpdate": "다음 변경을 적용하려면 앱 업데이트가 필요합니다: {names}",
+  "bridge.offer_other": "여기서 크리에이터 {count}명을 관심 등록했습니다. Pawchive Downloader의 관심 목록에도 추가할까요?",
+  "bridge.offerYes": "앱에 추가",
+  "bridge.offerNo": "나중에"
 }

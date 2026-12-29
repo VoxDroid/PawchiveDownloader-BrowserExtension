@@ -18,8 +18,15 @@ import {
 } from '../lib/messages';
 import { SiteLimiter } from '../lib/net/limiter';
 import { ApiError, PawchiveClient } from '../lib/pawchive/client';
-import { AppBridge, BridgeError, EMPTY_BRIDGE, type BridgeState } from '../lib/bridge';
+import {
+  AppBridge,
+  appReadsTags,
+  BridgeError,
+  EMPTY_BRIDGE,
+  type BridgeState,
+} from '../lib/bridge';
 import { favoriteKey, parseFavorites, type Favorite } from '../lib/favorites';
+import { AppWatchQueue, pendingId, type PendingWatch, type SyncOutcome } from '../lib/appwatch';
 import { GoneFiles, type GoneFile } from '../lib/gone';
 import {
   coerceFavorites,
@@ -87,10 +94,21 @@ const readsItem = storage.defineItem<string[]>('local:reads', { fallback: [] });
 const MAX_READS = 20_000;
 /** Files no longer on the site (see lib/gone.ts). Not part of backups. */
 const goneItem = storage.defineItem<GoneFile[]>('local:gone', { fallback: [] });
+/** Watch changes the desktop app has not taken yet (see lib/appwatch.ts). */
+const pendingItem = storage.defineItem<PendingWatch[]>('local:appPending', { fallback: [] });
+/**
+ * The one-time offer to give the app what was watched before (`since`) it was
+ * told of each change. Without a time it starts with the first change told, or
+ * the first time it is asked for.
+ */
+const offerItem = storage.defineItem<{ since: number | null; done: boolean }>('local:appOffer', {
+  fallback: { since: null, done: false },
+});
 
 const editWatchlist = editor(watchItem);
 const editFavorites = editor(favoritesItem);
 const editReads = editor(readsItem);
+const editPending = editor(pendingItem);
 const goneFiles = new GoneFiles(goneItem);
 
 export default defineBackground({
@@ -199,6 +217,80 @@ export default defineBackground({
         if (error instanceof BridgeError) return { ok: false, code: error.code };
         return { ok: false, code: 'network' };
       }
+    }
+
+    // ------------------------------------------------- watching in the app
+
+    const appWatches = new AppWatchQueue({
+      load: () => pendingItem.getValue(),
+      edit: editPending,
+      watch: (service, creatorId, name, tag) => bridge.watch(service, creatorId, name, tag),
+      unwatch: (service, creatorId, tag) => bridge.unwatch(service, creatorId, tag),
+      dropped: (entry, why) =>
+        log.warn(`Not told Pawchive Downloader: ${entry.op} ${watchName(entry)}`, why),
+    });
+
+    const paired = async (): Promise<boolean> => Boolean((await bridgeItem.getValue())?.token);
+
+    /**
+     * Tells the paired app of creators watched or no longer watched, at once or
+     * when it runs. Says what became of it: the worst of them.
+     */
+    async function tellApp(
+      op: PendingWatch['op'],
+      entries: ReadonlyArray<
+        Pick<WatchEntry, 'service' | 'creatorId' | 'tag' | 'name'> & { addedAt?: number }
+      >,
+    ): Promise<SyncOutcome | undefined> {
+      if (entries.length === 0 || !(await paired())) return undefined;
+      const at = Date.now();
+      // From here on the app hears of changes: what is watched now is not to
+      // be offered.
+      const offer = await offerItem.getValue();
+      if (op === 'watch' && offer.since === null) {
+        const since = Math.min(at, ...entries.map((e) => e.addedAt ?? at));
+        await offerItem.setValue({ ...offer, since });
+      }
+      const changes = entries.map(({ service, creatorId, tag, name }) => ({
+        op,
+        service,
+        creatorId,
+        ...(tag ? { tag } : {}),
+        name,
+        at,
+      }));
+      await appWatches.add(changes);
+      const outcomes = await appWatches.flush();
+      // (The app may have forgotten this browser just now: nothing to promise.)
+      if (!(await paired())) return undefined;
+      const all = changes.map((change) => outcomes.get(pendingId(change)));
+      return (['old-app', 'waiting', 'sent'] as const).find((o) => all.includes(o));
+    }
+
+    /** The same, where the settings say that watching goes to the app too. */
+    const syncApp = (...args: Parameters<typeof tellApp>) =>
+      settings.watchInApp ? tellApp(...args) : Promise.resolve(undefined);
+
+    /** Sends what waits, when there is something and someone to send it to. */
+    async function sendPending(): Promise<void> {
+      if ((await pendingItem.getValue()).length > 0 && (await paired())) await appWatches.flush();
+    }
+
+    /** What was watched before the app heard of each change. */
+    async function beforeSync(): Promise<WatchEntry[]> {
+      let offer = await offerItem.getValue();
+      if (offer.since === null) {
+        offer = { ...offer, since: Date.now() };
+        await offerItem.setValue(offer);
+      }
+      if (offer.done) return [];
+      return (await watchItem.getValue()).filter((e) => e.addedAt < offer.since!);
+    }
+
+    /** A new pairing (or none): what waited was for the old one. */
+    async function forgetSync(since: number | null): Promise<void> {
+      await editPending(() => []);
+      await offerItem.setValue({ since, done: false });
     }
 
     /** Where no page is open to hear it: the app may leave large files out. */
@@ -423,10 +515,12 @@ export default defineBackground({
     // ----------------------------------------------------------- watchlist
 
     let checking: Promise<{ found: number; failed: number }> | null = null;
-    async function checkWatchlist(onlyKey?: string): Promise<{ found: number; failed: number }> {
+    async function checkWatchlist(
+      only?: ReadonlySet<string>,
+    ): Promise<{ found: number; failed: number }> {
       if (checking) {
         // A creator just added is not in the running check: check it after.
-        return onlyKey ? checking.then(() => checkWatchlist(onlyKey)) : checking;
+        return only ? checking.then(() => checkWatchlist(only)) : checking;
       }
       checking = (async () => {
         // A check takes a while (one request per creator); each result is
@@ -436,7 +530,7 @@ export default defineBackground({
         // on with the others the next time.
         const last = (e: WatchEntry) => e.lastCheckedAt ?? 0;
         const targets = (await watchItem.getValue())
-          .filter((e) => !onlyKey || e.key === onlyKey)
+          .filter((e) => !only || only.has(e.key))
           .sort((a, b) => last(a) - last(b));
         let found = 0;
         let failed = 0;
@@ -565,12 +659,13 @@ export default defineBackground({
       void updateBadge();
     }
 
+    /** Watches a creator or a tag of theirs; `added` is false where it was already. */
     async function addWatch(
       service: string,
       creatorId: string,
       name?: string,
       tag?: string | null,
-    ): Promise<WatchEntry> {
+    ): Promise<{ entry: WatchEntry; added: boolean }> {
       let existing: WatchEntry | undefined;
       const found = name ? null : await client.getCreator(service, creatorId).catch(() => null);
       // (One the site cannot describe goes by its id.)
@@ -580,11 +675,11 @@ export default defineBackground({
         existing = findWatch(entries, service, creatorId, tag);
         return existing ? entries : [...entries, entry];
       });
-      if (existing) return existing;
+      if (existing) return { entry: existing, added: false };
       log.info(`Watching ${watchName(entry)}`);
       // Take a baseline right away so the next check can find new posts.
-      void checkWatchlist(entry.key);
-      return entry;
+      void checkWatchlist(new Set([entry.key]));
+      return { entry, added: true };
     }
 
     /**
@@ -617,7 +712,7 @@ export default defineBackground({
         if (alarm.name === RETRY_ALARM) void engine.endStrays();
         // Once a minute while paired: lets the desktop app show this browser
         // as connected (a local request, nothing leaves the computer).
-        if (alarm.name === RETRY_ALARM) void bridge.checkIn();
+        if (alarm.name === RETRY_ALARM) void bridge.checkIn().then(sendPending);
       });
     });
 
@@ -733,7 +828,8 @@ export default defineBackground({
             }),
           );
         } else if (info.menuItemId === 'watch-creator-link') {
-          await addWatch(target.service, target.creatorId, undefined, tag);
+          const { entry, added } = await addWatch(target.service, target.creatorId, undefined, tag);
+          if (added) await syncApp('watch', [entry]);
         }
       })().catch((error) => {
         log.error('Context menu action failed', error);
@@ -822,16 +918,22 @@ export default defineBackground({
         return null;
       },
       'watch:list': () => watchItem.getValue(),
-      'watch:add': ({ service, creatorId, name, tag }) => addWatch(service, creatorId, name, tag),
+      'watch:add': async ({ service, creatorId, name, tag }) => {
+        const { entry, added } = await addWatch(service, creatorId, name, tag);
+        const app = added ? await syncApp('watch', [entry]) : undefined;
+        return { ...entry, ...(app ? { app } : {}) };
+      },
       'watch:remove': async ({ key }) => {
+        const entry = (await watchItem.getValue()).find((e) => e.key === key);
         await updateWatch(key, () => null);
-        return null;
+        const app = entry ? await syncApp('unwatch', [entry]) : undefined;
+        return app ? { app } : {};
       },
       'watch:update': async ({ key, patch }) => {
         await updateWatch(key, (e) => ({ ...e, ...patch }));
         return null;
       },
-      'watch:check': ({ key }) => checkWatchlist(key),
+      'watch:check': ({ key }) => checkWatchlist(key ? new Set([key]) : undefined),
       'watch:download-new': ({ key }) => downloadNew(key),
       'watch:mark-seen': async ({ key, ids }) => {
         const entries = await watchItem.getValue();
@@ -840,7 +942,7 @@ export default defineBackground({
         return null;
       },
       'watch:import': async ({ lines }) => {
-        let added = 0;
+        const added: WatchEntry[] = [];
         const failures: unknown[] = [];
         const existing = new Set(
           (await watchItem.getValue()).map((e) => watchId(e.service, e.creatorId, e.tag)),
@@ -860,13 +962,14 @@ export default defineBackground({
             if (!(error instanceof ApiError && error.notFound)) failures.push(error);
             continue;
           }
-          await addWatch(ref.service, ref.creatorId, name, tag);
+          added.push((await addWatch(ref.service, ref.creatorId, name, tag)).entry);
           existing.add(watchId(ref.service, ref.creatorId, tag));
-          added += 1;
         }
+        const app = await syncApp('watch', added);
         const [first] = failures;
         return {
-          added,
+          added: added.length,
+          ...(app ? { app } : {}),
           failed: failures.length,
           ...(first ? { error: (first as Error).message } : {}),
         };
@@ -904,10 +1007,12 @@ export default defineBackground({
           const add = extra.filter((x) => !have.has(x.key));
           return add.length ? [...list, ...add] : list;
         };
+        let restored: WatchEntry[] = [];
         await editWatchlist((list) => {
-          const add = missingWatches(list, backup.watchlist);
-          return add.length ? [...list, ...add] : list;
+          restored = missingWatches(list, backup.watchlist);
+          return restored.length ? [...list, ...restored] : list;
         });
+        await syncApp('watch', restored);
         await editFavorites((list) => addMissing(list, backup.favorites));
         for (const entry of plan.newHistory) await db.addHistory(entry);
         await editReads((reads) => {
@@ -982,18 +1087,21 @@ export default defineBackground({
         const reads = new Set(await readsItem.getValue());
         return keys.filter((k) => reads.has(k));
       },
-      'bridge:status': async () => ({
-        ...(await bridge.status()),
-        pairedAt: (await bridgeItem.getValue()).pairedAt ?? null,
-      }),
+      'bridge:status': async () => {
+        const status = await bridge.status();
+        if (status.paired) void sendPending();
+        return { ...status, pairedAt: (await bridgeItem.getValue()).pairedAt ?? null };
+      },
       'bridge:pair': async ({ code }) =>
         viaBridge(async () => {
           const status = await bridge.pair(code, extensionName());
+          await forgetSync(Date.now());
           log.info(`Paired with Pawchive Downloader ${status.version}`.trim());
           return status;
         }),
       'bridge:unpair': async () => {
         await bridge.unpair();
+        await forgetSync(null);
         log.info('Unpaired from the desktop app');
         return null;
       },
@@ -1010,8 +1118,29 @@ export default defineBackground({
         await bridge.act(jobId, action);
         return null;
       },
-      'bridge:watch': async ({ service, creatorId, name, tag }) =>
-        viaBridge(async () => ({ added: await bridge.watch(service, creatorId, name, tag) })),
+      'app:watches': async () => {
+        if (!(await paired())) return { waiting: 0, blocked: [], offer: 0 };
+        // (Nothing is sent from here: the page reads this again after each
+        // change, which would try a failing entry over and over.)
+        const status = await bridge.status();
+        const pending = await pendingItem.getValue();
+        // What the app that runs is too old for.
+        const blocked = status.paired
+          ? pending.filter((p) =>
+              p.op === 'unwatch'
+                ? !status.features.includes('unwatch')
+                : p.tag !== undefined && !appReadsTags(status.version),
+            )
+          : [];
+        const offer = settings.watchInApp ? (await beforeSync()).length : 0;
+        return { waiting: pending.length, blocked: blocked.map(watchName), offer };
+      },
+      'app:offer': async ({ add }) => {
+        const entries = add ? await beforeSync() : [];
+        await offerItem.setValue({ ...(await offerItem.getValue()), done: true });
+        const app = await tellApp('watch', entries);
+        return app ? { app } : {};
+      },
       'logs:list': async () => logbook.list(),
       'logs:clear': async () => {
         logbook.clear();
@@ -1095,6 +1224,14 @@ export default defineBackground({
       engine.pump();
     }
 
+    /** What a change the person makes sets off; reading them at the start does not. */
+    function settingsChanged(before: Settings, next: Settings): void {
+      // Switched off, nothing more goes to the app; on again, what was watched
+      // meanwhile can be offered to it.
+      if (before.watchInApp !== next.watchInApp)
+        void forgetSync(next.watchInApp ? Date.now() : null);
+    }
+
     // (Until they could be read, the defaults hold, but not for the schedule.)
     const readSettings = settingsReader(applySettings, log);
     let started = false;
@@ -1113,7 +1250,10 @@ export default defineBackground({
       // otherwise go unseen until the next one. Until then only the settings
       // are taken; the steps below read them.
       watchSettings((next) => {
-        if (started) return applySettings(next);
+        if (started) {
+          settingsChanged(settings, next);
+          return applySettings(next);
+        }
         changedWhileStarting = true;
         takeSettings(next);
       });

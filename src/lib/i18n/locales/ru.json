@@ -683,5 +683,21 @@
   "file.briefHint": "Pawchive хранит этот большой файл всего несколько недель",
   "file.briefNoLink": "Pawchive хранит этот большой файл всего несколько недель, и сейчас ссылки на него нет",
   "bridge.largeLeftOut": "Эта версия Pawchive Downloader пропускает большие файлы, которые Pawchive хранит всего несколько недель. Обновите приложение.",
-  "bridge.fallbackLarge": "Pawchive Downloader слишком старый для больших файлов этой загрузки, поэтому её выполняет расширение."
+  "bridge.fallbackLarge": "Pawchive Downloader слишком старый для больших файлов этой загрузки, поэтому её выполняет расширение.",
+  "bridge.watchInApp": "Отслеживать и в приложении",
+  "bridge.watchInAppHint": "Отслеживание и его отмена здесь повторяются в Pawchive Downloader. Пока приложение закрыто, изменения ждут до 90 дней.",
+  "bridge.watchLater": "Pawchive Downloader не запущен. Он получит это изменение, когда запустится.",
+  "bridge.unwatchedInApp": "В Pawchive Downloader отслеживание тоже отменено",
+  "bridge.unwatchOld": "Эта версия Pawchive Downloader не умеет отменять отслеживание отсюда. Удалите и в приложении или обновите его.",
+  "bridge.waiting_one": "{count} изменение отслеживания ждёт Pawchive Downloader.",
+  "bridge.waiting_few": "{count} изменения отслеживания ждут Pawchive Downloader.",
+  "bridge.waiting_many": "{count} изменений отслеживания ждут Pawchive Downloader.",
+  "bridge.waiting_other": "{count} изменения отслеживания ждут Pawchive Downloader.",
+  "bridge.needsUpdate": "Приложение нужно обновить для изменений по: {names}",
+  "bridge.offer_one": "Здесь вы отслеживаете {count} автора. Добавить его и в отслеживание Pawchive Downloader?",
+  "bridge.offer_few": "Здесь вы отслеживаете {count} авторов. Добавить их и в отслеживание Pawchive Downloader?",
+  "bridge.offer_many": "Здесь вы отслеживаете {count} авторов. Добавить их и в отслеживание Pawchive Downloader?",
+  "bridge.offer_other": "Здесь вы отслеживаете {count} авторов. Добавить их и в отслеживание Pawchive Downloader?",
+  "bridge.offerYes": "Добавить в приложение",
+  "bridge.offerNo": "Не сейчас"
 }

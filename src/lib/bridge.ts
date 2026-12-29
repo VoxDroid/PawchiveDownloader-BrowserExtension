@@ -84,6 +84,8 @@ export interface BridgeStatus {
   paired: boolean;
   port: number | null;
   version: string | null;
+  /** What the app says it can do beyond its version (`features` of its hello). */
+  features: string[];
 }
 
 /** A job of the app's queue, as `GET /v1/jobs` lists it. */
@@ -105,6 +107,9 @@ export class BridgeError extends Error {
       | 'tag-app'
       /** The app is too old for the large files that are there for some weeks. */
       | 'large-app'
+      /** The app cannot do this yet (see its `features`). */
+      | 'unwatch-app'
+      | 'favorites-app'
       | 'crowded'
       /** It is not known whether the app took a download. */
       | 'unsure',
@@ -192,6 +197,7 @@ interface FoundApp {
   proves: boolean;
   /** Whether it knows this browser's token. */
   paired: boolean;
+  features: string[];
 }
 
 const hex = (bytes: Uint8Array): string =>
@@ -286,7 +292,12 @@ export class AppBridge {
     port: number,
     path: string,
     token: string | null,
-  ): Promise<{ version?: unknown; paired?: unknown; proofs?: unknown } | null> {
+  ): Promise<{
+    version?: unknown;
+    paired?: unknown;
+    proofs?: unknown;
+    features?: unknown;
+  } | null> {
     try {
       const response = await this.request(port, path, { token });
       if (!response.ok) return null;
@@ -295,6 +306,7 @@ export class AppBridge {
         version?: unknown;
         paired?: unknown;
         proofs?: unknown;
+        features?: unknown;
       };
       return body.app === 'Pawchive Downloader' ? body : null;
     } catch {
@@ -310,7 +322,10 @@ export class AppBridge {
     const nonce = hex(crypto.getRandomValues(new Uint8Array(32)));
     const body = await this.hello(port, `/v1/hello?nonce=${nonce}`, null);
     if (!body) return null;
-    const app = { port, version: String(body.version ?? '') };
+    const features = Array.isArray(body.features)
+      ? body.features.filter((f): f is string => typeof f === 'string')
+      : [];
+    const app = { port, version: String(body.version ?? ''), features };
     const { proofs } = body;
     if (!Array.isArray(proofs)) return { ...app, proves: false, paired: false };
     const paired =
@@ -373,8 +388,12 @@ export class AppBridge {
   async status(): Promise<BridgeStatus> {
     const state = await this.deps.load();
     const app = await this.locate(state);
-    if (!app) return { running: false, paired: false, port: null, version: state.appVersion };
-    return { running: true, paired: app.paired, port: app.port, version: app.version };
+    if (!app) {
+      const version = state.appVersion;
+      return { running: false, paired: false, port: null, version, features: [] };
+    }
+    const { paired, port, version, features } = app;
+    return { running: true, paired, port, version, features };
   }
 
   /**
@@ -406,7 +425,8 @@ export class AppBridge {
       pairedAt: Date.now(),
       proofs: app.proves,
     });
-    return { running: true, paired: true, port: app.port, version: app.version };
+    const { port, version, features } = app;
+    return { running: true, paired: true, port, version, features };
   }
 
   /** Forgets the pairing here, and asks the app to forget it too. */
@@ -597,4 +617,23 @@ export class AppBridge {
     });
     return (response.body as { added?: boolean } | undefined)?.added === true;
   }
+
+  /** The running app, when it says it can do this. */
+  private async able(feature: string, otherwise: 'unwatch-app' | 'favorites-app'): Promise<void> {
+    const status = await this.status();
+    if (!status.running) throw new BridgeError('not-running');
+    if (!status.paired) throw new BridgeError('not-paired');
+    if (!status.features.includes(feature)) throw new BridgeError(otherwise);
+  }
+
+  /** Stops following a creator, or one tag of theirs, in the app. */
+  async unwatch(service: string, creatorId: string, tag?: string): Promise<boolean> {
+    await this.able('unwatch', 'unwatch-app');
+    const response = await this.authed('/v1/unwatch', {
+      method: 'POST',
+      body: { service, creatorId, ...(tag ? { tag } : {}) },
+    });
+    return (response.body as { removed?: boolean } | undefined)?.removed === true;
+  }
+
 }

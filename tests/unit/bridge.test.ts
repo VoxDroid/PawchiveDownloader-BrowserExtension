@@ -94,6 +94,7 @@ describe('finding the app', () => {
       paired: false,
       port: null,
       version: null,
+      features: [],
     });
   });
 

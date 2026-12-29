@@ -563,5 +563,15 @@
   "file.briefHint": "Pawchive hanya menyimpan file besar ini beberapa minggu",
   "file.briefNoLink": "Pawchive hanya menyimpan file besar ini beberapa minggu, dan saat ini tidak ada tautannya",
   "bridge.largeLeftOut": "Versi Pawchive Downloader ini melewatkan file besar yang hanya disimpan Pawchive beberapa minggu. Perbarui aplikasinya.",
-  "bridge.fallbackLarge": "Pawchive Downloader terlalu lama untuk file besar di unduhan ini, jadi ekstensi yang mengunduh."
+  "bridge.fallbackLarge": "Pawchive Downloader terlalu lama untuk file besar di unduhan ini, jadi ekstensi yang mengunduh.",
+  "bridge.watchInApp": "Pantau juga di aplikasi",
+  "bridge.watchInAppHint": "Memantau atau berhenti di sini dilakukan juga di Pawchive Downloader. Saat aplikasi ditutup, perubahan menunggu sampai 90 hari.",
+  "bridge.watchLater": "Pawchive Downloader tidak berjalan. Perubahan ini diterima saat aplikasi berjalan.",
+  "bridge.unwatchedInApp": "Juga dihentikan di Pawchive Downloader",
+  "bridge.unwatchOld": "Versi Pawchive Downloader ini tidak bisa berhenti memantau dari sini. Hapus juga di aplikasi, atau perbarui aplikasinya.",
+  "bridge.waiting_other": "{count} perubahan pantauan menunggu Pawchive Downloader.",
+  "bridge.needsUpdate": "Aplikasi perlu diperbarui untuk menerima perubahan bagi: {names}",
+  "bridge.offer_other": "Anda memantau {count} kreator di sini. Tambahkan juga ke daftar pantauan Pawchive Downloader?",
+  "bridge.offerYes": "Tambahkan ke aplikasi",
+  "bridge.offerNo": "Jangan sekarang"
 }

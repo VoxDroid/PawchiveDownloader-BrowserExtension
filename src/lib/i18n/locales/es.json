@@ -643,5 +643,19 @@
   "file.briefHint": "Pawchive guarda este archivo grande solo unas semanas",
   "file.briefNoLink": "Pawchive guarda este archivo grande solo unas semanas, y ahora no hay enlace",
   "bridge.largeLeftOut": "Esta versión de Pawchive Downloader deja fuera los archivos grandes que Pawchive guarda solo unas semanas. Actualiza la app.",
-  "bridge.fallbackLarge": "Pawchive Downloader es demasiado antiguo para los archivos grandes de esta descarga, así que la hace la extensión."
+  "bridge.fallbackLarge": "Pawchive Downloader es demasiado antiguo para los archivos grandes de esta descarga, así que la hace la extensión.",
+  "bridge.watchInApp": "Seguir también en la app",
+  "bridge.watchInAppHint": "Seguir o dejar de seguir aquí se hace también en Pawchive Downloader. Con la app cerrada, los cambios esperan hasta 90 días.",
+  "bridge.watchLater": "Pawchive Downloader no está abierto. Recibirá este cambio cuando se abra.",
+  "bridge.unwatchedInApp": "También se ha dejado de seguir en Pawchive Downloader",
+  "bridge.unwatchOld": "Esta versión de Pawchive Downloader no puede dejar de seguir desde aquí. Quítalo también en la app o actualízala.",
+  "bridge.waiting_one": "{count} cambio de seguimiento espera a Pawchive Downloader.",
+  "bridge.waiting_other": "{count} cambios de seguimiento esperan a Pawchive Downloader.",
+  "bridge.waiting_many": "{count} cambios de seguimiento esperan a Pawchive Downloader.",
+  "bridge.needsUpdate": "La app necesita actualizarse para aplicar los cambios de: {names}",
+  "bridge.offer_one": "Aquí sigues a {count} creador. ¿Añadirlo también a la lista de seguimiento de Pawchive Downloader?",
+  "bridge.offer_other": "Aquí sigues a {count} creadores. ¿Añadirlos también a la lista de seguimiento de Pawchive Downloader?",
+  "bridge.offer_many": "Aquí sigues a {count} creadores. ¿Añadirlos también a la lista de seguimiento de Pawchive Downloader?",
+  "bridge.offerYes": "Añadir a la app",
+  "bridge.offerNo": "Ahora no"
 }

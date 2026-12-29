@@ -643,5 +643,19 @@
   "file.briefHint": "Pawchive ne garde ce gros fichier que quelques semaines",
   "file.briefNoLink": "Pawchive ne garde ce gros fichier que quelques semaines, et n'a pas de lien pour l'instant",
   "bridge.largeLeftOut": "Cette version de Pawchive Downloader laisse de côté les gros fichiers que Pawchive ne garde que quelques semaines. Mettez l'application à jour.",
-  "bridge.fallbackLarge": "Pawchive Downloader est trop ancien pour les gros fichiers de ce téléchargement, l'extension s'en charge."
+  "bridge.fallbackLarge": "Pawchive Downloader est trop ancien pour les gros fichiers de ce téléchargement, l'extension s'en charge.",
+  "bridge.watchInApp": "Suivre aussi dans l'application",
+  "bridge.watchInAppHint": "Suivre ou arrêter ici fait de même dans Pawchive Downloader. Tant que l'application est fermée, les changements attendent jusqu'à 90 jours.",
+  "bridge.watchLater": "Pawchive Downloader n'est pas lancé. Il recevra ce changement à son prochain lancement.",
+  "bridge.unwatchedInApp": "Arrêté aussi dans Pawchive Downloader",
+  "bridge.unwatchOld": "Cette version de Pawchive Downloader ne peut pas arrêter un suivi d'ici. Retirez-le aussi dans l'application, ou mettez-la à jour.",
+  "bridge.waiting_one": "{count} changement de suivi attend Pawchive Downloader.",
+  "bridge.waiting_other": "{count} changements de suivi attendent Pawchive Downloader.",
+  "bridge.waiting_many": "{count} changements de suivi attendent Pawchive Downloader.",
+  "bridge.needsUpdate": "L'application doit être mise à jour pour les changements concernant : {names}",
+  "bridge.offer_one": "Vous suivez {count} créateur ici. L'ajouter aussi à la liste de suivi de Pawchive Downloader ?",
+  "bridge.offer_other": "Vous suivez {count} créateurs ici. Les ajouter aussi à la liste de suivi de Pawchive Downloader ?",
+  "bridge.offer_many": "Vous suivez {count} créateurs ici. Les ajouter aussi à la liste de suivi de Pawchive Downloader ?",
+  "bridge.offerYes": "Ajouter à l'application",
+  "bridge.offerNo": "Pas maintenant"
 }

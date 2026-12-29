@@ -563,5 +563,15 @@
   "file.briefHint": "Pawchive chỉ giữ tệp lớn này trong vài tuần",
   "file.briefNoLink": "Pawchive chỉ giữ tệp lớn này trong vài tuần, và hiện chưa có liên kết",
   "bridge.largeLeftOut": "Phiên bản Pawchive Downloader này bỏ sót tệp lớn mà Pawchive chỉ giữ vài tuần. Hãy cập nhật ứng dụng.",
-  "bridge.fallbackLarge": "Pawchive Downloader quá cũ để tải các tệp lớn trong lượt này, nên tiện ích tự tải."
+  "bridge.fallbackLarge": "Pawchive Downloader quá cũ để tải các tệp lớn trong lượt này, nên tiện ích tự tải.",
+  "bridge.watchInApp": "Theo dõi cả trong ứng dụng",
+  "bridge.watchInAppHint": "Theo dõi hoặc bỏ theo dõi ở đây cũng được làm trong Pawchive Downloader. Khi ứng dụng đóng, thay đổi chờ tối đa 90 ngày.",
+  "bridge.watchLater": "Pawchive Downloader không chạy. Ứng dụng sẽ nhận thay đổi này khi chạy.",
+  "bridge.unwatchedInApp": "Pawchive Downloader cũng đã bỏ theo dõi",
+  "bridge.unwatchOld": "Phiên bản Pawchive Downloader này không thể bỏ theo dõi từ đây. Hãy xóa cả trong ứng dụng, hoặc cập nhật ứng dụng.",
+  "bridge.waiting_other": "{count} thay đổi theo dõi đang chờ Pawchive Downloader.",
+  "bridge.needsUpdate": "Cần cập nhật ứng dụng để nhận thay đổi cho: {names}",
+  "bridge.offer_other": "Ở đây bạn theo dõi {count} nhà sáng tạo. Thêm cả vào danh sách theo dõi của Pawchive Downloader?",
+  "bridge.offerYes": "Thêm vào ứng dụng",
+  "bridge.offerNo": "Để sau"
 }

@@ -10,6 +10,7 @@
   import TextInput from '../../ui/components/TextInput.svelte';
   import SettingRow from './SettingRow.svelte';
   import SettingSection from './SettingSection.svelte';
+  import AppWatches from './AppWatches.svelte';
 
   const APP_URL = 'https://github.com/VoxDroid/PawchiveDownloader';
 
@@ -81,11 +82,19 @@
   {/if}
 
   {#if paired}
+    <AppWatches />
     <SettingRow label={t('bridge.sendToApp')} description={t('bridge.sendToAppHint')}>
       <Switch
         label={t('bridge.sendToApp')}
         checked={app.settings.sendToApp}
         onchange={(v) => void updateSettings({ sendToApp: v })}
+      />
+    </SettingRow>
+    <SettingRow label={t('bridge.watchInApp')} description={t('bridge.watchInAppHint')}>
+      <Switch
+        label={t('bridge.watchInApp')}
+        checked={app.settings.watchInApp}
+        onchange={(v) => void updateSettings({ watchInApp: v })}
       />
     </SettingRow>
     <SettingRow label={t('bridge.unpair')} description={t('bridge.unpairHint')}>

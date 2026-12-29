@@ -19,6 +19,7 @@
   import { panel } from '../panel';
   import { cardKey, page, siteClient } from '../page.svelte';
   import { describeError, sayError } from '../../../ui/state/errors';
+  import { sayWatchNote } from '../../../ui/state/appnote';
   import DownloadFooter, { type FooterChoice } from './DownloadFooter.svelte';
   import FavoriteStar from './FavoriteStar.svelte';
   import { bareService, siteName, siteOfService } from '../../../lib/pawchive/sites';
@@ -291,9 +292,10 @@
     try {
       if (watch) {
         const { key } = watch;
-        await call('watch:remove', { key });
+        const { app: inApp } = await call('watch:remove', { key });
         watched = watched.filter((e) => e.key !== key);
         toast(t('watch.removed', { name }));
+        sayWatchNote('unwatch', inApp);
       } else {
         const request = {
           service: ref.service,
@@ -304,12 +306,7 @@
         const entry = await call('watch:add', request);
         watched = [...watched, entry];
         toast(t('watch.added', { name }), 'success');
-        // With downloads going to the desktop app, it watches it too.
-        if (app.settings.sendToApp) {
-          const inApp = await call('bridge:watch', request).catch(() => null);
-          if (inApp?.ok) toast(t('bridge.watchedInApp'), 'success');
-          else if (inApp?.code === 'tag-app') toast(t('bridge.watchTagOld'), 'warning');
-        }
+        sayWatchNote('watch', entry.app);
       }
     } catch (error) {
       sayError(error);
