@@ -27,6 +27,7 @@ import {
 } from '../lib/bridge';
 import { favoriteKey, parseFavorites, type Favorite } from '../lib/favorites';
 import { AppWatchQueue, pendingId, type PendingWatch, type SyncOutcome } from '../lib/appwatch';
+import type { SiteFavorite } from '../lib/pawchive/account';
 import { GoneFiles, type GoneFile } from '../lib/gone';
 import {
   coerceFavorites,
@@ -682,6 +683,71 @@ export default defineBackground({
       return { entry, added: true };
     }
 
+    // ------------------------------------------------- favorites of a site
+
+    async function addSiteFavorites(
+      items: readonly SiteFavorite[],
+      list: 'watch' | 'favorites',
+      where: 'extension' | 'app',
+    ): Promise<
+      { ok: true; added: number; already: number; app?: SyncOutcome } | { ok: false; code: string }
+    > {
+      // (Posts cannot be watched.)
+      const creators = items.filter((i) => i.kind === 'creator');
+      if (where === 'app') {
+        if (list === 'watch') {
+          const app = await tellApp('watch', creators);
+          if (!app) return { ok: false, code: 'not-paired' };
+          return { ok: true, added: creators.length, already: 0, app };
+        }
+        return viaBridge(async () => {
+          const added = await bridge.addFavorites(
+            items.map(({ service, creatorId, postId, name }) => ({
+              service,
+              creatorId,
+              postId,
+              title: name,
+            })),
+          );
+          return { added, already: items.length - added };
+        });
+      }
+      const now = Date.now();
+      if (list === 'favorites') {
+        let added = 0;
+        await editFavorites((all) => {
+          const have = new Set(all.map((f) => f.key));
+          const fresh = items.flatMap(({ kind, service, creatorId, postId, name }) => {
+            const key = favoriteKey(kind, service, creatorId, postId);
+            if (have.has(key)) return [];
+            const favorite = { key, kind, service, creatorId, postId };
+            return [{ ...favorite, title: name, note: '', addedAt: now }];
+          });
+          added = fresh.length;
+          return added ? [...fresh, ...all] : all;
+        });
+        return { ok: true, added, already: items.length - added };
+      }
+      let fresh: WatchEntry[] = [];
+      await editWatchlist((entries) => {
+        fresh = creators
+          .filter((c) => !findWatch(entries, c.service, c.creatorId))
+          .map((c) => createWatchEntry(c.service, c.creatorId, c.name, now));
+        return fresh.length ? [...entries, ...fresh] : entries;
+      });
+      if (fresh.length) {
+        log.info(`Watching ${fresh.length} creators from a site's favorites`);
+        void checkWatchlist(new Set(fresh.map((e) => e.key)));
+      }
+      const app = await syncApp('watch', fresh);
+      return {
+        ok: true,
+        added: fresh.length,
+        already: creators.length - fresh.length,
+        ...(app ? { app } : {}),
+      };
+    }
+
     /**
      * Keeps an alarm that has the right period: the worker starts often, and one
      * made anew each time would fire a minute later, or never come due.
@@ -1141,6 +1207,7 @@ export default defineBackground({
         const app = await tellApp('watch', entries);
         return app ? { app } : {};
       },
+      'sitefav:add': ({ items, list, where }) => addSiteFavorites(items, list, where),
       'logs:list': async () => logbook.list(),
       'logs:clear': async () => {
         logbook.clear();

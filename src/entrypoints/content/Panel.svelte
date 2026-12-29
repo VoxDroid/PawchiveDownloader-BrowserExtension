@@ -14,6 +14,7 @@
   import ListingView from './views/ListingView.svelte';
   import OtherView from './views/OtherView.svelte';
   import MediaDownDialog from './MediaDownDialog.svelte';
+  import SiteFavoritesView from './views/SiteFavoritesView.svelte';
 
   let { cards }: { cards: CardController | null } = $props();
 
@@ -34,14 +35,20 @@
   let jobsOpen = $state(window.innerHeight >= 860);
   const progress = $derived(overallProgress(app.jobs));
 
+  /** The page the favorites of the site were opened on; elsewhere they close. */
+  let favoritesOn = $state<string | null>(null);
+  const favorites = $derived(favoritesOn === page.url);
+
   const heading = $derived(
-    page.ref.kind === 'post'
-      ? t('panel.post')
-      : page.ref.kind === 'creator'
-        ? t('panel.creator')
-        : page.ref.kind === 'listing'
-          ? t('panel.listing')
-          : t('app.name'),
+    favorites
+      ? t('nav.favorites')
+      : page.ref.kind === 'post'
+        ? t('panel.post')
+        : page.ref.kind === 'creator'
+          ? t('panel.creator')
+          : page.ref.kind === 'listing'
+            ? t('panel.listing')
+            : t('app.name'),
   );
 </script>
 
@@ -61,6 +68,13 @@
       onclick={() => call('app:open-dashboard', { tab: 'downloads' })}
     />
     <IconButton
+      icon="star"
+      label={t('sitefav.open')}
+      tipSide="bottom"
+      active={favorites}
+      onclick={() => (favoritesOn = favorites ? null : page.url)}
+    />
+    <IconButton
       icon="settings"
       label={t('nav.settings')}
       tipSide="bottom"
@@ -76,7 +90,9 @@
 
   <div class="body">
     {#key page.url}
-      {#if page.ref.kind === 'post'}
+      {#if favorites}
+        <SiteFavoritesView />
+      {:else if page.ref.kind === 'post'}
         <PostView ref={page.ref} />
       {:else if page.ref.kind === 'creator'}
         <CreatorView ref={page.ref} {cards} />
@@ -157,6 +173,14 @@
     hyphens: auto;
   }
   @media (max-width: 400px) {
+    /* Four buttons and a title on a narrow window. */
+    header {
+      gap: 0;
+    }
+    header > :global(.icon-btn) {
+      width: 36px;
+      min-width: 0;
+    }
     h1 {
       margin-left: 6px;
       font-size: 16px;

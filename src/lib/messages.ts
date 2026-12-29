@@ -1,6 +1,7 @@
 import { browser } from 'wxt/browser';
 import type { SyncOutcome } from './appwatch';
 import type { AppJobAction, AppJobSummary, BridgeStatus } from './bridge';
+import type { SiteFavorite } from './pawchive/account';
 import type { Backup } from './backup';
 import type { Favorite } from './favorites';
 import type { Job, JobRequest, JobSummary } from './jobs/types';
@@ -93,6 +94,11 @@ export interface BackgroundApi {
   };
   'bridge:jobs': { req: Record<string, never>; res: AppJobSummary[] };
   'bridge:action': { req: { jobId: string; action: AppJobAction }; res: null };
+  /** Puts favorites read from a site on a list, here or in the desktop app. */
+  'sitefav:add': {
+    req: { items: SiteFavorite[]; list: 'watch' | 'favorites'; where: 'extension' | 'app' };
+    res: BridgeOutcome<{ added: number; already: number; app?: SyncOutcome }>;
+  };
   /** The one-time offer, taken or not. */
   'app:offer': { req: { add: boolean }; res: { app?: SyncOutcome } };
   /**

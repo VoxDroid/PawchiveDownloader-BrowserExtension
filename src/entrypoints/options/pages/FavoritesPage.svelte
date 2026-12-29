@@ -169,6 +169,8 @@
   </Button>
 </div>
 
+<p class="from-site">{t('sitefav.hint')}</p>
+
 <div class="filters">
   <Segmented
     label={t('favorites.kind')}
@@ -246,6 +248,11 @@
   }
   .filters {
     margin-bottom: 28px;
+  }
+  .from-site {
+    max-width: 720px;
+    margin-bottom: 24px;
+    color: var(--text-dim);
   }
   .add > :global(.field),
   .filters > :global(.field) {

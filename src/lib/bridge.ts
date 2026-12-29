@@ -636,4 +636,17 @@ export class AppBridge {
     return (response.body as { removed?: boolean } | undefined)?.removed === true;
   }
 
+  /** Adds posts and creators to the app's favorites; how many were new there. */
+  async addFavorites(favorites: readonly AppFavorite[]): Promise<number> {
+    await this.able('favorites', 'favorites-app');
+    let added = 0;
+    for (let from = 0; from < favorites.length; from += FAVORITES_PER_CALL) {
+      const response = await this.authed('/v1/favorites', {
+        method: 'POST',
+        body: { favorites: favorites.slice(from, from + FAVORITES_PER_CALL) },
+      });
+      added += Number((response.body as { added?: unknown } | undefined)?.added ?? 0) || 0;
+    }
+    return added;
+  }
 }
