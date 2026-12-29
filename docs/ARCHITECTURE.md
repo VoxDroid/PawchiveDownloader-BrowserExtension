@@ -162,6 +162,10 @@ minute's alarm and when a page asks for the app's state. A closed app stops the
 run. What the app is too old for (`unwatch` without the feature, a tag before
 2.5.0) stays and is shown in Settings. `local:appOffer` remembers since when the
 app was told of each change, for the one-time offer of creators watched before.
+`local:appSwitch` is "Watch in the app too" as last acted on: it is compared at
+the start and before each send, and a listener registered at once wakes the
+worker for a change. Switched off, what waits is dropped, but what was picked
+from a site's favorites (`byHand`) is still sent.
 
 ## Favorites of a site's account
 

@@ -9,6 +9,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fakeApp, paired, type FakeApp } from './fake-app';
 import { CREATOR_URL, expect, POST_URL, recordedDownloads, test as base } from './fixtures';
+import { stopWorker } from './next-helpers';
 
 interface Port {
   postMessage(message: unknown): void;
@@ -1399,18 +1400,6 @@ test.describe('requests from the pages', () => {
 });
 
 // ------------------------------------------------------ starting the worker
-
-/** Stops the service worker as the browser does when it is idle. */
-async function stopWorker(context: BrowserContext, worker: Worker, page: Page): Promise<void> {
-  // Gone with this worker: what tells it apart from the next one.
-  await worker.evaluate(() => {
-    (globalThis as unknown as Kept).__old = true;
-  });
-  const session = await context.newCDPSession(page);
-  await session.send('ServiceWorker.enable');
-  await session.send('ServiceWorker.stopAllWorkers');
-  await session.detach();
-}
 
 /** So many stored log lines that reading them keeps the start busy for a moment. */
 const fillLog = (worker: Worker) =>

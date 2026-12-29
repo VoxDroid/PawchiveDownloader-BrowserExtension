@@ -51,6 +51,7 @@ import { SITE_PAGE_MATCHES, SITES, SITE_IDS } from '../lib/pawchive/sites';
 import { parsePageUrl } from '../lib/pawchive/urls';
 import {
   AUTO_RETRY_LIMIT,
+  coerceSettings,
   DEFAULT_SETTINGS,
   resolveLocale,
   type Locale,
@@ -114,6 +115,8 @@ const pendingItem = storage.defineItem<PendingWatch[]>('local:appPending', { fal
 const offerItem = storage.defineItem<{ since: number | null; done: boolean }>('local:appOffer', {
   fallback: { since: null, done: false },
 });
+/** "Watch in the app too" as last acted on, so that no change of it is missed. */
+const switchItem = storage.defineItem<boolean>('local:appSwitch', { fallback: true });
 /** The newest version of the extension, as last looked up (see lib/update.ts). */
 const updateItem = storage.defineItem<UpdateState>('local:update', { fallback: NO_UPDATE });
 
@@ -253,6 +256,8 @@ export default defineBackground({
       entries: ReadonlyArray<
         Pick<WatchEntry, 'service' | 'creatorId' | 'tag' | 'name'> & { addedAt?: number }
       >,
+      /** Picked for the app by hand, whatever the switch says. */
+      byHand = false,
     ): Promise<SyncOutcome | undefined> {
       if (entries.length === 0 || !(await paired())) return undefined;
       const at = Date.now();
@@ -270,9 +275,10 @@ export default defineBackground({
         ...(tag ? { tag } : {}),
         name,
         at,
+        ...(byHand ? { byHand } : {}),
       }));
       await appWatches.add(changes);
-      const outcomes = await appWatches.flush();
+      const outcomes = await flushWaiting();
       // (The app may have forgotten this browser just now: nothing to promise.)
       if (!(await paired())) return undefined;
       const all = changes.map((change) => outcomes.get(pendingId(change)));
@@ -283,9 +289,40 @@ export default defineBackground({
     const syncApp = (...args: Parameters<typeof tellApp>) =>
       settings.watchInApp ? tellApp(...args) : Promise.resolve(undefined);
 
+    const switchTurn = serial();
+    /**
+     * Acts on "Watch in the app too" where it is not as it was last time: the
+     * worker may have slept through the change. `on` is what a change says.
+     */
+    const followSwitch = (on?: boolean): Promise<void> =>
+      switchTurn(async () => {
+        const now = on ?? (await loadSettings()).watchInApp;
+        if (now === (await switchItem.getValue())) return;
+        // Off, nothing more goes to the app but what was picked for it by
+        // hand; on again, what was watched meanwhile can be offered to it.
+        await editPending((list) => list.filter((p) => p.byHand));
+        await offerItem.setValue({ since: now ? Date.now() : null, done: false });
+        await switchItem.setValue(now);
+      });
+
+    // Listened to at once: only then does a change wake a sleeping worker.
+    browser.storage.onChanged.addListener((changes, area) => {
+      if (area !== 'sync' || !changes.settings) return;
+      const stored = changes.settings.newValue as Partial<Settings> | undefined;
+      void followSwitch(coerceSettings({ ...DEFAULT_SETTINGS, ...stored }).watchInApp).catch(
+        (error) => log.error('Could not act on "Watch in the app too"', error),
+      );
+    });
+
+    /** Sends what waits, as the switch stands now. */
+    async function flushWaiting(): Promise<Map<string, SyncOutcome>> {
+      await followSwitch();
+      return appWatches.flush();
+    }
+
     /** Sends what waits, when there is something and someone to send it to. */
     async function sendPending(): Promise<void> {
-      if ((await pendingItem.getValue()).length > 0 && (await paired())) await appWatches.flush();
+      if ((await pendingItem.getValue()).length > 0 && (await paired())) await flushWaiting();
     }
 
     /** What was watched before the app heard of each change. */
@@ -729,7 +766,7 @@ export default defineBackground({
       const creators = items.filter((i) => i.kind === 'creator');
       if (where === 'app') {
         if (list === 'watch') {
-          const app = await tellApp('watch', creators);
+          const app = await tellApp('watch', creators, true);
           if (!app) return { ok: false, code: 'not-paired' };
           return { ok: true, added: creators.length, already: 0, app };
         }
@@ -1222,6 +1259,7 @@ export default defineBackground({
       },
       'app:watches': async () => {
         if (!(await paired())) return { waiting: 0, blocked: [], offer: 0 };
+        await followSwitch();
         // (Nothing is sent from here: the page reads this again after each
         // change, which would try a failing entry over and over.)
         const status = await bridge.status();
@@ -1331,10 +1369,6 @@ export default defineBackground({
 
     /** What a change the person makes sets off; reading them at the start does not. */
     function settingsChanged(before: Settings, next: Settings): void {
-      // Switched off, nothing more goes to the app; on again, what was watched
-      // meanwhile can be offered to it.
-      if (before.watchInApp !== next.watchInApp)
-        void forgetSync(next.watchInApp ? Date.now() : null);
       if (next.checkUpdates && !before.checkUpdates) void lookForUpdate();
     }
 
@@ -1364,6 +1398,7 @@ export default defineBackground({
         takeSettings(next);
       });
       await attempt('read the log', async () => logbook.restore(await logsItem.getValue()));
+      await attempt('act on "Watch in the app too"', () => followSwitch());
       // Entries an older version took from a damaged backup could break the
       // pages: rebuilt or dropped once. Sound lists are left as they are.
       const heal =

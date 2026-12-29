@@ -19,10 +19,12 @@ import {
   watched,
   newApp,
   oldApp,
+  stopWorker,
 } from './next-helpers';
 
 declare const chrome: {
   contextMenus: { onClicked: { dispatch(info: object, tab?: object): void } };
+  storage: { sync: { set(items: object): Promise<void> } };
 };
 
 // ------------------------------------------------------ watching in the app
@@ -229,5 +231,68 @@ test.describe('watching and the desktop app', () => {
       intercept(p, { 'app:watches': { fail: 'No' } }),
     );
     await expect(broken.getByRole('button', { name: 'Add to the app' })).toHaveCount(0);
+  });
+
+  test('the switch flipped while the worker sleeps is not missed', async ({
+    context,
+    worker,
+    extensionId,
+  }) => {
+    const app = await newApp(context);
+    await backgroundReady(worker);
+    await setLocal(worker, { watchlist: [watched('1', 'Ann')] });
+    await paired(worker, app);
+    const page = await openDashboard(context, extensionId, 'downloads');
+    const flip = (watchInApp: boolean) =>
+      page.evaluate((on) => chrome.storage.sync.set({ settings: { watchInApp: on } }), watchInApp);
+
+    // Waiting for the app: a creator watched here, and one picked for the app
+    // from a site's favorites.
+    app.running = false;
+    await send(page, 'watch:add', { service: 'patreon', creatorId: '2', name: 'Ben' });
+    const picked = { kind: 'creator', service: 'patreon', creatorId: '3', postId: null };
+    const items = [{ ...picked, name: 'Cay' }];
+    await send(page, 'sitefav:add', { items, list: 'watch', where: 'app' });
+    await send(page, 'app:offer', { add: false });
+    expect(await send(page, 'app:watches')).toMatchObject({ waiting: 2 });
+
+    // Off while the worker sleeps: only what was picked for the app is sent.
+    await stopWorker(context, worker, page);
+    await flip(false);
+    await expect.poll(() => local(worker, 'appOffer')).toEqual({ since: null, done: false });
+    app.running = true;
+    await alarm(worker);
+    await expect.poll(() => local(worker, 'appPending')).toEqual([]);
+    expect(calls(app, '/v1/watch')).toEqual([{ service: 'patreon', creatorId: '3', name: 'Cay' }]);
+
+    // On again while it sleeps: what was watched before is offered anew.
+    await stopWorker(context, worker, page);
+    await flip(true);
+    await expect.poll(() => send(page, 'app:watches')).toMatchObject({ offer: 2 });
+  });
+
+  test('a switch that changed with nothing listening is acted on at the start', async ({
+    context,
+    worker,
+    extensionId,
+  }) => {
+    const app = await newApp(context);
+    await backgroundReady(worker);
+    await paired(worker, app);
+    const page = await openDashboard(context, extensionId, 'downloads');
+    app.running = false;
+    await send(page, 'watch:add', { service: 'patreon', creatorId: '2', name: 'Ben' });
+    await setSettings(worker, { watchInApp: false });
+    await expect.poll(() => local(worker, 'appPending')).toEqual([]);
+    // As if the change had passed unseen: off, but last acted on as on.
+    const stale = { op: 'watch', service: 'patreon', creatorId: '2', name: 'Ben', at: Date.now() };
+    await setLocal(worker, { appSwitch: true, appPending: [stale] });
+    app.running = true;
+    await stopWorker(context, worker, page);
+    await alarm(worker);
+    await send(page, 'bridge:status');
+    await expect.poll(() => local(worker, 'appPending')).toEqual([]);
+    expect(await local(worker, 'appSwitch')).toBe(false);
+    expect(calls(app, '/v1/watch')).toEqual([]);
   });
 });

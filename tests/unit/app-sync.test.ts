@@ -152,6 +152,16 @@ describe('the changes that wait for the app', () => {
     ]);
   });
 
+  it('keeps that one was picked by hand while it is still to be watched', () => {
+    const picked = [change('1', { byHand: true }), change('2', { byHand: true })];
+    const list = addPending(picked, [change('1'), change('2', { op: 'unwatch' }), change('3')]);
+    expect(list.map((p) => [p.creatorId, p.op, p.byHand])).toEqual([
+      ['1', 'watch', true],
+      ['2', 'unwatch', undefined],
+      ['3', 'watch', undefined],
+    ]);
+  });
+
   it('has an end: no more than a limit, and none that is too old', () => {
     const many = Array.from({ length: PENDING_MAX + 2 }, (_, i) => change(String(i)));
     const list = addPending([], many);

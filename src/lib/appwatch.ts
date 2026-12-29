@@ -21,6 +21,11 @@ export interface PendingWatch {
   at: number;
   /** How often the app answered it with an error of its own. */
   tries?: number;
+  /**
+   * Picked for the app by hand (a site's favorites): sent with "Watch in the
+   * app too" off, too.
+   */
+  byHand?: boolean;
 }
 
 /** Far more than anyone watches, so nothing is pushed out; still an end. */
@@ -53,8 +58,11 @@ export function addPending(
 ): PendingWatch[] {
   const next = new Map(list.map((p) => [pendingId(p), p]));
   for (const change of changes) {
-    next.delete(pendingId(change));
-    next.set(pendingId(change), change);
+    const id = pendingId(change);
+    // Picked by hand stays so when the same creator is watched again.
+    const byHand = change.op === 'watch' && next.get(id)?.byHand;
+    next.delete(id);
+    next.set(id, byHand ? { ...change, byHand } : change);
   }
   // Over the limit the oldest go.
   return [...next.values()].slice(-PENDING_MAX);

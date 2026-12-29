@@ -58,6 +58,22 @@ export const setLocal = (worker: Worker, items: Record<string, unknown>) =>
 export const alarm = (worker: Worker) =>
   worker.evaluate(() => chrome.alarms.onAlarm.dispatch({ name: 'auto-retry' }));
 
+/** Stops the service worker as the browser does when it is idle. */
+export async function stopWorker(
+  context: BrowserContext,
+  worker: Worker,
+  page: Page,
+): Promise<void> {
+  // Gone with this worker: what tells it apart from the next one.
+  await worker.evaluate(() => {
+    (globalThis as unknown as { __old?: boolean }).__old = true;
+  });
+  const session = await context.newCDPSession(page);
+  await session.send('ServiceWorker.enable');
+  await session.send('ServiceWorker.stopAllWorkers');
+  await session.detach();
+}
+
 export const dashboard = (extensionId: string, route: string) =>
   `chrome-extension://${extensionId}/options.html#${route}`;
 
