@@ -24,7 +24,7 @@ async function waitForFile(path: string, ms: number): Promise<string> {
 }
 
 describe.skipIf(!dir)('bridge contract with the real desktop app', () => {
-  it('pairs, sends every kind of job, lists and controls them, and watches', async () => {
+  it('pairs, sends every kind of job, lists and controls them, watches and keeps favorites', async () => {
     const ready = JSON.parse(await waitForFile(join(dir!, 'ready.json'), 120_000)) as {
       port: number;
       code: string;
@@ -112,6 +112,33 @@ describe.skipIf(!dir)('bridge contract with the real desktop app', () => {
     expect(await bridge.watch('patreon', '7', 'Aster Vale', 'ink wash')).toBe(true);
     expect(await bridge.watch('patreon', '7', 'Aster Vale', 'ink wash')).toBe(false);
 
+    // What 2.7.0 adds: stopping and favorites.
+    expect((await bridge.status()).features).toEqual(['unwatch', 'favorites']);
+    // A stop chosen before the app added the entry leaves it there.
+    expect(await bridge.unwatch('patreon', '7', 'ink wash', 1000)).toBe(false);
+    expect(await bridge.unwatch('patreon', '7', 'INK WASH', Date.now())).toBe(true);
+    expect(await bridge.unwatch('patreon', '7', 'ink wash')).toBe(false);
+    expect(await bridge.watch('patreon', '7', 'Aster Vale', 'ink wash')).toBe(true);
+    expect(await bridge.watch('patreon@kemono', '8', 'Bram')).toBe(true);
+    expect(await bridge.unwatch('patreon@kemono', '8')).toBe(true);
+    // More than one call takes, and one the app does not accept.
+    const favorites = [
+      { service: 'patreon', creatorId: '7', postId: null, title: 'Aster Vale' },
+      { service: 'fanbox@kemono', creatorId: '9', postId: '77', title: 'A post' },
+      ...Array.from({ length: 600 }, (_, n) => ({
+        service: 'patreon',
+        creatorId: `c${n}`,
+        postId: null,
+        title: `C ${n}`,
+      })),
+    ];
+    expect(await bridge.addFavorites(favorites)).toEqual({ added: 602, skipped: 0 });
+    const refused = { service: 'patreon', creatorId: 'not ok', postId: null, title: 'x' };
+    expect(await bridge.addFavorites([...favorites.slice(0, 2), refused])).toEqual({
+      added: 0,
+      skipped: 1,
+    });
+
     writeFileSync(join(dir!, 'done.json'), JSON.stringify({ jobIds: ids }));
     const verified = JSON.parse(await waitForFile(join(dir!, 'verified.json'), 120_000)) as {
       jobs: Array<{ title: string; status: string; done: number; skipped: number; failed: number }>;
@@ -119,14 +146,16 @@ describe.skipIf(!dir)('bridge contract with the real desktop app', () => {
       files: string[];
       watched: string[];
       pairings: string[];
+      favorites: unknown[];
     };
     expect(verified.jobs.every((j) => j.status === 'done' && j.failed === 0)).toBe(true);
+    expect(verified.favorites).toHaveLength(602);
     expect(verified.pairings).toContain('Contract test');
     expect(verified.watched).toEqual(['Aster Vale', 'Aster Vale #ink wash']);
     // The video embedded in the first post came along; the tag left it out.
     expect(verified.texts.some((t) => t.includes('https://vimeo.com/1 (Film)'))).toBe(true);
     const tagged = verified.jobs[3]!;
     expect(tagged.done + tagged.skipped).toBe(2);
-    console.log(JSON.stringify(verified, null, 2));
+    console.log(JSON.stringify(verified.watched));
   }, 300_000);
 });
