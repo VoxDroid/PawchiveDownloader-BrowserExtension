@@ -1,22 +1,24 @@
 # Privacy Policy
 
-Last updated: December 26, 2026
+Last updated: December 29, 2026
 
 Pawchive Downloader does not collect, sell or share any personal data. It has
 no accounts, analytics, tracking or advertising.
 
 ## What the extension stores, and where
 
-| Data                                     | Where it lives                                                                                | Why                                                               |
-| ---------------------------------------- | --------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| Settings                                 | Your browser's extension storage, synced through your browser account if you use browser sync | To remember your preferences                                      |
-| Download queue                           | Extension storage on this device                                                              | To resume downloads after a restart                               |
-| History and downloaded-file fingerprints | IndexedDB on this device                                                                      | To show history, skip files you already have and mark saved posts |
-| Files that are gone from a site          | Extension storage on this device (for 7 days)                                                 | To not ask for them again and again                               |
-| Watchlist and favorites                  | Extension storage on this device                                                              | To check creators you follow and keep your bookmarks              |
-| Posts you opened (read markers)          | Extension storage on this device (the last 20,000)                                            | To mark posts you saw before                                      |
-| Desktop app pairing                      | Extension storage on this device (a random token)                                             | To send downloads to Pawchive Downloader on this computer         |
-| Logs                                     | Extension storage on this device (last 500 lines)                                             | To help you troubleshoot                                          |
+| Data                                        | Where it lives                                                                                | Why                                                               |
+| ------------------------------------------- | --------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| Settings                                    | Your browser's extension storage, synced through your browser account if you use browser sync | To remember your preferences                                      |
+| Download queue                              | Extension storage on this device                                                              | To resume downloads after a restart                               |
+| History and downloaded-file fingerprints    | IndexedDB on this device                                                                      | To show history, skip files you already have and mark saved posts |
+| Files that are gone from a site             | Extension storage on this device (for 7 days)                                                 | To not ask for them again and again                               |
+| Watchlist and favorites                     | Extension storage on this device                                                              | To check creators you follow and keep your bookmarks              |
+| Posts you opened (read markers)             | Extension storage on this device (the last 20,000)                                            | To mark posts you saw before                                      |
+| Desktop app pairing                         | Extension storage on this device (a random token)                                             | To send downloads to Pawchive Downloader on this computer         |
+| Watch changes the desktop app has not taken | Extension storage on this device (5,000 at most, 90 days at most)                             | To send them when the app runs                                    |
+| The newest version number, when looked up   | Extension storage on this device                                                              | To say that there is one                                          |
+| Logs                                        | Extension storage on this device (last 500 lines)                                             | To help you troubleshoot                                          |
 
 You can clear history and file fingerprints from the History page, remove
 watched creators and favorites on their pages, unpair the desktop app and turn
@@ -35,9 +37,22 @@ The extension contacts only:
   check creators on your watchlist. Requests use your browser's normal
   session, exactly like visiting the sites.
 - `127.0.0.1` (this computer only). The popup and Settings ask there whether the
-  Pawchive Downloader desktop app is running. It is handed downloads and
-  creators to watch only after you pair it. Nothing leaves your computer this
-  way.
+  Pawchive Downloader desktop app is running. It is handed downloads, creators
+  to watch or stop watching, and favorites you pick for it, only after you pair
+  it. Nothing leaves your computer this way.
+- `api.github.com`, only if you turn on **Look for new versions** (once a day)
+  or press **Check now**: one request for the newest published version, without
+  cookies or referrer. GitHub sees your internet address and which extension
+  asks. It is off until you turn it on.
+
+## The favorites of your account on a site
+
+Only when you press **Read my favorites** in the panel, the extension asks the
+site you are on for the favorites of the account you are signed in to. The
+request is made from that page, so your browser adds your sign-in itself. The
+extension does not read, store, log or send your password, cookies or session.
+From the answer it takes only names and the addresses of creators and posts,
+and keeps only the ones you then add to a list.
 
 Outside links in posts (Mega, Google Drive and the like) are only listed and
 saved to `links.txt`; the extension does not open them unless you click them.

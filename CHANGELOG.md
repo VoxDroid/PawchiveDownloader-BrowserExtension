@@ -6,6 +6,42 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Favorites from a site.** Signed in on Pawchive, Kemono or Coomer, open the
+  panel there, press the star at the top and **Read my favorites**: your
+  account's favorite creators and posts are listed, and the ones you pick go on
+  the watchlist or favorites, of the extension or of the desktop app. Your
+  password and sign-in never leave the site.
+- **Six more languages:** Filipino, Traditional Chinese, Italian, Indonesian,
+  Vietnamese and Thai, with the desktop app's words. Fifteen in all.
+- **New versions are said.** Off until you turn on **Look for new versions**
+  (About or Settings). Once a day the extension then asks GitHub for the newest
+  version and says so in the popup and dashboard. **Check now** looks once. No
+  new permission is needed.
+- **Watch in the app too.** With the desktop app paired, creators you watched
+  before are offered to it once.
+
+### Changed
+
+- Watching and stopping now reach the paired desktop app from everywhere: the
+  panel, popup, right-click menu, dashboard, imports and restored backups. Before,
+  only Watch in the panel did. It no longer needs "Send downloads to the app",
+  and has its own switch. While the app is closed, the changes wait, one for each
+  creator, 90 days at most.
+- Stopping in the extension stops in the app too, with a version of the app that
+  can (it says so itself). With an older one you are told, and it waits.
+
+### Fixed
+
+- Large videos and archives that Pawchive keeps for some weeks only were left
+  out without a word. They are now listed and downloaded, first in line, from
+  their temporary links. One that has no link fails and is tried again. With an
+  app older than 2.7.0, posts with such files are downloaded by the extension,
+  and you are told when the app may leave them out.
+- The Firefox package no longer says it works on Firefox for Android, where it
+  cannot save files.
+
 ## [1.4.0] - 2026-12-26
 
 ### Added

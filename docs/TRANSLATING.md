@@ -1,8 +1,12 @@
 # Translating
 
-The interface ships in English, Japanese, Korean, Simplified Chinese, Spanish,
-Brazilian Portuguese, Russian, German and French. Corrections from native
-speakers are very welcome.
+The interface ships in English, Japanese, Korean, Simplified and Traditional
+Chinese, Spanish, Brazilian Portuguese, Russian, German, French, Italian,
+Filipino, Indonesian, Vietnamese and Thai. Corrections from native speakers are
+very welcome.
+
+Where the desktop app says the same thing, use its words
+(`src/lib/i18n/locales` in the app's repository): people use both.
 
 ## Where the text lives
 
@@ -18,10 +22,10 @@ speakers are very welcome.
   Token examples such as `{published:YYYY-MM-DD}` are shown literally.
 - Plurals use CLDR categories as key suffixes. A language needs the forms its
   rules define:
-  - English, German: `_one`, `_other`
-  - Spanish, French, Portuguese: `_one`, `_many`, `_other`
+  - English, German, Filipino: `_one`, `_other`
+  - Spanish, French, Italian, Portuguese: `_one`, `_many`, `_other`
   - Russian: `_one`, `_few`, `_many`, `_other`
-  - Japanese, Korean, Chinese: `_other` only
+  - Japanese, Korean, Chinese, Indonesian, Vietnamese, Thai: `_other` only
 - Keep the tone plain and short. No emojis.
 - Brand names stay as they are: Pawchive, Pawchive Downloader, Patreon,
   Fanbox, ZIP.
