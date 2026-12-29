@@ -597,6 +597,7 @@
   "sitefav.postsNotWatched": "ติดตามโพสต์ไม่ได้ เลือกรายการโปรดเพื่อเพิ่ม",
   "sitefav.add": "เพิ่มที่เลือก ({count})",
   "sitefav.added": "เพิ่มแล้ว: {added} มีอยู่แล้ว: {already}",
+  "sitefav.addedSome": "เพิ่มแล้ว: {added} มีอยู่แล้ว: {already} แอปไม่รับ: {skipped}",
   "sitefav.appOff": "เปิด Pawchive Downloader แล้วลองใหม่",
   "sitefav.appOld": "Pawchive Downloader รุ่นนี้รับรายการโปรดไม่ได้ อัปเดตแอป",
   "sitefav.hint": "ถ้าต้องการนำรายการโปรดของบัญชี Pawchive, Kemono หรือ Coomer เข้ามา: เข้าสู่ระบบบนเว็บ เปิดแผง แล้วกดรูปดาวด้านบน",

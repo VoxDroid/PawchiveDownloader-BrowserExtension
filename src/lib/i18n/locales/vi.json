@@ -597,6 +597,7 @@
   "sitefav.postsNotWatched": "Không thể theo dõi bài đăng. Chọn Yêu thích để thêm chúng.",
   "sitefav.add": "Thêm mục đã chọn ({count})",
   "sitefav.added": "Đã thêm: {added}. Đã có sẵn: {already}.",
+  "sitefav.addedSome": "Đã thêm: {added}. Đã có sẵn: {already}. Ứng dụng không nhận: {skipped}.",
   "sitefav.appOff": "Mở Pawchive Downloader rồi thử lại.",
   "sitefav.appOld": "Phiên bản Pawchive Downloader này không nhận được mục yêu thích. Hãy cập nhật ứng dụng.",
   "sitefav.hint": "Để đưa mục yêu thích của tài khoản Pawchive, Kemono hay Coomer vào: đăng nhập trên trang, mở bảng và bấm ngôi sao ở trên cùng.",

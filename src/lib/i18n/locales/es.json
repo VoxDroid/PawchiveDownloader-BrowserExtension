@@ -689,6 +689,7 @@
   "sitefav.postsNotWatched": "Las publicaciones no se pueden seguir. Elige Favoritos para añadirlas.",
   "sitefav.add": "Añadir elegidos ({count})",
   "sitefav.added": "Añadidos: {added}. Ya estaban: {already}.",
+  "sitefav.addedSome": "Añadidos: {added}. Ya estaban: {already}. La app no ha aceptado: {skipped}.",
   "sitefav.appOff": "Abre Pawchive Downloader y vuelve a intentarlo.",
   "sitefav.appOld": "Esta versión de Pawchive Downloader no puede recibir favoritos. Actualiza la app.",
   "sitefav.hint": "Para traer los favoritos de tu cuenta en Pawchive, Kemono o Coomer: inicia sesión allí, abre el panel y pulsa la estrella de arriba.",

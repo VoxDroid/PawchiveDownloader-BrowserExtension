@@ -56,9 +56,16 @@ describe('the favorites of an account', () => {
 });
 
 describe('favorites handed to the app', () => {
-  function app(features: string[], answer: () => Response = () => Response.json({ added: 2 })) {
+  function app(
+    features: string[],
+    answer: () => Response = () => Response.json({ added: 2 }),
+    /** How long the app takes to add them. */
+    busy = 0,
+  ) {
     const sent: unknown[] = [];
     const bridge = new AppBridge({
+      timeoutMs: 20,
+      queueTimeoutMs: 1000,
       list: async () => ({ name: '', refs: [] }),
       fetch: (async (input: RequestInfo | URL, init?: RequestInit) => {
         const url = new URL(String(input));
@@ -68,6 +75,15 @@ describe('favorites handed to the app', () => {
           return Response.json({ ...hello, features });
         }
         sent.push(JSON.parse(String(init!.body)));
+        if (busy) {
+          await new Promise<void>((done, fail) => {
+            const timer = setTimeout(done, busy);
+            init!.signal!.addEventListener('abort', () => {
+              clearTimeout(timer);
+              fail(new DOMException('Aborted', 'AbortError'));
+            });
+          });
+        }
         return answer();
       }) as typeof fetch,
       load: async () => ({ ...EMPTY_BRIDGE, token: 't', port: 49517 }),
@@ -80,13 +96,27 @@ describe('favorites handed to the app', () => {
   it('go in parts small enough to be read', async () => {
     const { bridge, sent } = app(['favorites']);
     const many = Array.from({ length: FAVORITES_PER_CALL + 1 }, () => favorite);
-    expect(await bridge.addFavorites(many)).toBe(4);
+    expect(await bridge.addFavorites(many)).toEqual({ added: 4, skipped: 0 });
     expect(sent).toHaveLength(2);
+  });
+
+  it('are counted as left out where the app says it did not take them', async () => {
+    const answer = () => Response.json({ added: 1, skipped: 3 });
+    const { bridge } = app(['favorites'], answer);
+    const many = Array.from({ length: FAVORITES_PER_CALL + 1 }, () => favorite);
+    expect(await bridge.addFavorites(many)).toEqual({ added: 2, skipped: 6 });
+  });
+
+  // Given up and sent again, what the first call added would count as there before.
+  it('get the time a download gets, and are not sent twice', async () => {
+    const { bridge, sent } = app(['favorites'], undefined, 100);
+    expect(await bridge.addFavorites([favorite])).toEqual({ added: 2, skipped: 0 });
+    expect(sent).toHaveLength(1);
   });
 
   it('count as none where the app says no number', async () => {
     const { bridge } = app(['favorites'], () => new Response('ok'));
-    expect(await bridge.addFavorites([favorite])).toBe(0);
+    expect(await bridge.addFavorites([favorite])).toEqual({ added: 0, skipped: 0 });
   });
 
   it('are not sent to an app that cannot take them', async () => {

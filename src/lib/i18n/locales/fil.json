@@ -643,6 +643,7 @@
   "sitefav.postsNotWatched": "Hindi mababantayan ang mga post. Piliin ang Mga Paborito para idagdag ang mga ito.",
   "sitefav.add": "Idagdag ang napili ({count})",
   "sitefav.added": "Naidagdag: {added}. Nandoon na: {already}.",
+  "sitefav.addedSome": "Naidagdag: {added}. Nandoon na: {already}. Hindi tinanggap ng app: {skipped}.",
   "sitefav.appOff": "Buksan ang Pawchive Downloader, tapos subukan ulit.",
   "sitefav.appOld": "Hindi kayang tumanggap ng paborito ang bersyong ito ng Pawchive Downloader. I-update ang app.",
   "sitefav.hint": "Para ipasok ang mga paborito ng account mo sa Pawchive, Kemono o Coomer: mag-sign in doon, buksan ang panel at pindutin ang bituin sa itaas.",

@@ -22,6 +22,8 @@ export interface FakeApp {
   jobs: unknown[];
   /** Whether it has every download already. */
   duplicate: boolean;
+  /** So many favorites of a call it does not accept. */
+  skips: number;
   /** Status to answer a path with instead, e.g. `{ '/v1/jobs': 500 }`. */
   failWith: Record<string, number>;
   /** What it was asked. */
@@ -41,6 +43,7 @@ export async function fakeApp(
     token: 'f'.repeat(64),
     jobs: [],
     duplicate: false,
+    skips: 0,
     failWith: {},
     calls: [],
     ...overrides,
@@ -87,8 +90,10 @@ export async function fakeApp(
       );
     if (url.pathname === '/v1/watch') return reply({ added: true });
     if (url.pathname === '/v1/unwatch') return reply({ removed: true });
-    if (url.pathname === '/v1/favorites')
-      return reply({ added: (body as { favorites: unknown[] }).favorites.length });
+    if (url.pathname === '/v1/favorites') {
+      const sent = (body as { favorites: unknown[] }).favorites.length;
+      return reply({ added: sent - app.skips, ...(app.skips ? { skipped: app.skips } : {}) });
+    }
     return reply({});
   });
   return app;

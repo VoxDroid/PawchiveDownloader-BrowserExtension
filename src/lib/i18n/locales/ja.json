@@ -597,6 +597,7 @@
   "sitefav.postsNotWatched": "投稿はウォッチできません。追加するには「お気に入り」を選んでください。",
   "sitefav.add": "選んだものを追加（{count}）",
   "sitefav.added": "追加: {added}。登録済み: {already}。",
+  "sitefav.addedSome": "追加: {added}。登録済み: {already}。アプリが受け付けなかった数: {skipped}。",
   "sitefav.appOff": "Pawchive Downloader を起動して、もう一度お試しください。",
   "sitefav.appOld": "このバージョンの Pawchive Downloader はお気に入りを受け取れません。アプリを更新してください。",
   "sitefav.hint": "Pawchive、Kemono、Coomer のアカウントのお気に入りを取り込むには、サイトでログインし、パネルを開いて上の星を押してください。",

@@ -479,6 +479,7 @@ export class AppBridge {
     init: { method?: 'GET' | 'POST'; body?: unknown } = {},
     /** It puts a download in the queue, which must not be in two places. */
     queues = false,
+    time = queues ? this.queueTimeoutMs : this.timeoutMs,
   ): Promise<Answer> {
     /** The token shown last: the pairing may change while the app is asked. */
     let shown: string | null = null;
@@ -491,7 +492,6 @@ export class AppBridge {
       if (!app.paired) throw new BridgeError('not-paired');
       shown = state.token;
       this.calledVersion = app.version;
-      const time = queues ? this.queueTimeoutMs : this.timeoutMs;
       return this.request(app.port, path, { ...init, token: shown }, time);
     };
     // Once more when the line breaks: the app may have started on another port.
@@ -660,17 +660,28 @@ export class AppBridge {
     return (response.body as { removed?: boolean } | undefined)?.removed === true;
   }
 
-  /** Adds posts and creators to the app's favorites; how many were new there. */
-  async addFavorites(favorites: readonly AppFavorite[]): Promise<number> {
+  /**
+   * Adds posts and creators to the app's favorites: how many were new there,
+   * and how many it left out because it does not accept them.
+   */
+  async addFavorites(
+    favorites: readonly AppFavorite[],
+  ): Promise<{ added: number; skipped: number }> {
     await this.able('favorites', 'favorites-app');
     let added = 0;
+    let skipped = 0;
     for (let from = 0; from < favorites.length; from += FAVORITES_PER_CALL) {
-      const response = await this.authed('/v1/favorites', {
+      const init = {
         method: 'POST',
         body: { favorites: favorites.slice(from, from + FAVORITES_PER_CALL) },
-      });
-      added += Number((response.body as { added?: unknown } | undefined)?.added ?? 0) || 0;
+      } as const;
+      // As long as a download gets: given up early and sent again, what the
+      // first call added would count as there already.
+      const response = await this.authed('/v1/favorites', init, false, this.queueTimeoutMs);
+      const body = response.body as { added?: unknown; skipped?: unknown } | undefined;
+      added += Number(body?.added ?? 0) || 0;
+      skipped += Number(body?.skipped ?? 0) || 0;
     }
-    return added;
+    return { added, skipped };
   }
 }

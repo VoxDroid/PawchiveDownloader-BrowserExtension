@@ -735,6 +735,7 @@
   "sitefav.postsNotWatched": "Публикации нельзя отслеживать. Выберите «Избранное», чтобы добавить их.",
   "sitefav.add": "Добавить выбранное ({count})",
   "sitefav.added": "Добавлено: {added}. Уже было: {already}.",
+  "sitefav.addedSome": "Добавлено: {added}. Уже было: {already}. Не принято приложением: {skipped}.",
   "sitefav.appOff": "Запустите Pawchive Downloader и попробуйте снова.",
   "sitefav.appOld": "Эта версия Pawchive Downloader не принимает избранное. Обновите приложение.",
   "sitefav.hint": "Чтобы перенести избранное вашего аккаунта Pawchive, Kemono или Coomer: войдите на сайте, откройте панель и нажмите звезду вверху.",

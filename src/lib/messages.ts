@@ -97,7 +97,7 @@ export interface BackgroundApi {
   /** Puts favorites read from a site on a list, here or in the desktop app. */
   'sitefav:add': {
     req: { items: SiteFavorite[]; list: 'watch' | 'favorites'; where: 'extension' | 'app' };
-    res: BridgeOutcome<{ added: number; already: number; app?: SyncOutcome }>;
+    res: BridgeOutcome<{ added: number; already: number; skipped?: number; app?: SyncOutcome }>;
   };
   /** The one-time offer, taken or not. */
   'app:offer': { req: { add: boolean }; res: { app?: SyncOutcome } };

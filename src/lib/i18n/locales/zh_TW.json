@@ -597,6 +597,7 @@
   "sitefav.postsNotWatched": "貼文無法追蹤。選「我的最愛」即可加入。",
   "sitefav.add": "加入所選（{count}）",
   "sitefav.added": "已加入：{added}。原本就有：{already}。",
+  "sitefav.addedSome": "已加入：{added}。原本就有：{already}。應用程式未接受：{skipped}。",
   "sitefav.appOff": "請啟動 Pawchive Downloader，再試一次。",
   "sitefav.appOld": "這個版本的 Pawchive Downloader 無法接收最愛。請更新應用程式。",
   "sitefav.hint": "要匯入你在 Pawchive、Kemono 或 Coomer 帳號的最愛：在網站登入，開啟面板，按上方的星號。",

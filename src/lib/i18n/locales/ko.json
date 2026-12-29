@@ -597,6 +597,7 @@
   "sitefav.postsNotWatched": "게시물은 관심 등록할 수 없습니다. 추가하려면 즐겨찾기를 고르세요.",
   "sitefav.add": "선택 항목 추가 ({count})",
   "sitefav.added": "추가됨: {added}. 이미 있음: {already}.",
+  "sitefav.addedSome": "추가됨: {added}. 이미 있음: {already}. 앱이 받지 않음: {skipped}.",
   "sitefav.appOff": "Pawchive Downloader를 실행한 뒤 다시 시도하세요.",
   "sitefav.appOld": "이 버전의 Pawchive Downloader는 즐겨찾기를 받을 수 없습니다. 앱을 업데이트하세요.",
   "sitefav.hint": "Pawchive, Kemono, Coomer 계정의 즐겨찾기를 가져오려면 사이트에서 로그인하고 패널을 연 뒤 위의 별을 누르세요.",

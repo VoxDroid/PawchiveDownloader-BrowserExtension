@@ -597,6 +597,7 @@
   "sitefav.postsNotWatched": "帖子无法关注。选“收藏”即可添加。",
   "sitefav.add": "添加所选（{count}）",
   "sitefav.added": "已添加：{added}。原本就有：{already}。",
+  "sitefav.addedSome": "已添加：{added}。原本就有：{already}。应用未接受：{skipped}。",
   "sitefav.appOff": "请启动 Pawchive Downloader，再试一次。",
   "sitefav.appOld": "这个版本的 Pawchive Downloader 无法接收收藏。请更新应用。",
   "sitefav.hint": "要导入你在 Pawchive、Kemono 或 Coomer 账户的收藏：在网站登录，打开面板，点上方的星号。",

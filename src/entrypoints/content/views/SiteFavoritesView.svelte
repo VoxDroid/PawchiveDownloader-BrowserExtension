@@ -127,10 +127,17 @@
         toast(t(result.code === 'favorites-app' ? 'sitefav.appOld' : 'sitefav.appOff'), 'warning');
         return;
       }
-      const { added, already, app } = result;
+      const { added, already, skipped, app } = result;
       // In the app's watchlist and not there yet: only that is to be said.
       if (where === 'extension' || list === 'favorites')
-        toast(t('sitefav.added', { added, already }), 'success');
+        toast(
+          t(skipped ? 'sitefav.addedSome' : 'sitefav.added', {
+            added,
+            already,
+            skipped: skipped ?? 0,
+          }),
+          skipped ? 'warning' : 'success',
+        );
       sayWatchNote('watch', app);
     } catch (error) {
       sayError(error);

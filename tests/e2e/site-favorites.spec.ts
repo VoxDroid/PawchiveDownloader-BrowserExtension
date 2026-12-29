@@ -184,6 +184,14 @@ test.describe("the favorites of a site's account", () => {
     await add.click();
     await expect(ui.getByText('Also watching in Pawchive Downloader')).toBeVisible();
 
+    // What the app does not accept is not counted as there already.
+    await panel.getByRole('radio', { name: 'Favorites' }).click();
+    app.skips = 1;
+    await add.click();
+    await expect(
+      ui.getByText('Added: 1. Already there: 0. Not accepted by the app: 1.'),
+    ).toBeVisible();
+
     // The app forgot this browser: nothing is added there.
     const start = ui.getByText('Start Pawchive Downloader, then try again.');
     // (The one said above must be gone, or it would pass for this one.)

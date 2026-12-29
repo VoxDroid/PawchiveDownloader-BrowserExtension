@@ -774,7 +774,8 @@ export default defineBackground({
       list: 'watch' | 'favorites',
       where: 'extension' | 'app',
     ): Promise<
-      { ok: true; added: number; already: number; app?: SyncOutcome } | { ok: false; code: string }
+      | { ok: true; added: number; already: number; skipped?: number; app?: SyncOutcome }
+      | { ok: false; code: string }
     > {
       // (Posts cannot be watched.)
       const creators = items.filter((i) => i.kind === 'creator');
@@ -785,7 +786,7 @@ export default defineBackground({
           return { ok: true, added: creators.length, already: 0, app };
         }
         return viaBridge(async () => {
-          const added = await bridge.addFavorites(
+          const { added, skipped } = await bridge.addFavorites(
             items.map(({ service, creatorId, postId, name }) => ({
               service,
               creatorId,
@@ -793,7 +794,8 @@ export default defineBackground({
               title: name,
             })),
           );
-          return { added, already: items.length - added };
+          const already = items.length - added - skipped;
+          return { added, already, ...(skipped ? { skipped } : {}) };
         });
       }
       const now = Date.now();

@@ -643,6 +643,7 @@
   "sitefav.postsNotWatched": "Posts cannot be watched. Pick Favorites to add them.",
   "sitefav.add": "Add chosen ({count})",
   "sitefav.added": "Added: {added}. Already there: {already}.",
+  "sitefav.addedSome": "Added: {added}. Already there: {already}. Not accepted by the app: {skipped}.",
   "sitefav.appOff": "Start Pawchive Downloader, then try again.",
   "sitefav.appOld": "This version of Pawchive Downloader cannot take favorites. Update the app.",
   "sitefav.hint": "To bring in the favorites of your account on Pawchive, Kemono or Coomer: sign in there, open the panel and press the star at the top.",
