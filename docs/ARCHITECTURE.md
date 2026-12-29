@@ -149,8 +149,9 @@ in the queue. The engine uses the link of the post while it works, and reads the
 post page after a failure. `/f/` and `/d/` links are accepted; `/v/` is only for
 watching. `/d/` links start over every time: the extension never resumes a
 download in the middle. They have no checksum, so the records of saved files
-know them by `fileMark` (post, name and link). Without any link the item fails
-(not skipped), so that it is told of and retried.
+know them by `fileMark` (post, name and link). While the site gives no link,
+a record of that post and name counts, whatever link it had. Without any link
+and no record the item fails (not skipped), so that it is told of and retried.
 
 ## Watching in the desktop app
 

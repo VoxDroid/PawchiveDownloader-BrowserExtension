@@ -8,6 +8,7 @@ import { DEFAULT_JOB_OPTIONS, hashesOf, planPost } from '../../src/lib/jobs/plan
 import type { FileItem, Job, ZipItem } from '../../src/lib/jobs/types';
 import { fileMark, isBrief, normalizePost } from '../../src/lib/pawchive/normalize';
 import { isLiveRelay, isRelayUrl, parseRelayLinks } from '../../src/lib/pawchive/relay';
+import { knownHashes, presenceFrom, recordDownloads } from '../../src/lib/storage/db';
 import { createHarness, settle } from '../helpers/engine-harness';
 
 /** An hour before the links below end. */
@@ -159,6 +160,44 @@ describe('planning them', () => {
   it('knows the ones saved before', () => {
     const known = new Set([fileMark(post, post.files[0]!)!]);
     expect(plan({}, known).map((i) => i.skipReason)).toEqual(['duplicate', undefined, undefined]);
+  });
+});
+
+describe('once saved', () => {
+  // (The database keeps its own time.)
+  beforeEach(() => vi.useRealTimers());
+
+  const unlinked = { ...post, files: post.files.map((f) => ({ ...f, tempUrl: undefined })) };
+  const saved = (mark: string, downloadId: number) => ({
+    hash: mark,
+    post: 'patreon:2:1',
+    path: 'Histy/clip.mp4',
+    at: 1,
+    downloadId,
+  });
+
+  it('stays saved when the site no longer gives its link', async () => {
+    await recordDownloads([saved(fileMark(post, post.files[0]!)!, 1)], []);
+    const known = await knownHashes(hashesOf([unlinked]));
+    expect([...known]).toEqual([fileMark(unlinked, unlinked.files[0]!)]);
+    const items = planPost(unlinked, creator, DEFAULT_JOB_OPTIONS, undefined, known);
+    expect((items[0] as FileItem).skipReason).toBe('duplicate');
+    // Deleted from the disk since, it is not there all the same.
+    const gone = new Map([[1, { there: false }]]);
+    const present = await knownHashes(hashesOf([unlinked]), async (r) => presenceFrom(r, gone));
+    expect(present.size).toBe(0);
+    // With a link, another one is another file.
+    const other = { ...post.files[0]!, tempUrl: 'https://t2.pawchive.pw/d/ef/clip.mp4' };
+    expect((await knownHashes([fileMark(post, other)!])).size).toBe(0);
+  });
+
+  it('is not taken for one of another post or a longer name', async () => {
+    await recordDownloads(
+      [saved('temp:patreon:2:9:clip.mp4|x', 2), saved('temp:patreon:2:8:a.mp4.bak|x', 3)],
+      [],
+    );
+    expect((await knownHashes(['temp:patreon:2:7:clip.mp4|'])).size).toBe(0);
+    expect((await knownHashes(['temp:patreon:2:8:a.mp4|'])).size).toBe(0);
   });
 });
 
