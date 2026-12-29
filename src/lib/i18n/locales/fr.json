@@ -643,6 +643,7 @@
   "file.briefHint": "Pawchive ne garde ce gros fichier que quelques semaines",
   "file.briefNoLink": "Pawchive ne garde ce gros fichier que quelques semaines, et n'a pas de lien pour l'instant",
   "bridge.largeLeftOut": "Cette version de Pawchive Downloader laisse de côté les gros fichiers que Pawchive ne garde que quelques semaines. Mettez l'application à jour.",
+  "bridge.oldAppLarge": "Cette version de Pawchive Downloader laisse de côté les gros fichiers que Pawchive ne garde que quelques semaines : avec « Télécharger toutes les publications », les publications choisies avec « Sélectionner des publications sur la page », la fenêtre contextuelle, le menu du clic droit, « Télécharger à nouveau » des publications entières, les favoris et les nouvelles publications. Ce que vous choisissez dans le panneau, dans une publication ou dans la liste d'un créateur, est téléchargé par l'extension. Mettez l'application à jour.",
   "bridge.fallbackLarge": "Pawchive Downloader est trop ancien pour les gros fichiers de ce téléchargement, l'extension s'en charge.",
   "bridge.watchInApp": "Suivre aussi dans l'application",
   "bridge.watchInAppHint": "Suivre ou arrêter ici fait de même dans Pawchive Downloader. Tant que l'application est fermée, les changements attendent jusqu'à 90 jours.",

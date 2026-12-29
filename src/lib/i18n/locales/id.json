@@ -563,6 +563,7 @@
   "file.briefHint": "Pawchive hanya menyimpan file besar ini beberapa minggu",
   "file.briefNoLink": "Pawchive hanya menyimpan file besar ini beberapa minggu, dan saat ini tidak ada tautannya",
   "bridge.largeLeftOut": "Versi Pawchive Downloader ini melewatkan file besar yang hanya disimpan Pawchive beberapa minggu. Perbarui aplikasinya.",
+  "bridge.oldAppLarge": "Versi Pawchive Downloader ini melewatkan file besar yang hanya disimpan Pawchive beberapa minggu: pada \"Unduh semua postingan\", postingan yang dipilih dengan \"Pilih postingan di halaman ini\", popup, menu klik kanan, \"Unduh lagi\" untuk postingan utuh, favorit, dan postingan baru. Yang Anda pilih di panel, di dalam postingan atau di daftar kreator, diunduh oleh ekstensi. Perbarui aplikasinya.",
   "bridge.fallbackLarge": "Pawchive Downloader terlalu lama untuk file besar di unduhan ini, jadi ekstensi yang mengunduh.",
   "bridge.watchInApp": "Pantau juga di aplikasi",
   "bridge.watchInAppHint": "Memantau atau berhenti di sini dilakukan juga di Pawchive Downloader. Saat aplikasi ditutup, perubahan menunggu sampai 90 hari.",

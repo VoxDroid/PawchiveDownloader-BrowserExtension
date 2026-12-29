@@ -643,6 +643,7 @@
   "file.briefHint": "O Pawchive guarda este arquivo grande só por algumas semanas",
   "file.briefNoLink": "O Pawchive guarda este arquivo grande só por algumas semanas, e agora não há link",
   "bridge.largeLeftOut": "Esta versão do Pawchive Downloader deixa de fora os arquivos grandes que o Pawchive guarda só por algumas semanas. Atualize o app.",
+  "bridge.oldAppLarge": "Esta versão do Pawchive Downloader deixa de fora os arquivos grandes que o Pawchive guarda só por algumas semanas: em \"Baixar todas as publicações\", nas publicações escolhidas com \"Selecionar publicações na página\", pelo popup, pelo menu do botão direito, em \"Baixar de novo\" de publicações inteiras, nos favoritos e nas publicações novas. O que você escolhe no painel, dentro de uma publicação ou na lista de um criador, é a extensão que baixa. Atualize o app.",
   "bridge.fallbackLarge": "O Pawchive Downloader é antigo demais para os arquivos grandes deste download, então a extensão baixa.",
   "bridge.watchInApp": "Acompanhar no app também",
   "bridge.watchInAppHint": "Acompanhar ou parar aqui faz o mesmo no Pawchive Downloader. Com o app fechado, as mudanças esperam até 90 dias.",

@@ -99,7 +99,18 @@ test.describe('large files that are there for some weeks only', () => {
     await expect(popup.getByText(said)).toBeVisible();
 
     const page = await openDashboard(context, extensionId, 'settings');
-    await expect(page.locator('#s-app').getByText(said)).toBeVisible();
+    // Settings names every way that misses them, and the one that does not.
+    const which = page.locator('#s-app').getByText(said);
+    for (const way of [
+      'Download all posts',
+      'Select posts on the page',
+      'the popup',
+      'the right-click menu',
+      'Download again of whole posts',
+      'favorites and new posts',
+      'downloaded by the extension instead',
+    ])
+      await expect(which).toContainText(way);
     await send(page, 'jobs:start', {
       request: { kind: 'creator', service: 'patreon', creatorId: '2581747' },
     });

@@ -603,6 +603,7 @@
   "file.briefHint": "Pawchive keeps this large file for a few weeks only",
   "file.briefNoLink": "Pawchive keeps this large file for a few weeks only, and has no link to it right now",
   "bridge.largeLeftOut": "This version of Pawchive Downloader leaves out large files that Pawchive keeps for a few weeks only. Update the app.",
+  "bridge.oldAppLarge": "This version of Pawchive Downloader leaves out large files that Pawchive keeps for a few weeks only: with Download all posts, posts chosen with Select posts on the page, the popup, the right-click menu, Download again of whole posts, favorites and new posts. Files or posts you pick in a post or a creator's list in the panel are downloaded by the extension instead. Update the app.",
   "bridge.fallbackLarge": "Pawchive Downloader is too old for the large files in this download, so the extension downloads it.",
   "bridge.watchInApp": "Watch in the app too",
   "bridge.watchInAppHint": "Watching or stopping here does the same in Pawchive Downloader. While the app is closed, changes wait up to 90 days.",

@@ -643,6 +643,7 @@
   "file.briefHint": "Pawchive tiene questo file grande solo per qualche settimana",
   "file.briefNoLink": "Pawchive tiene questo file grande solo per qualche settimana, e al momento non c'è un link",
   "bridge.largeLeftOut": "Questa versione di Pawchive Downloader tralascia i file grandi che Pawchive tiene solo per qualche settimana. Aggiorna l'app.",
+  "bridge.oldAppLarge": "Questa versione di Pawchive Downloader tralascia i file grandi che Pawchive tiene solo per qualche settimana: con \"Scarica tutti i post\", con i post scelti tramite \"Seleziona i post nella pagina\", dal popup, dal menu del tasto destro, con \"Scarica di nuovo\" di post interi, dai preferiti e per i post nuovi. Quello che scegli nel pannello, dentro un post o nella lista di un creator, lo scarica l'estensione. Aggiorna l'app.",
   "bridge.fallbackLarge": "Pawchive Downloader è troppo vecchio per i file grandi di questo download, quindi scarica l'estensione.",
   "bridge.watchInApp": "Segui anche nell'app",
   "bridge.watchInAppHint": "Seguire o smettere qui fa lo stesso in Pawchive Downloader. Mentre l'app è chiusa, le modifiche aspettano fino a 90 giorni.",

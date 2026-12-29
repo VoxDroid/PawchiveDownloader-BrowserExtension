@@ -184,7 +184,16 @@ With the two paired and **Send downloads to the app** on, downloads go to the ap
 
 **Watch in the app too** (on by default once paired) keeps the two watchlists in step: watching and stopping in the extension, by any way, does the same in the app. While the app is closed, the changes wait (one for each creator, 90 days at most) and are sent when it runs. Switched off, what waits is dropped, except what you picked for the app from a site's favorites; the switch syncs with your browser's settings, so off in one browser is off in all of them. Creators you watched before are offered once, on the dashboard's Watchlist page and under Settings > Desktop app. Stopping in the app does not stop watching in the extension. Both check for new posts, so both may tell you of the same one.
 
-Some of this needs a newer app: stopping from the extension, adding favorites, and the large temporary files (2.7.0). With an older app the extension says so, keeps the change for later, and downloads posts with large files itself. If the app does not say whether it took a download, you are told, and it is not downloaded twice. The connection stays on this computer (`127.0.0.1`) and is described in the app's [docs/BRIDGE.md](https://github.com/VoxDroid/PawchiveDownloader/blob/main/docs/BRIDGE.md).
+Some of this needs a newer app (2.7.0): stopping from the extension, adding favorites, and the large temporary files. For the first two the extension says so, and a stop waits for the newer app.
+
+With **Send downloads to the app** on and an app older than 2.7.0, the large temporary files of Pawchive go like this:
+
+- **The extension downloads them** (nothing is missed): files you pick in a post in the panel, and posts you pick in a creator's list in the panel, when those posts have large files; and **Download again** of files picked by hand.
+- **The app gets the download and leaves them out:** **Download all posts** or a tag (panel, popup, right-click menu), posts chosen with **Select posts on the page**, **Download this post** (popup, right-click menu), **Download again** of whole posts, downloads from the Favorites page, and new posts of watched creators, whether you download them or they download by themselves.
+
+For the second group you are told that the app leaves them out: on screen, or for the right-click menu and automatic downloads by a notification (none with notifications off). Pawchive drops these files after some weeks, so update the app, or switch **Send downloads to the app** off for such downloads.
+
+If the app does not say whether it took a download, you are told, and it is not downloaded twice. The connection stays on this computer (`127.0.0.1`) and is described in the app's [docs/BRIDGE.md](https://github.com/VoxDroid/PawchiveDownloader/blob/main/docs/BRIDGE.md).
 
 <p align="center">
   <a href="https://ko-fi.com/izeno/shop/pawchivedownloader"><img src="assets/app-download-button.svg" alt="Download Pawchive Downloader for Windows, macOS and Linux" width="400" /></a>

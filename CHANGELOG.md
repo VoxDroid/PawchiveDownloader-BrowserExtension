@@ -37,9 +37,12 @@ All notable changes to this project are documented here. The format follows
 
 - Large videos and archives that Pawchive keeps for some weeks only were left
   out without a word. They are now listed and downloaded, first in line, from
-  their temporary links. One that has no link fails and is tried again. With an
-  app older than 2.7.0, posts with such files are downloaded by the extension,
-  and you are told when the app may leave them out.
+  their temporary links. One that has no link fails and is tried again. With
+  "Send downloads to the app" on and an app older than 2.7.0, the extension
+  itself downloads what you pick in a post or a creator's list in the panel
+  when it has such files, and "Download again" of files picked by hand.
+  Everything else goes to that app, which leaves them out; you are told (the
+  README lists which).
 - The Firefox package no longer says it works on Firefox for Android, where it
   cannot save files.
 

@@ -603,6 +603,7 @@
   "file.briefHint": "Pawchive behält diese große Datei nur ein paar Wochen",
   "file.briefNoLink": "Pawchive behält diese große Datei nur ein paar Wochen und hat gerade keinen Link dazu",
   "bridge.largeLeftOut": "Diese Version von Pawchive Downloader lässt große Dateien aus, die Pawchive nur ein paar Wochen behält. Aktualisiere die App.",
+  "bridge.oldAppLarge": "Diese Version von Pawchive Downloader lässt große Dateien aus, die Pawchive nur ein paar Wochen behält: bei „Alle Beiträge herunterladen“, bei mit „Beiträge auf der Seite auswählen“ gewählten Beiträgen, aus dem Popup und dem Rechtsklickmenü, bei „Erneut herunterladen“ ganzer Beiträge, bei Favoriten und neuen Beiträgen. Was du im Panel in einem Beitrag oder in der Liste eines Creators auswählst, lädt stattdessen die Erweiterung. Aktualisiere die App.",
   "bridge.fallbackLarge": "Pawchive Downloader ist zu alt für die großen Dateien in diesem Download, deshalb lädt ihn die Erweiterung.",
   "bridge.watchInApp": "Auch in der App beobachten",
   "bridge.watchInAppHint": "Beobachten oder Beenden hier passiert auch in Pawchive Downloader. Ist die App zu, warten Änderungen bis zu 90 Tage.",

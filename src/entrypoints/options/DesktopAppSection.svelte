@@ -78,7 +78,7 @@
   </div>
 
   {#if status?.paired && !appTakesTemporary(status.version)}
-    <p class="old">{t('bridge.largeLeftOut')}</p>
+    <p class="old">{t('bridge.oldAppLarge')}</p>
   {/if}
 
   {#if paired}

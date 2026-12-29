@@ -563,6 +563,7 @@
   "file.briefHint": "Pawchive がこの大きなファイルを保存するのは数週間だけです",
   "file.briefNoLink": "Pawchive がこの大きなファイルを保存するのは数週間だけで、今はリンクがありません",
   "bridge.largeLeftOut": "このバージョンの Pawchive Downloader は、Pawchive が数週間だけ保存する大きなファイルを取りこぼします。アプリを更新してください。",
+  "bridge.oldAppLarge": "このバージョンの Pawchive Downloader は、Pawchive が数週間だけ保存する大きなファイルを取りこぼします。対象は「すべての投稿をダウンロード」、「ページ上の投稿を選択」で選んだ投稿、ポップアップ、右クリックメニュー、投稿全体の「もう一度ダウンロード」、お気に入り、新しい投稿です。パネルで投稿内やクリエイターの一覧から選んだものは、拡張機能がダウンロードします。アプリを更新してください。",
   "bridge.fallbackLarge": "Pawchive Downloader が古く、このダウンロードの大きなファイルを扱えないため、拡張機能がダウンロードします。",
   "bridge.watchInApp": "アプリでもウォッチする",
   "bridge.watchInAppHint": "ここでのウォッチと解除は Pawchive Downloader にも反映されます。アプリが閉じている間の変更は最大 90 日間待ちます。",

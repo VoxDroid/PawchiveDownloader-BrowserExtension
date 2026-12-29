@@ -603,6 +603,7 @@
   "file.briefHint": "Ilang linggo lang itinatago ng Pawchive ang malaking file na ito",
   "file.briefNoLink": "Ilang linggo lang itinatago ng Pawchive ang malaking file na ito, at wala itong link sa ngayon",
   "bridge.largeLeftOut": "Hindi kinukuha ng bersyong ito ng Pawchive Downloader ang malalaking file na ilang linggo lang itinatago ng Pawchive. I-update ang app.",
+  "bridge.oldAppLarge": "Hindi kinukuha ng bersyong ito ng Pawchive Downloader ang malalaking file na ilang linggo lang itinatago ng Pawchive: sa \"I-download lahat ng post\", sa mga post na pinili gamit ang \"Pumili ng mga post sa page\", sa popup, sa right-click menu, sa \"I-download ulit\" ng buong post, sa mga paborito at sa mga bagong post. Ang pinipili mo sa panel, sa loob ng isang post o sa listahan ng isang creator, ang extension ang magda-download. I-update ang app.",
   "bridge.fallbackLarge": "Masyadong luma ang Pawchive Downloader para sa malalaking file ng download na ito, kaya ang extension ang magda-download.",
   "bridge.watchInApp": "Bantayan din sa app",
   "bridge.watchInAppHint": "Ang pagbabantay o paghinto rito ay ginagawa rin sa Pawchive Downloader. Habang sarado ang app, naghihintay ang mga pagbabago nang hanggang 90 araw.",

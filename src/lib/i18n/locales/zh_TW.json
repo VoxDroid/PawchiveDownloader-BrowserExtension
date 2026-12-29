@@ -563,6 +563,7 @@
   "file.briefHint": "Pawchive 只保留這個大型檔案幾週",
   "file.briefNoLink": "Pawchive 只保留這個大型檔案幾週，目前沒有它的連結",
   "bridge.largeLeftOut": "這個版本的 Pawchive Downloader 會漏掉 Pawchive 只保留幾週的大型檔案。請更新應用程式。",
+  "bridge.oldAppLarge": "這個版本的 Pawchive Downloader 會漏掉 Pawchive 只保留幾週的大型檔案，包括：「下載所有貼文」、用「選取頁面上的貼文」挑的貼文、彈出視窗、右鍵選單、整篇貼文的「重新下載」、我的最愛和新貼文。你在面板裡從貼文內或創作者清單中挑的內容，由擴充功能下載。請更新應用程式。",
   "bridge.fallbackLarge": "Pawchive Downloader 版本太舊，無法處理這次下載中的大型檔案，所以由擴充功能下載。",
   "bridge.watchInApp": "應用程式也一起追蹤",
   "bridge.watchInAppHint": "在這裡追蹤或停止追蹤，Pawchive Downloader 也會照做。應用程式關閉時，變更最多等待 90 天。",

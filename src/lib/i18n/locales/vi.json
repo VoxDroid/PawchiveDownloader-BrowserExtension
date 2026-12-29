@@ -563,6 +563,7 @@
   "file.briefHint": "Pawchive chỉ giữ tệp lớn này trong vài tuần",
   "file.briefNoLink": "Pawchive chỉ giữ tệp lớn này trong vài tuần, và hiện chưa có liên kết",
   "bridge.largeLeftOut": "Phiên bản Pawchive Downloader này bỏ sót tệp lớn mà Pawchive chỉ giữ vài tuần. Hãy cập nhật ứng dụng.",
+  "bridge.oldAppLarge": "Phiên bản Pawchive Downloader này bỏ sót tệp lớn mà Pawchive chỉ giữ vài tuần: khi \"Tải tất cả bài đăng\", bài đăng chọn bằng \"Chọn bài đăng trên trang\", từ cửa sổ bật lên, menu chuột phải, \"Tải lại\" cả bài đăng, mục yêu thích và bài đăng mới. Những gì bạn chọn trong bảng, bên trong một bài đăng hoặc trong danh sách của một nhà sáng tạo, thì tiện ích tự tải. Hãy cập nhật ứng dụng.",
   "bridge.fallbackLarge": "Pawchive Downloader quá cũ để tải các tệp lớn trong lượt này, nên tiện ích tự tải.",
   "bridge.watchInApp": "Theo dõi cả trong ứng dụng",
   "bridge.watchInAppHint": "Theo dõi hoặc bỏ theo dõi ở đây cũng được làm trong Pawchive Downloader. Khi ứng dụng đóng, thay đổi chờ tối đa 90 ngày.",
