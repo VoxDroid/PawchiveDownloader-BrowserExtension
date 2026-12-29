@@ -53,8 +53,8 @@
 {#if pending?.offer}
   <section class="offer" aria-label={t('settings.app')}>
     <p>
-      {t('bridge.offer', { count: pending.offer })}
-      <span>{t('bridge.offerLater')}</span>
+      <span>{t('bridge.offer', { count: pending.offer })}</span>
+      <span class="after">{t('bridge.offerLater')}</span>
     </p>
     <div>
       <Button variant="primary" icon="link" loading={busy} onclick={() => answer(true)}>
@@ -96,6 +96,8 @@
   }
   .offer span {
     display: block;
+  }
+  .after {
     color: var(--text-dim);
     font-weight: 400;
   }
