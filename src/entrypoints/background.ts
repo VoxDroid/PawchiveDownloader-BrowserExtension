@@ -354,12 +354,15 @@ export default defineBackground({
 
     /**
      * A new pairing (`since`), or none. Ended, what waited goes. A new one
-     * keeps what nothing else would bring back: stops, and what was picked by
-     * hand. The other watches are offered again.
+     * keeps what nothing else would bring back: what was picked by hand, and
+     * stops of what is not watched again. The other watches are offered again.
      */
     async function forgetSync(since: number | null): Promise<void> {
+      const watched = new Set((await watchItem.getValue()).map(pendingId));
       await editPending((list) =>
-        since === null ? [] : list.filter((p) => p.op === 'unwatch' || p.byHand),
+        since === null
+          ? []
+          : list.filter((p) => (p.op === 'unwatch' ? !watched.has(pendingId(p)) : p.byHand)),
       );
       await offerItem.setValue({ since, done: false });
     }
