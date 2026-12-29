@@ -130,6 +130,12 @@ describe('i18n', () => {
     }
   });
 
+  it('never reads in Italian as an order to download the extension', () => {
+    // "quindi scarica l'estensione" is "so download the extension".
+    const italian = Object.values(DICTIONARIES.it as Record<string, string>);
+    expect(italian.filter((text) => text.includes("quindi scarica l'estensione"))).toEqual([]);
+  });
+
   it('translates with plurals and placeholders', () => {
     expect(translate('en', 'post.files', { count: 1 })).toBe('1 file');
     expect(translate('en', 'post.files', { count: 1200 })).toBe('1,200 files');
