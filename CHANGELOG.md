@@ -46,6 +46,9 @@ All notable changes to this project are documented here. The format follows
   README lists which).
 - The Firefox package no longer says it works on Firefox for Android, where it
   cannot save files.
+- With "Send downloads to the app" on and an app older than 2.5.0, "Download
+  again" of files picked by hand downloaded whole posts. The extension now
+  downloads the picked files itself.
 
 ## [1.4.0] - 2026-12-26
 

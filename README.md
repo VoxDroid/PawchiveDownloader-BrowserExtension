@@ -184,7 +184,7 @@ With the two paired and **Send downloads to the app** on, downloads go to the ap
 
 **Watch in the app too** (on by default once paired) keeps the two watchlists in step: watching and stopping in the extension, by any way, does the same in the app. While the app is closed, the changes wait (one for each creator, 90 days at most) and are sent when it runs. Switched off, what waits is dropped, except what you picked for the app from a site's favorites; the switch syncs with your browser's settings, so off in one browser is off in all of them. Creators you watched before are offered once, on the dashboard's Watchlist page and under Settings > Desktop app. After a **No, do not add** you can still add them later under Settings > Desktop app. Stopping in the app does not stop watching in the extension. Both check for new posts, so both may tell you of the same one.
 
-Some of this needs a newer app (2.7.0): stopping from the extension, adding favorites, and the large temporary files. For the first two the extension says so, and a stop waits for the newer app.
+Some of this needs a newer app (2.7.0): stopping from the extension, adding favorites, and the large temporary files. For the first two the extension says so, and a stop waits for the newer app. An app older than 2.5.0 cannot be told which files of a post were picked, so **Download again** of picked files is then done by the extension.
 
 With **Send downloads to the app** on and an app older than 2.7.0, the large temporary files of Pawchive go like this:
 

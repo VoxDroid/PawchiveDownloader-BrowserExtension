@@ -107,6 +107,8 @@ export class BridgeError extends Error {
       | 'tag-app'
       /** The app is too old for the large files that are there for some weeks. */
       | 'large-app'
+      /** The app is too old for files picked in posts it reads itself. */
+      | 'picks-app'
       /** The app cannot do this yet (see its `features`). */
       | 'unwatch-app'
       | 'favorites-app'
@@ -519,9 +521,13 @@ export class AppBridge {
   /** Queues a download in the app. */
   async send(request: JobRequest): Promise<SentJob> {
     if (request.kind === 'posts' && request.posts.length > 0) return this.sendPosts(request);
-    if (picksByNumber(request)) {
-      const app = await this.status();
-      if (app.paired && !appTakesTemporary(app.version)) throw new BridgeError('large-app');
+    if (request.kind === 'refs' && Object.keys(request.picks ?? {}).length > 0) {
+      const { paired, version } = await this.status();
+      if (paired && picksByNumber(request) && !appTakesTemporary(version))
+        throw new BridgeError('large-app');
+      // Before 2.5.0 it passes over the picks and takes the posts whole.
+      // (The same versions that read tags take picks.)
+      if (paired && !appReadsTags(version)) throw new BridgeError('picks-app');
     }
     const sent = await this.sendRead(request);
     const old = !appTakesTemporary(this.calledVersion);

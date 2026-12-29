@@ -114,6 +114,21 @@ describe('the app and what it can', () => {
     const picks = { 'fanbox@kemono:1:2': [2] };
     await old.bridge.send({ kind: 'refs', refs: elsewhere, picks });
     expect(old.calls).toHaveLength(1);
+    // Before 2.5.0 an app takes such a post whole, on every site.
+    const older = app({ version: '2.4.0' });
+    await expect(older.bridge.send({ kind: 'refs', refs: elsewhere, picks })).rejects.toMatchObject(
+      { code: 'picks-app' },
+    );
+    expect(older.calls).toEqual([]);
+    // Whole posts it takes, and so does an empty choice of files.
+    await older.bridge.send({ kind: 'refs', refs: elsewhere });
+    await older.bridge.send({ kind: 'refs', refs: elsewhere, picks: {} });
+    expect(older.calls).toHaveLength(2);
+    // An app that does not know this browser is said to be that, not too old.
+    const other = app({ version: '2.4.0', paired: false });
+    await expect(other.bridge.send({ kind: 'refs', refs: elsewhere, picks })).rejects.toMatchObject(
+      { code: 'not-paired' },
+    );
     // A closed app is said to be closed.
     const closed = app({ version: '2.6.0', running: false });
     await expect(closed.bridge.send(again)).rejects.toMatchObject({ code: 'not-running' });
