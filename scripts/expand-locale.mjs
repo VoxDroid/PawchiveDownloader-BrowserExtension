@@ -1,8 +1,9 @@
 // Expands a compact translation source into a runtime dictionary.
 //
 // In a source file, plural messages are written once under their base key:
-//   - a string, for languages with a single form (ja, ko, zh_CN)
-//   - [one, other] for de, es, pt_BR and fr ("many" reuses "other")
+//   - a string, for languages with one form for every number (ja, ko, zh_CN,
+//     zh_TW, id, vi, th)
+//   - [one, other] for de, es, pt_BR, fr, it and fil ("many" reuses "other")
 //   - [one, few, many] for ru ("other", used for fractions, reuses "few")
 // Keys follow the order of en.json, so files stay easy to diff.
 //

@@ -427,7 +427,7 @@
   "about.featureTemplates": "실시간 미리보기가 있는 폴더 및 파일 이름 템플릿",
   "about.featureWatch": "새 게시물을 찾아 다운로드할 수 있는 관심 목록",
   "about.featureHistory": "이미 받은 것을 건너뛰는 기록",
-  "about.featureLanguages": "9개 언어와 11개 테마",
+  "about.featureLanguages": "15개 언어와 11개 테마",
   "about.politeTitle": "사이트를 배려하는 설계",
   "about.politeBody": "Pawchive의 요청대로 동시 다운로드는 최대 5개, 새 다운로드는 1초에 1개까지입니다. 사이트가 속도를 줄이라고 하면 모든 요청이 준비될 때까지 기다립니다.",
   "about.ethicsTitle": "책임감 있게 사용하세요",

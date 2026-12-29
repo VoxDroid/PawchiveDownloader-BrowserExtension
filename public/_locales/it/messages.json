@@ -1,0 +1,16 @@
+{
+  "extName": {
+    "message": "Pawchive Downloader",
+    "description": "Extension name"
+  },
+  "extDescription": {
+    "message": "Scarica post, allegati e creator interi da Pawchive, Kemono e Coomer, con archivi ZIP, creator seguiti e app desktop.",
+    "description": "Store and browser description, at most 132 characters"
+  },
+  "cmdTogglePanel": {
+    "message": "Apri o chiudi il pannello di download"
+  },
+  "cmdDownloadPage": {
+    "message": "Scarica il post che stai guardando"
+  }
+}

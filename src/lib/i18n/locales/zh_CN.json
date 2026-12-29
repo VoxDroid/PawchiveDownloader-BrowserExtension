@@ -427,7 +427,7 @@
   "about.featureTemplates": "带实时预览的文件夹和文件名模板",
   "about.featureWatch": "能发现并下载新帖子的关注列表",
   "about.featureHistory": "自动跳过已有内容的历史记录",
-  "about.featureLanguages": "九种语言和十一种主题",
+  "about.featureLanguages": "十五种语言和十一种主题",
   "about.politeTitle": "友好对待网站",
   "about.politeBody": "按照 Pawchive 的要求，最多同时下载 5 个，每秒最多开始一个新下载。当网站要求放慢速度时，所有请求都会等待，直到网站恢复。",
   "about.ethicsTitle": "负责任地使用",

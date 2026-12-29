@@ -8,7 +8,23 @@ import {
   validateTemplate,
 } from './download/template';
 
-export const LOCALES = ['en', 'ja', 'ko', 'zh_CN', 'es', 'pt_BR', 'ru', 'de', 'fr'] as const;
+export const LOCALES = [
+  'en',
+  'ja',
+  'ko',
+  'zh_CN',
+  'es',
+  'pt_BR',
+  'ru',
+  'de',
+  'fr',
+  'it',
+  'fil',
+  'id',
+  'vi',
+  'th',
+  'zh_TW',
+] as const;
 export type Locale = (typeof LOCALES)[number];
 
 export const THEMES = [
@@ -268,12 +284,16 @@ export function coerceSettings(input: unknown): Settings {
   };
 }
 
-/** Maps a browser UI language (`pt-BR`, `zh-Hans-CN`, `en-US`) to a locale. */
+/** Maps a browser UI language (`pt-BR`, `zh-Hans-CN`, `en-US`) to a locale, as the app does. */
 export function resolveLocale(preference: Settings['language'], uiLanguage: string): Locale {
   if (preference !== 'auto') return preference;
-  const lang = uiLanguage.replace('-', '_').toLowerCase();
-  if (lang.startsWith('zh')) return 'zh_CN';
-  if (lang.startsWith('pt')) return 'pt_BR';
-  const base = lang.split('_')[0] as string;
+  const [base = '', ...rest] = uiLanguage.toLowerCase().split(/[-_]/);
+  // (The script says more than the place: `zh-Hans-HK` is simplified.)
+  const traditional = rest.includes('hant') || rest.some((r) => ['tw', 'hk', 'mo'].includes(r));
+  if (base === 'zh') return traditional && !rest.includes('hans') ? 'zh_TW' : 'zh_CN';
+  if (base === 'pt') return 'pt_BR';
+  // Older names of the same languages.
+  if (base === 'tl') return 'fil';
+  if (base === 'in') return 'id';
   return (LOCALES as readonly string[]).includes(base) ? (base as Locale) : 'en';
 }

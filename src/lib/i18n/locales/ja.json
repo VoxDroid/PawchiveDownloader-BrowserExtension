@@ -427,7 +427,7 @@
   "about.featureTemplates": "ライブプレビュー付きのフォルダー名・ファイル名テンプレート",
   "about.featureWatch": "新しい投稿を見つけてダウンロードできるウォッチリスト",
   "about.featureHistory": "取得済みのものをスキップする履歴",
-  "about.featureLanguages": "9 つの言語と 11 のテーマ",
+  "about.featureLanguages": "15 の言語と 11 のテーマ",
   "about.politeTitle": "サイトに優しい設計",
   "about.politeBody": "Pawchive の要請どおり、同時ダウンロードは最大 5 件、新しいダウンロードの開始は 1 秒に 1 件まで。サイトから速度を落とすよう求められると、すべてのリクエストが準備できるまで待機します。",
   "about.ethicsTitle": "責任ある利用を",

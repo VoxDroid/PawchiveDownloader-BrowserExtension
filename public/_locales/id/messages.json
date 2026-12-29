@@ -1,0 +1,16 @@
+{
+  "extName": {
+    "message": "Pawchive Downloader",
+    "description": "Extension name"
+  },
+  "extDescription": {
+    "message": "Unduh postingan, lampiran, dan seluruh kreator dari Pawchive, Kemono, dan Coomer, dengan ZIP, pantauan, dan aplikasi desktop.",
+    "description": "Store and browser description, at most 132 characters"
+  },
+  "cmdTogglePanel": {
+    "message": "Buka atau tutup panel unduhan"
+  },
+  "cmdDownloadPage": {
+    "message": "Unduh postingan yang sedang dilihat"
+  }
+}
