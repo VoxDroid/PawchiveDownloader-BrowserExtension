@@ -145,6 +145,9 @@ export default defineBackground({
     const ports = new Set<Browser.runtime.Port>();
     const offscreen = IS_FIREFOX ? null : offscreenZipPort(limiter);
 
+    /** A step that fails is no reason to go without the others, least of all the queue. */
+    const attempt = (what: string, step: () => Promise<unknown>) =>
+      step().catch((error) => log.error(`Could not ${what}`, error));
     const locale = (): Locale => resolveLocale(settings.language, browser.i18n.getUILanguage());
     const t = (key: MessageKey, params?: Params) => translate(locale(), key, params);
 
@@ -296,16 +299,18 @@ export default defineBackground({
      * Acts on "Watch in the app too" where it is not as it was last time: the
      * worker may have slept through the change. `on` is what a change says.
      */
-    const followSwitch = (on?: boolean): Promise<void> =>
-      switchTurn(async () => {
-        const now = on ?? (await loadSettings()).watchInApp;
-        if (now === (await switchItem.getValue())) return;
-        // Off, nothing more goes to the app but what was picked for it by
-        // hand; on again, what was watched meanwhile can be offered to it.
-        await editPending((list) => list.filter((p) => p.byHand));
-        await offerItem.setValue({ since: now ? Date.now() : null, done: false });
-        await switchItem.setValue(now);
-      });
+    const followSwitch = (on?: boolean): Promise<unknown> =>
+      attempt('act on "Watch in the app too"', () =>
+        switchTurn(async () => {
+          const now = on ?? (await loadSettings()).watchInApp;
+          if (now === (await switchItem.getValue())) return;
+          // Off, nothing more goes to the app but what was picked for it by
+          // hand; on again, what was watched meanwhile can be offered to it.
+          await editPending((list) => list.filter((p) => p.byHand));
+          await offerItem.setValue({ since: now ? Date.now() : null, done: false });
+          await switchItem.setValue(now);
+        }),
+      );
 
     // What a change of the settings sets off. Listened to at once: only then
     // does a change wake a sleeping worker.
@@ -315,9 +320,7 @@ export default defineBackground({
       const read = (stored: unknown) =>
         coerceSettings({ ...DEFAULT_SETTINGS, ...(stored as Partial<Settings> | undefined) });
       const next = read(newValue);
-      void followSwitch(next.watchInApp).catch((error) =>
-        log.error('Could not act on "Watch in the app too"', error),
-      );
+      void followSwitch(next.watchInApp);
       if (next.checkUpdates !== read(oldValue).checkUpdates) {
         // Decided by hand: the question is not to come up any more.
         void updateAsk.setValue('answered');
@@ -1398,9 +1401,6 @@ export default defineBackground({
       logbook.level = next.logLevel;
       limiter.configure({ minIntervalMs: next.requestIntervalMs });
     }
-    /** A step that fails is no reason to go without the others, least of all the queue. */
-    const attempt = (what: string, step: () => Promise<unknown>) =>
-      step().catch((error) => log.error(`Could not ${what}`, error));
     const ready = (async () => {
       await readSettings();
       // Listen at once: a change saved while the rest of startup runs would
@@ -1412,7 +1412,7 @@ export default defineBackground({
         takeSettings(next);
       });
       await attempt('read the log', async () => logbook.restore(await logsItem.getValue()));
-      await attempt('act on "Watch in the app too"', () => followSwitch());
+      await followSwitch();
       // Entries an older version took from a damaged backup could break the
       // pages: rebuilt or dropped once. Sound lists are left as they are.
       const heal =
