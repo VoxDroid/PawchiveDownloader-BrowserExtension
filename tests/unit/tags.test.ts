@@ -252,7 +252,7 @@ describe('handing a tag to the desktop app', () => {
 
   it('sends the creator with its tag to an app that reads it', async () => {
     const { bridge, sent, listed } = app('2.5.0', async () => ({ name: 'A', refs: refs(1) }));
-    expect(await bridge.send(request)).toEqual({ jobId: 'job-1', duplicate: false });
+    expect(await bridge.send(request)).toEqual({ jobId: 'job-1', duplicate: false, large: true });
     expect(sent[0]).toMatchObject({ kind: 'creator', tag: 'mod' });
     expect(listed).not.toHaveBeenCalled();
   });
@@ -262,7 +262,7 @@ describe('handing a tag to the desktop app', () => {
       name: 'Aster',
       refs: refs(REFS_PER_JOB + 1),
     }));
-    expect(await bridge.send(request)).toEqual({ jobId: 'job-1', duplicate: false });
+    expect(await bridge.send(request)).toEqual({ jobId: 'job-1', duplicate: false, large: true });
     expect(sent).toHaveLength(2);
     expect(sent[0]).toMatchObject({
       kind: 'refs',
@@ -276,7 +276,7 @@ describe('handing a tag to the desktop app', () => {
 
   it('says so when every one of those jobs was queued before', async () => {
     const { bridge } = app('2.0.0', async () => ({ name: 'A', refs: refs(2) }), true);
-    expect(await bridge.send(request)).toEqual({ jobId: 'job-1', duplicate: true });
+    expect(await bridge.send(request)).toEqual({ jobId: 'job-1', duplicate: true, large: true });
   });
 
   it('sends nothing it cannot list, and nothing to a closed app', async () => {

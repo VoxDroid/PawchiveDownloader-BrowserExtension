@@ -594,5 +594,14 @@
   "downloads.nothingHere": "Keine Downloads dieser Art",
   "downloads.unsaved": "Die Warteschlange konnte nicht gespeichert werden. Ist der Datenträger voll? Was noch wartet, geht verloren, wenn der Browser geschlossen wird.",
   "posts.none": "Hier gibt es keine Beiträge",
-  "common.undo": "Rückgängig machen"
+  "common.undo": "Rückgängig machen",
+  "skip.temporary": "Große Datei auf Zeit, laut deinen Einstellungen ausgelassen",
+  "post.briefNotice_one": "{count} große Datei liegt nur ein paar Wochen auf Pawchive. Sie wird zuerst geladen.",
+  "post.briefNotice_other": "{count} große Dateien liegen nur ein paar Wochen auf Pawchive. Sie werden zuerst geladen.",
+  "post.briefSkipped_one": "{count} große Datei liegt nur ein paar Wochen auf Pawchive. Deine Einstellungen überspringen reine Vorschaudateien, deshalb wird sie ausgelassen.",
+  "post.briefSkipped_other": "{count} große Dateien liegen nur ein paar Wochen auf Pawchive. Deine Einstellungen überspringen reine Vorschaudateien, deshalb werden sie ausgelassen.",
+  "file.briefHint": "Pawchive behält diese große Datei nur ein paar Wochen",
+  "file.briefNoLink": "Pawchive behält diese große Datei nur ein paar Wochen und hat gerade keinen Link dazu",
+  "bridge.largeLeftOut": "Diese Version von Pawchive Downloader lässt große Dateien aus, die Pawchive nur ein paar Wochen behält. Aktualisiere die App.",
+  "bridge.fallbackLarge": "Pawchive Downloader ist zu alt für die großen Dateien in diesem Download, deshalb lädt ihn die Erweiterung."
 }

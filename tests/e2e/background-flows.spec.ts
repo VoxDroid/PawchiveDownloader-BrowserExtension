@@ -425,10 +425,13 @@ test.describe('the desktop app', () => {
       },
     ];
     for (const { request, label } of requests) {
+      // (This app is too old for the large temporary files, and says so where
+      // it reads the posts itself.)
       expect(await send(page, 'bridge:send', { request })).toEqual({
         ok: true,
         jobId: 'app-1',
         duplicate: false,
+        large: true,
       });
       expect(await logs(page)).toContain(`Sent "${label}" to the desktop app`);
     }
@@ -1845,7 +1848,8 @@ test.describe('with downloads sent to the desktop app', () => {
     const [entry] = await send<Array<{ id: string }>>(page, 'history:list');
     await expect
       .poll(() => send(page, 'history:requeue', { id: entry!.id }))
-      .toEqual({ duplicate: false, inApp: true });
+      // (This app is too old for the large temporary files.)
+      .toEqual({ duplicate: false, inApp: true, large: true });
     expect(sent().at(-1)).toMatchObject({ kind: 'refs', refs: [{ postId: '602' }] });
     expect(await jobList(page)).toHaveLength(1);
   });

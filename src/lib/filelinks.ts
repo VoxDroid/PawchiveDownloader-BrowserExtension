@@ -18,7 +18,8 @@ export function fileLinks(files: readonly PostFile[]): FileLinks {
   for (const file of files) {
     // (The URL form has no spaces or line breaks to split a line.)
     if (file.url && !file.previewOnly) urls.add(new URL(file.url).href);
-    else previews.add(file.hash ?? file.path);
+    // (Large files that are there for some weeks have neither: each its link.)
+    else previews.add(file.hash ?? (file.path || `${file.name}|${file.tempUrl}`));
   }
   return {
     text: [...urls].map((url) => `${url}\n`).join(''),

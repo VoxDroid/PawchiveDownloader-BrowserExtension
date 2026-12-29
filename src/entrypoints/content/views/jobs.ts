@@ -6,6 +6,7 @@ import { askMediaDown } from '../prompts.svelte';
 import type { JobOptions, JobRequest } from '../../../lib/jobs/types';
 import { app, t } from '../../../ui/state/app.svelte';
 import { describeError, sayError } from '../../../ui/state/errors';
+import { sayLeftOut } from '../../../ui/state/appnote';
 import { toast } from '../../../ui/state/toasts.svelte';
 import type { FooterChoice } from './DownloadFooter.svelte';
 
@@ -56,6 +57,7 @@ export async function queueJob(
       const sent = await call('bridge:send', { request: checked });
       if (sent.ok) {
         toast(sent.duplicate ? t('bridge.sentDuplicate') : t('bridge.sent'), 'success');
+        sayLeftOut(sent);
         return true;
       }
       const { code } = sent;
@@ -69,7 +71,9 @@ export async function queueJob(
           ? t('bridge.fallbackUnpaired')
           : code === 'tag-list'
             ? t('bridge.fallbackTag')
-            : t('bridge.fallback'),
+            : code === 'large-app'
+              ? t('bridge.fallbackLarge')
+              : t('bridge.fallback'),
         'info',
       );
     }

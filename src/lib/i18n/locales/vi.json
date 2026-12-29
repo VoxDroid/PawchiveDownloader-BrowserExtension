@@ -556,5 +556,12 @@
   "downloads.nothingHere": "Không có lượt tải loại này",
   "downloads.unsaved": "Không lưu được hàng đợi. Ổ đĩa đầy chưa? Những gì đang chờ sẽ mất khi đóng trình duyệt.",
   "posts.none": "Không có bài đăng nào ở đây",
-  "common.undo": "Hoàn tác"
+  "common.undo": "Hoàn tác",
+  "skip.temporary": "Tệp lớn tạm thời, bị bỏ theo Cài đặt của bạn",
+  "post.briefNotice_other": "{count} tệp lớn chỉ có trên Pawchive trong vài tuần. Sẽ được tải trước.",
+  "post.briefSkipped_other": "{count} tệp lớn chỉ có trên Pawchive trong vài tuần. Cài đặt của bạn bỏ qua tệp chỉ có bản xem trước, nên tệp không được tải.",
+  "file.briefHint": "Pawchive chỉ giữ tệp lớn này trong vài tuần",
+  "file.briefNoLink": "Pawchive chỉ giữ tệp lớn này trong vài tuần, và hiện chưa có liên kết",
+  "bridge.largeLeftOut": "Phiên bản Pawchive Downloader này bỏ sót tệp lớn mà Pawchive chỉ giữ vài tuần. Hãy cập nhật ứng dụng.",
+  "bridge.fallbackLarge": "Pawchive Downloader quá cũ để tải các tệp lớn trong lượt này, nên tiện ích tự tải."
 }

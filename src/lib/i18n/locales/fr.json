@@ -632,5 +632,16 @@
   "downloads.nothingHere": "Aucun téléchargement de ce type",
   "downloads.unsaved": "La file d'attente n'a pas pu être enregistrée. Le disque est-il plein ? Ce qui attend encore est perdu à la fermeture du navigateur.",
   "posts.none": "Aucune publication ici",
-  "common.undo": "Annuler"
+  "common.undo": "Annuler",
+  "skip.temporary": "Gros fichier temporaire, laissé de côté selon vos Paramètres",
+  "post.briefNotice_one": "{count} gros fichier n'est sur Pawchive que quelques semaines. Il est téléchargé en premier.",
+  "post.briefNotice_other": "{count} gros fichiers ne sont sur Pawchive que quelques semaines. Ils sont téléchargés en premier.",
+  "post.briefNotice_many": "{count} gros fichiers ne sont sur Pawchive que quelques semaines. Ils sont téléchargés en premier.",
+  "post.briefSkipped_one": "{count} gros fichier n'est sur Pawchive que quelques semaines. Vos Paramètres ignorent les fichiers en aperçu seul, il est donc laissé de côté.",
+  "post.briefSkipped_other": "{count} gros fichiers ne sont sur Pawchive que quelques semaines. Vos Paramètres ignorent les fichiers en aperçu seul, ils sont donc laissés de côté.",
+  "post.briefSkipped_many": "{count} gros fichiers ne sont sur Pawchive que quelques semaines. Vos Paramètres ignorent les fichiers en aperçu seul, ils sont donc laissés de côté.",
+  "file.briefHint": "Pawchive ne garde ce gros fichier que quelques semaines",
+  "file.briefNoLink": "Pawchive ne garde ce gros fichier que quelques semaines, et n'a pas de lien pour l'instant",
+  "bridge.largeLeftOut": "Cette version de Pawchive Downloader laisse de côté les gros fichiers que Pawchive ne garde que quelques semaines. Mettez l'application à jour.",
+  "bridge.fallbackLarge": "Pawchive Downloader est trop ancien pour les gros fichiers de ce téléchargement, l'extension s'en charge."
 }

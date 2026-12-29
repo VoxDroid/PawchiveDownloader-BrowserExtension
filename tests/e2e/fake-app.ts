@@ -12,6 +12,8 @@ export interface FakeApp {
   running: boolean;
   port: number;
   version: string;
+  /** What it says it can do beyond its version; none for one before 2.7.0. */
+  features: string[];
   /** The code the app shows for pairing. */
   code: string;
   /** The token it hands out when paired, and the only one it accepts. */
@@ -34,6 +36,7 @@ export async function fakeApp(
     running: true,
     port: 49517,
     version: '2.0.0',
+    features: [],
     code: '123456',
     token: 'f'.repeat(64),
     jobs: [],
@@ -69,6 +72,7 @@ export async function fakeApp(
         app: 'Pawchive Downloader',
         version: app.version,
         paired,
+        ...(app.features.length ? { features: app.features } : {}),
         ...(proves ? { proofs: [sha256(`${nonce}:${app.port}:${sha256(app.token)}`)] } : {}),
       });
     }
@@ -82,6 +86,9 @@ export async function fakeApp(
         request.method() === 'POST' ? { jobId: 'app-1', duplicate: app.duplicate } : app.jobs,
       );
     if (url.pathname === '/v1/watch') return reply({ added: true });
+    if (url.pathname === '/v1/unwatch') return reply({ removed: true });
+    if (url.pathname === '/v1/favorites')
+      return reply({ added: (body as { favorites: unknown[] }).favorites.length });
     return reply({});
   });
   return app;

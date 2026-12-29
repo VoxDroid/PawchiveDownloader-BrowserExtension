@@ -632,5 +632,16 @@
   "downloads.nothingHere": "Nenhum download deste tipo",
   "downloads.unsaved": "Não foi possível salvar a fila. O disco está cheio? O que ainda espera se perde quando o navegador é fechado.",
   "posts.none": "Nenhuma publicação aqui",
-  "common.undo": "Desfazer"
+  "common.undo": "Desfazer",
+  "skip.temporary": "Arquivo grande temporário, deixado de fora pelas suas Configurações",
+  "post.briefNotice_one": "{count} arquivo grande fica no Pawchive só por algumas semanas. Ele é baixado primeiro.",
+  "post.briefNotice_other": "{count} arquivos grandes ficam no Pawchive só por algumas semanas. Eles são baixados primeiro.",
+  "post.briefNotice_many": "{count} arquivos grandes ficam no Pawchive só por algumas semanas. Eles são baixados primeiro.",
+  "post.briefSkipped_one": "{count} arquivo grande fica no Pawchive só por algumas semanas. Suas Configurações pulam arquivos só com prévia, então ele fica de fora.",
+  "post.briefSkipped_other": "{count} arquivos grandes ficam no Pawchive só por algumas semanas. Suas Configurações pulam arquivos só com prévia, então eles ficam de fora.",
+  "post.briefSkipped_many": "{count} arquivos grandes ficam no Pawchive só por algumas semanas. Suas Configurações pulam arquivos só com prévia, então eles ficam de fora.",
+  "file.briefHint": "O Pawchive guarda este arquivo grande só por algumas semanas",
+  "file.briefNoLink": "O Pawchive guarda este arquivo grande só por algumas semanas, e agora não há link",
+  "bridge.largeLeftOut": "Esta versão do Pawchive Downloader deixa de fora os arquivos grandes que o Pawchive guarda só por algumas semanas. Atualize o app.",
+  "bridge.fallbackLarge": "O Pawchive Downloader é antigo demais para os arquivos grandes deste download, então a extensão baixa."
 }

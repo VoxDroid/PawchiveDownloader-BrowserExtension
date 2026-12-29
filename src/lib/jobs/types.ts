@@ -4,7 +4,15 @@ import type { ConflictAction, ContentFormat, DownloadMode, PreviewOnlyAction } f
 export type JobStatus =
   'resolving' | 'queued' | 'running' | 'paused' | 'done' | 'failed' | 'cancelled';
 export type ItemStatus = 'pending' | 'active' | 'done' | 'failed' | 'skipped' | 'cancelled';
-export type SkipReason = 'duplicate' | 'preview-only' | 'no-relay' | 'too-large' | 'empty' | 'gone';
+export type SkipReason =
+  | 'duplicate'
+  | 'preview-only'
+  /** One the site has for some weeks only, left out by the settings. */
+  | 'temporary'
+  | 'no-relay'
+  | 'too-large'
+  | 'empty'
+  | 'gone';
 
 export interface JobOptions {
   mode: DownloadMode;

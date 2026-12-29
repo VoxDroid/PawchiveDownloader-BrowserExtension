@@ -16,7 +16,11 @@ import type { ZipSpec } from './zip/builder';
 export interface BackgroundApi {
   'jobs:create': { req: { request: JobRequest }; res: { jobId: string; duplicate: boolean } };
   /** In the desktop app when downloads go to it and it runs, else here. */
-  'jobs:start': { req: { request: JobRequest }; res: { duplicate: boolean; inApp: boolean } };
+  'jobs:start': {
+    req: { request: JobRequest };
+    /** `large`: the app may leave out large temporary files. */
+    res: { duplicate: boolean; inApp: boolean; large?: boolean };
+  };
   'jobs:action': { req: { jobId: string; action: JobAction }; res: null };
   'jobs:all': { req: { action: 'pause' | 'resume' }; res: null };
   'jobs:clear-finished': { req: Record<string, never>; res: null };
@@ -33,7 +37,7 @@ export interface BackgroundApi {
   };
   'history:requeue': {
     req: { id: string };
-    res: { duplicate: boolean; inApp: boolean } | null;
+    res: { duplicate: boolean; inApp: boolean; large?: boolean } | null;
   };
   'links:save': { req: { name: string; text: string }; res: null };
   'watch:list': { req: Record<string, never>; res: WatchEntry[] };
@@ -50,7 +54,7 @@ export interface BackgroundApi {
   'watch:check': { req: { key?: string }; res: { found: number; failed: number } };
   'watch:download-new': {
     req: { key: string };
-    res: { duplicate: boolean; inApp: boolean } | null;
+    res: { duplicate: boolean; inApp: boolean; large?: boolean } | null;
   };
   'watch:mark-seen': { req: { key?: string; ids?: string[] }; res: null };
   /** `failed` could not be looked up, the first for the reason `error`. */
@@ -81,7 +85,7 @@ export interface BackgroundApi {
   'bridge:unpair': { req: Record<string, never>; res: null };
   'bridge:send': {
     req: { request: JobRequest };
-    res: BridgeOutcome<{ jobId: string; duplicate: boolean }>;
+    res: BridgeOutcome<{ jobId: string; duplicate: boolean; large?: boolean }>;
   };
   'bridge:jobs': { req: Record<string, never>; res: AppJobSummary[] };
   'bridge:action': { req: { jobId: string; action: AppJobAction }; res: null };

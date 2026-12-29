@@ -14,6 +14,8 @@
 import type { CreatorRequest } from './jobs/creator';
 import type { JobOptions, JobRequest, JobSummary, PostRef } from './jobs/types';
 import { isAbortError } from './net/limiter';
+import { isBrief } from './pawchive/normalize';
+import { siteOfService } from './pawchive/sites';
 import { postKey } from './storage/db';
 
 export const BRIDGE_PORTS: readonly number[] = [49517, 49518, 49519];
@@ -26,16 +28,36 @@ export const REFS_PER_JOB = 5000;
 /** So much of whole posts goes into one job, for the same limit. */
 export const REQUEST_BYTES = 1_500_000;
 
-/**
- * Whether the app picks out a tag's posts itself (2.5.0 and later). An older
- * one ignores `tag` and would download the whole creator, so anything that is
- * not plainly a later version counts as older.
- */
-export function appReadsTags(version: string | null): boolean {
+/** Whether this is at least version 2.`minor`; anything unclear is older. */
+function atLeast2(version: string | null, minor: number): boolean {
   const match = /^(\d+)\.(\d+)\.\d+$/.exec(version ?? '');
   if (!match) return false;
   const major = Number(match[1]);
-  return major > 2 || (major === 2 && Number(match[2]) >= 5);
+  return major > 2 || (major === 2 && Number(match[2]) >= minor);
+}
+
+/**
+ * Whether the app picks out a tag's posts itself (2.5.0 and later). An older
+ * one ignores `tag` and would download the whole creator.
+ */
+export const appReadsTags = (version: string | null): boolean => atLeast2(version, 5);
+
+/**
+ * Whether the app downloads the large files Pawchive has for some weeks only
+ * (2.7.0 and later). An older one does not see them, and numbers the other
+ * files of such a post differently.
+ */
+export const appTakesTemporary = (version: string | null): boolean => atLeast2(version, 7);
+
+/** Favorites named per call, well within the 2 MB the app reads. */
+export const FAVORITES_PER_CALL = 500;
+
+/** A post or creator as `POST /v1/favorites` takes it. */
+export interface AppFavorite {
+  service: string;
+  creatorId: string;
+  postId: string | null;
+  title: string;
 }
 
 export interface BridgeState {
@@ -81,6 +103,8 @@ export class BridgeError extends Error {
       | 'unknown-action'
       | 'tag-list'
       | 'tag-app'
+      /** The app is too old for the large files that are there for some weeks. */
+      | 'large-app'
       | 'crowded'
       /** It is not known whether the app took a download. */
       | 'unsure',
@@ -149,7 +173,16 @@ export function toAppRequest(request: JobRequest): Record<string, unknown> {
 }
 
 type PostsRequest = Extract<JobRequest, { kind: 'posts' }>;
-type SentJob = { jobId: string; duplicate: boolean };
+/** `large`: the app is too old to get the large temporary files there may be. */
+type SentJob = { jobId: string; duplicate: boolean; large?: boolean };
+
+/** Whether the app reads Pawchive posts itself for this, which have such files. */
+function readByApp(request: JobRequest): boolean {
+  if (request.kind === 'creator') return siteOfService(request.service) === 'pawchive';
+  return (
+    request.kind === 'refs' && request.refs.some((r) => siteOfService(r.service) === 'pawchive')
+  );
+}
 
 /** An app that answered on a port. */
 interface FoundApp {
@@ -206,6 +239,8 @@ export interface BridgeDeps {
 export class AppBridge {
   private readonly timeoutMs: number;
   private readonly queueTimeoutMs: number;
+  /** The version of the app the last call went to. */
+  private calledVersion: string | null = null;
 
   constructor(private readonly deps: BridgeDeps) {
     this.timeoutMs = deps.timeoutMs ?? BRIDGE_TIMEOUT_MS;
@@ -419,6 +454,7 @@ export class AppBridge {
       // The token stays here: this may be another program, or another's app.
       if (!app.paired) throw new BridgeError('not-paired');
       shown = state.token;
+      this.calledVersion = app.version;
       const time = queues ? this.queueTimeoutMs : this.timeoutMs;
       return this.request(app.port, path, { ...init, token: shown }, time);
     };
@@ -449,6 +485,13 @@ export class AppBridge {
   /** Queues a download in the app. */
   async send(request: JobRequest): Promise<SentJob> {
     if (request.kind === 'posts' && request.posts.length > 0) return this.sendPosts(request);
+    const sent = await this.sendRead(request);
+    const old = !appTakesTemporary(this.calledVersion);
+    return readByApp(request) && old ? { ...sent, large: true } : sent;
+  }
+
+  /** A request whose posts the app reads itself. */
+  private async sendRead(request: JobRequest): Promise<SentJob> {
     if (request.kind === 'creator' && request.tag) {
       const status = await this.status();
       if (!status.running) throw new BridgeError('not-running');
@@ -467,6 +510,10 @@ export class AppBridge {
     const app = await this.status();
     if (!app.running) throw new BridgeError('not-running');
     const { title, creator, posts, options } = request;
+    // An app that does not know such files would leave them out, and take the
+    // picked numbers for other files.
+    const large = posts.some((p) => p.post.files.some(isBrief));
+    if (large && !appTakesTemporary(app.version)) throw new BridgeError('large-app');
     // (The same versions that read tags take picks.)
     if (!appReadsTags(app.version) && posts.some((p) => p.fileIndexes))
       return this.queueAll(bySize(posts).map((part) => ({ ...request, posts: part })));

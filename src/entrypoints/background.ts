@@ -201,16 +201,26 @@ export default defineBackground({
       }
     }
 
+    /** Where no page is open to hear it: the app may leave large files out. */
+    function warnLeftOut(sent: { large?: boolean } | null): void {
+      if (sent?.large) void notifyProblem('large', 'bridge.largeLeftOut');
+    }
+
     /**
      * Starts a download where the settings want it: in the desktop app when
      * downloads go to it and it runs, else here.
      */
     async function startDownload(
       request: JobRequest,
-    ): Promise<{ duplicate: boolean; inApp: boolean }> {
+    ): Promise<{ duplicate: boolean; inApp: boolean; large?: boolean }> {
       if (settings.sendToApp) {
         const sent = await viaBridge(() => bridge.send(request));
-        if (sent.ok) return { duplicate: sent.duplicate, inApp: true };
+        if (sent.ok) {
+          if (sent.large)
+            log.warn('The desktop app is too old for the large temporary files of Pawchive');
+          const { duplicate, large } = sent;
+          return { duplicate, inApp: true, ...(large ? { large } : {}) };
+        }
         // It may have it all the same: then it is not for the browser, too.
         if (sent.code === 'unsure') throw new BridgeError('unsure');
         log.info(`The desktop app did not take a download (${sent.code})`);
@@ -493,9 +503,11 @@ export default defineBackground({
           log.info(`${newIds.length} new posts from ${watchName(checked)}`);
           // What could not be queued stays among the new posts.
           if (autoIds.length > 0)
-            await downloadNew(checked.key, autoIds).catch((error) =>
-              log.error(`Could not download the new posts of ${watchName(checked)}`, error),
-            );
+            await downloadNew(checked.key, autoIds)
+              .then(warnLeftOut)
+              .catch((error) =>
+                log.error(`Could not download the new posts of ${watchName(checked)}`, error),
+              );
         }
         const entries = await watchItem.getValue();
         if (found > 0 && settings.notifications === 'all') {
@@ -702,22 +714,24 @@ export default defineBackground({
           return;
         }
         if (target.kind === 'post' && info.menuItemId === 'download-post-link') {
-          await startDownload({
-            kind: 'refs',
-            refs: [{ service: target.service, creatorId: target.creatorId, postId: target.postId }],
-          });
+          const { service, creatorId, postId } = target;
+          warnLeftOut(
+            await startDownload({ kind: 'refs', refs: [{ service, creatorId, postId }] }),
+          );
           return;
         }
         // (These two are there on the link of a post, too: its creator is meant.)
         if (target.kind !== 'creator' && target.kind !== 'post') return;
         const tag = target.kind === 'creator' ? target.tag : undefined;
         if (info.menuItemId === 'download-creator-link') {
-          await startDownload({
-            kind: 'creator',
-            service: target.service,
-            creatorId: target.creatorId,
-            ...(tag ? { tag } : {}),
-          });
+          warnLeftOut(
+            await startDownload({
+              kind: 'creator',
+              service: target.service,
+              creatorId: target.creatorId,
+              ...(tag ? { tag } : {}),
+            }),
+          );
         } else if (info.menuItemId === 'watch-creator-link') {
           await addWatch(target.service, target.creatorId, undefined, tag);
         }

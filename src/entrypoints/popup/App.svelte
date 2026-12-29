@@ -11,6 +11,7 @@
   import { LINKS } from '../../lib/links';
   import { app, overallProgress, t, themeDocument, fmt } from '../../ui/state/app.svelte';
   import { describeError } from '../../ui/state/errors';
+  import { sayLeftOut } from '../../ui/state/appnote';
   import { toast } from '../../ui/state/toasts.svelte';
   import Button from '../../ui/components/Button.svelte';
   import Empty from '../../ui/components/Empty.svelte';
@@ -74,10 +75,11 @@
     try {
       const result = await action();
       // The same download still in the queue is not added again.
-      const made = result as { duplicate?: boolean; inApp?: boolean } | null;
+      const made = result as { duplicate?: boolean; inApp?: boolean; large?: boolean } | null;
       if (made?.inApp) toast(t(made.duplicate ? 'bridge.sentDuplicate' : 'bridge.sent'), 'success');
       else if (made?.duplicate) toast(t('toast.alreadyQueued'), 'info');
       else if (message) toast(message, 'success');
+      sayLeftOut(made);
     } catch (error) {
       toast(describeError(error), 'error');
     } finally {

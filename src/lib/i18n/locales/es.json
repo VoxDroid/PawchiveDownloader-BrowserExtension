@@ -632,5 +632,16 @@
   "downloads.nothingHere": "No hay descargas de este tipo",
   "downloads.unsaved": "No se pudo guardar la cola. ¿Está lleno el disco? Lo que queda en espera se pierde al cerrar el navegador.",
   "posts.none": "No hay publicaciones aquí",
-  "common.undo": "Deshacer"
+  "common.undo": "Deshacer",
+  "skip.temporary": "Archivo grande temporal, omitido por tus Ajustes",
+  "post.briefNotice_one": "{count} archivo grande está en Pawchive solo unas semanas. Se descarga primero.",
+  "post.briefNotice_other": "{count} archivos grandes están en Pawchive solo unas semanas. Se descargan primero.",
+  "post.briefNotice_many": "{count} archivos grandes están en Pawchive solo unas semanas. Se descargan primero.",
+  "post.briefSkipped_one": "{count} archivo grande está en Pawchive solo unas semanas. Tus Ajustes omiten los archivos de solo vista previa, así que se queda fuera.",
+  "post.briefSkipped_other": "{count} archivos grandes están en Pawchive solo unas semanas. Tus Ajustes omiten los archivos de solo vista previa, así que se quedan fuera.",
+  "post.briefSkipped_many": "{count} archivos grandes están en Pawchive solo unas semanas. Tus Ajustes omiten los archivos de solo vista previa, así que se quedan fuera.",
+  "file.briefHint": "Pawchive guarda este archivo grande solo unas semanas",
+  "file.briefNoLink": "Pawchive guarda este archivo grande solo unas semanas, y ahora no hay enlace",
+  "bridge.largeLeftOut": "Esta versión de Pawchive Downloader deja fuera los archivos grandes que Pawchive guarda solo unas semanas. Actualiza la app.",
+  "bridge.fallbackLarge": "Pawchive Downloader es demasiado antiguo para los archivos grandes de esta descarga, así que la hace la extensión."
 }

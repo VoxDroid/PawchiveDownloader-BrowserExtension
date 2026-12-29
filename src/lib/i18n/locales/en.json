@@ -594,5 +594,14 @@
   "downloads.nothingHere": "No downloads of this kind",
   "downloads.unsaved": "The queue could not be saved. Is the disk full? What is waiting is lost when the browser closes.",
   "posts.none": "No posts here",
-  "common.undo": "Undo"
+  "common.undo": "Undo",
+  "skip.temporary": "Large temporary file, left out by your Settings",
+  "post.briefNotice_one": "{count} large file is on Pawchive for a few weeks only. It is downloaded first.",
+  "post.briefNotice_other": "{count} large files are on Pawchive for a few weeks only. They are downloaded first.",
+  "post.briefSkipped_one": "{count} large file is on Pawchive for a few weeks only. Your Settings skip preview-only files, so it is left out.",
+  "post.briefSkipped_other": "{count} large files are on Pawchive for a few weeks only. Your Settings skip preview-only files, so they are left out.",
+  "file.briefHint": "Pawchive keeps this large file for a few weeks only",
+  "file.briefNoLink": "Pawchive keeps this large file for a few weeks only, and has no link to it right now",
+  "bridge.largeLeftOut": "This version of Pawchive Downloader leaves out large files that Pawchive keeps for a few weeks only. Update the app.",
+  "bridge.fallbackLarge": "Pawchive Downloader is too old for the large files in this download, so the extension downloads it."
 }

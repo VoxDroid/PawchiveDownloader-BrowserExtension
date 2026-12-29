@@ -556,5 +556,12 @@
   "downloads.nothingHere": "沒有這類下載",
   "downloads.unsaved": "佇列無法儲存。磁碟是否已滿？瀏覽器關閉後，等待中的項目會遺失。",
   "posts.none": "這裡沒有貼文",
-  "common.undo": "復原"
+  "common.undo": "復原",
+  "skip.temporary": "暫時提供的大型檔案，依你的設定略過",
+  "post.briefNotice_other": "有 {count} 個大型檔案在 Pawchive 上只保留幾週。會優先下載。",
+  "post.briefSkipped_other": "有 {count} 個大型檔案在 Pawchive 上只保留幾週。你的設定會略過只有預覽的檔案，所以不會下載。",
+  "file.briefHint": "Pawchive 只保留這個大型檔案幾週",
+  "file.briefNoLink": "Pawchive 只保留這個大型檔案幾週，目前沒有它的連結",
+  "bridge.largeLeftOut": "這個版本的 Pawchive Downloader 會漏掉 Pawchive 只保留幾週的大型檔案。請更新應用程式。",
+  "bridge.fallbackLarge": "Pawchive Downloader 版本太舊，無法處理這次下載中的大型檔案，所以由擴充功能下載。"
 }

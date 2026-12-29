@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { browser } from 'wxt/browser';
-  import type { BridgeStatus } from '../../lib/bridge';
+  import { appTakesTemporary, type BridgeStatus } from '../../lib/bridge';
   import { call } from '../../lib/messages';
   import { app, t, updateSettings } from '../../ui/state/app.svelte';
   import { toast } from '../../ui/state/toasts.svelte';
@@ -76,6 +76,10 @@
     </Button>
   </div>
 
+  {#if status?.paired && !appTakesTemporary(status.version)}
+    <p class="old">{t('bridge.largeLeftOut')}</p>
+  {/if}
+
   {#if paired}
     <SettingRow label={t('bridge.sendToApp')} description={t('bridge.sendToAppHint')}>
       <Switch
@@ -145,5 +149,9 @@
   }
   .get {
     padding: 6px 0;
+  }
+  .old {
+    padding: 4px 0 8px;
+    color: var(--warning);
   }
 </style>

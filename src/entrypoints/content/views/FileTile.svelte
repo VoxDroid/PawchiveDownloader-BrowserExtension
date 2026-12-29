@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { isBrief } from '../../../lib/pawchive/normalize';
   import type { PostFile } from '../../../lib/pawchive/types';
   import type { IconName } from '../../../ui/icons';
   import Icon from '../../../ui/components/Icon.svelte';
@@ -85,7 +86,14 @@
         {t('file.downloaded')}
       </span>
     {/if}
-    {#if file.previewOnly}
+    {#if isBrief(file)}
+      <span
+        class={relay ? 'tag relay' : 'tag warn'}
+        data-tip={t(relay ? 'file.briefHint' : 'file.briefNoLink')}
+      >
+        {t('file.relay')}
+      </span>
+    {:else if file.previewOnly}
       {#if relay}
         <span class="tag relay" data-tip={t('file.relayHint')}>
           {t('file.relay')}

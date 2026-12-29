@@ -13,6 +13,12 @@ export interface RawFile {
   server?: string;
   /** The site only keeps the thumbnail; the full file is not on its servers. */
   preview_only?: boolean;
+  /** The full file for a while, when the site does not keep it. */
+  temp_url?: string;
+  /** The same for a video, whose `temp_url` is only for watching it. */
+  temp_download_url?: string;
+  /** The site has it for some weeks only, and nothing of it afterwards. */
+  deferred?: boolean;
 }
 
 export interface RawPost {
@@ -64,13 +70,21 @@ export interface PostFile {
   ext: string;
   /** Content hash taken from the storage path (sha256 hex) when available. */
   hash: string | null;
-  /** Server path as the API sent it, e.g. `/264/bb/64bb...png`. */
+  /**
+   * Server path as the API sent it, e.g. `/264/bb/64bb...png`. Empty for a
+   * large file the site has for some weeks only.
+   */
   path: string;
   /** Direct download URL, or null when the site only has a preview. */
   url: string | null;
   /** Thumbnail URL on the site's img. server, or null for non-image files. */
   thumbnailUrl: string | null;
   previewOnly: boolean;
+  /**
+   * Where the full file of a preview-only one is for a while, when the site's
+   * answer says (the post page has these links too).
+   */
+  tempUrl?: string;
   category: FileCategory;
 }
 

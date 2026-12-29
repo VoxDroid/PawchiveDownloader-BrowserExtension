@@ -8,7 +8,8 @@ import {
   type SiteLimiter,
 } from '../net/limiter';
 import type { PawchiveClient } from '../pawchive/client';
-import { findRelay, type RelayIndex } from '../pawchive/relay';
+import { fileMark } from '../pawchive/normalize';
+import { findRelay, isLiveRelay, type RelayIndex } from '../pawchive/relay';
 import type { Post } from '../pawchive/types';
 import { pageUrls } from '../pawchive/urls';
 import { sanitizePath } from '../download/sanitize';
@@ -143,6 +144,8 @@ const FATAL_ERRORS = new Set([
   'ZIP_EMPTY',
   // The server said it does not have the file.
   'GONE',
+  // Neither the site's answer nor the post page had a link to it.
+  'NO_LINK',
 ]);
 
 /** Whether the item needs links that only work for a limited time (the relay). */
@@ -913,8 +916,9 @@ export class DownloadEngine {
       const files = post.files.filter((f) => job.options.categories.includes(f.category));
       // (Also the pictures in the text, which the list does not name.)
       const there = hashes.every((h) => known.has(h));
-      if (files.length > 0 && there && files.every((f) => f.hash && known.has(f.hash)))
-        found.add(postKey(refOf(post)));
+      // (A file with neither has no record: `null` is in no set.)
+      const saved = (f: Post['files'][number]) => known.has(fileMark(post, f) as string);
+      if (files.length > 0 && there && files.every(saved)) found.add(postKey(refOf(post)));
     }
     return found;
   }
@@ -1192,8 +1196,12 @@ export class DownloadEngine {
 
     let url = item.source.url;
     if (item.source.relay) {
-      url = await this.relayUrl(item.post, item.source, active.abort.signal);
+      url = await this.relayUrl(item.post, item.source, item.attempts > 0, active.abort.signal);
       if (!url) {
+        // A large file that is there for some weeks only: failed, so that it
+        // is told of and tried again. (The link may come later.)
+        if (!item.source.path)
+          throw Object.assign(new Error('No download link'), { code: 'NO_LINK' });
         item.status = 'skipped';
         item.skipReason = 'no-relay';
         return;
@@ -1397,8 +1405,9 @@ export class DownloadEngine {
       }
       let url = entry.source?.url ?? null;
       if (entry.source?.relay) {
-        url = await this.relayUrl(item.post, entry.source, signal);
-        if (!url) noRelay.add(entry.name);
+        url = await this.relayUrl(item.post, entry.source, item.attempts > 0, signal);
+        // (A large one that is there for some weeks only is listed as failed.)
+        if (!url && entry.source.path) noRelay.add(entry.name);
       }
       entries.push({ name: entry.name, url: url ?? undefined, category: entry.category });
     }
@@ -1814,9 +1823,14 @@ export class DownloadEngine {
 
   private async relayUrl(
     post: PostRef,
-    source: { path: string; name: string },
+    source: FileSource,
+    again: boolean,
     signal: AbortSignal,
   ): Promise<string | null> {
+    // The link the site's answer had, while it works. After a failure the post
+    // page is asked first, which may have a newer one.
+    const given = () => (source.url && isLiveRelay(source.url, this.now()) ? source.url : null);
+    if (!again && given()) return given();
     const key = postKey(post);
     let cached = this.relays.get(key);
     if (!cached || this.now() - cached.at > RELAY_TTL_MS) {
@@ -1829,7 +1843,7 @@ export class DownloadEngine {
       });
     }
     const index = await untilAborted(cached.index, signal);
-    return findRelay(index, source, this.now())?.url ?? null;
+    return findRelay(index, source, this.now())?.url ?? given();
   }
 
   // -------------------------------------------------------------- actions

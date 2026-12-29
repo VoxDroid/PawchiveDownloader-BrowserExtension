@@ -556,5 +556,12 @@
   "downloads.nothingHere": "Tidak ada unduhan jenis ini",
   "downloads.unsaved": "Antrean tidak bisa disimpan. Apakah disk penuh? Yang sedang menunggu akan hilang saat browser ditutup.",
   "posts.none": "Tidak ada postingan di sini",
-  "common.undo": "Urungkan"
+  "common.undo": "Urungkan",
+  "skip.temporary": "File besar sementara, dilewati sesuai Setelan Anda",
+  "post.briefNotice_other": "{count} file besar hanya ada beberapa minggu di Pawchive. File ini diunduh lebih dulu.",
+  "post.briefSkipped_other": "{count} file besar hanya ada beberapa minggu di Pawchive. Setelan Anda melewati file pratinjau, jadi tidak diunduh.",
+  "file.briefHint": "Pawchive hanya menyimpan file besar ini beberapa minggu",
+  "file.briefNoLink": "Pawchive hanya menyimpan file besar ini beberapa minggu, dan saat ini tidak ada tautannya",
+  "bridge.largeLeftOut": "Versi Pawchive Downloader ini melewatkan file besar yang hanya disimpan Pawchive beberapa minggu. Perbarui aplikasinya.",
+  "bridge.fallbackLarge": "Pawchive Downloader terlalu lama untuk file besar di unduhan ini, jadi ekstensi yang mengunduh."
 }

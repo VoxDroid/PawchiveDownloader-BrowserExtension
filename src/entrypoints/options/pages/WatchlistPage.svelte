@@ -8,6 +8,7 @@
   import { watchName, type WatchEntry } from '../../../lib/watch';
   import { app, fmt, t } from '../../../ui/state/app.svelte';
   import { describeText, sayError } from '../../../ui/state/errors';
+  import { sayLeftOut } from '../../../ui/state/appnote';
   import { toast } from '../../../ui/state/toasts.svelte';
   import Button from '../../../ui/components/Button.svelte';
   import Dialog from '../../../ui/components/Dialog.svelte';
@@ -100,6 +101,7 @@
     try {
       const result = await call('watch:download-new', { key: entry.key });
       if (result) toast(t('toast.queuedPosts', { count: entry.newPosts.length }), 'success');
+      sayLeftOut(result);
       await load();
     } catch (error) {
       sayError(error);

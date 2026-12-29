@@ -556,5 +556,12 @@
   "downloads.nothingHere": "該当するダウンロードはありません",
   "downloads.unsaved": "ダウンロード待ちの一覧を保存できませんでした。ディスクがいっぱいではありませんか？ブラウザーを閉じると、待機中のものは失われます。",
   "posts.none": "投稿がありません",
-  "common.undo": "元に戻す"
+  "common.undo": "元に戻す",
+  "skip.temporary": "期間限定の大きなファイルのため、設定に従って除外しました",
+  "post.briefNotice_other": "大きなファイル {count} 件は Pawchive に数週間しかありません。最初にダウンロードします。",
+  "post.briefSkipped_other": "大きなファイル {count} 件は Pawchive に数週間しかありません。設定でプレビューのみのファイルを飛ばすため、除外されます。",
+  "file.briefHint": "Pawchive がこの大きなファイルを保存するのは数週間だけです",
+  "file.briefNoLink": "Pawchive がこの大きなファイルを保存するのは数週間だけで、今はリンクがありません",
+  "bridge.largeLeftOut": "このバージョンの Pawchive Downloader は、Pawchive が数週間だけ保存する大きなファイルを取りこぼします。アプリを更新してください。",
+  "bridge.fallbackLarge": "Pawchive Downloader が古く、このダウンロードの大きなファイルを扱えないため、拡張機能がダウンロードします。"
 }
