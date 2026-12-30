@@ -610,6 +610,7 @@
   "bridge.watchLater": "Pawchive Downloader is not running. It gets this change when it runs.",
   "bridge.forgotten": "Pawchive Downloader no longer knows this browser. Pair again in Settings.",
   "bridge.unwatchForgotten": "Pawchive Downloader no longer knows this browser. Pair again in Settings, and it stops watching too.",
+  "bridge.refused": "Pawchive Downloader did not accept this, or only a part of it.",
   "bridge.unwatchedInApp": "Also stopped in Pawchive Downloader",
   "bridge.unwatchOld": "This version of Pawchive Downloader cannot stop watching from here. Remove it in the app too, or update the app.",
   "bridge.waiting_one": "{count} watch change is waiting for Pawchive Downloader.",

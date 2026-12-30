@@ -88,10 +88,27 @@ test.describe('watching and the desktop app', () => {
       added: 1,
       app: 'sent',
     });
+    // One taken off again while the import still looks up others is not told.
+    let release!: () => void;
+    const held = new Promise<void>((done) => (release = done));
+    await context.route(/\/api\/v1\/patreon\/user\/16\/profile$/, async (route) => {
+      await held;
+      await route.fallback();
+    });
+    const lines = ['15', '16'].map((id) => `${SITE}/patreon/user/${id}`);
+    const importing = send(page, 'watch:import', { lines });
+    await expect
+      .poll(async () => JSON.stringify(await local(worker, 'watchlist')))
+      .toContain('"15"');
+    await send(page, 'watch:remove', { key: 'patreon:15' });
+    release();
+    expect(await importing).toMatchObject({ added: 2, app: 'sent' });
+    const heard = calls(app, '/v1/watch').splice(4) as Array<{ creatorId: string }>;
+    expect(heard.map((c) => c.creatorId)).toEqual(['16']);
     const backup = await send<{ watchlist: unknown[] }>(page, 'backup:create');
     backup.watchlist.push(watched('12', 'Restored'));
     await send(page, 'backup:restore', { text: JSON.stringify(backup) });
-    await expect.poll(() => calls(app, '/v1/watch').length).toBe(5);
+    await expect.poll(() => calls(app, '/v1/watch').length).toBe(6);
 
     // Switched off, nothing more is told.
     await setSettings(worker, { watchInApp: false });

@@ -6,6 +6,7 @@ import { toast } from './toasts.svelte';
 export function sayWatchNote(op: 'watch' | 'unwatch', app: SyncOutcome | undefined): void {
   if (!app) return;
   if (app === 'waiting') toast(t('bridge.watchLater'), 'info');
+  else if (app === 'refused') toast(t('bridge.refused'), 'warning');
   else if (app === 'unknown-browser')
     toast(t(op === 'watch' ? 'bridge.forgotten' : 'bridge.unwatchForgotten'), 'warning');
   else if (app === 'old-app')

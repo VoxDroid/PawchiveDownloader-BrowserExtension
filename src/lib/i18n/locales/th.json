@@ -570,6 +570,7 @@
   "bridge.watchLater": "Pawchive Downloader ไม่ได้ทำงาน จะได้รับการเปลี่ยนแปลงนี้เมื่อแอปทำงาน",
   "bridge.forgotten": "Pawchive Downloader ไม่รู้จักเบราว์เซอร์นี้แล้ว จับคู่ใหม่ในการตั้งค่า",
   "bridge.unwatchForgotten": "Pawchive Downloader ไม่รู้จักเบราว์เซอร์นี้แล้ว จับคู่ใหม่ในการตั้งค่า แล้วแอปจะเลิกติดตามด้วย",
+  "bridge.refused": "Pawchive Downloader ไม่รับรายการนี้ หรือรับเพียงบางส่วน",
   "bridge.unwatchedInApp": "Pawchive Downloader เลิกติดตามด้วยแล้ว",
   "bridge.unwatchOld": "Pawchive Downloader รุ่นนี้เลิกติดตามจากที่นี่ไม่ได้ ลบในแอปด้วย หรืออัปเดตแอป",
   "bridge.waiting_other": "มีการเปลี่ยนแปลงการติดตาม {count} รายการรอ Pawchive Downloader อยู่",

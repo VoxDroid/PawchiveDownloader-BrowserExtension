@@ -287,9 +287,8 @@ export default defineBackground({
       // (The app may have forgotten this browser just now: nothing to promise.)
       if (!(await paired())) return undefined;
       const all = changes.map((change) => outcomes.get(pendingId(change)));
-      return (['unknown-browser', 'old-app', 'waiting', 'sent'] as const).find((o) =>
-        all.includes(o),
-      );
+      const worst = ['unknown-browser', 'old-app', 'waiting', 'refused'] as const;
+      return worst.find((o) => all.includes(o)) ?? 'sent';
     }
 
     /** The same, where the settings say that watching goes to the app too. */
@@ -1131,7 +1130,12 @@ export default defineBackground({
           added.push((await addWatch(ref.service, ref.creatorId, name, tag)).entry);
           existing.add(watchId(ref.service, ref.creatorId, tag));
         }
-        const app = await syncApp('watch', added);
+        // (Looking up many takes a while: some may be off the list again.)
+        const still = new Set((await watchItem.getValue()).map((e) => e.key));
+        const app = await syncApp(
+          'watch',
+          added.filter((e) => still.has(e.key)),
+        );
         const [first] = failures;
         return {
           added: added.length,

@@ -570,6 +570,7 @@
   "bridge.watchLater": "Pawchive Downloader tidak berjalan. Perubahan ini diterima saat aplikasi berjalan.",
   "bridge.forgotten": "Pawchive Downloader tidak lagi mengenal browser ini. Pasangkan lagi di Setelan.",
   "bridge.unwatchForgotten": "Pawchive Downloader tidak lagi mengenal browser ini. Pasangkan lagi di Setelan, dan aplikasi juga berhenti memantau.",
+  "bridge.refused": "Pawchive Downloader tidak menerima ini, atau hanya sebagian.",
   "bridge.unwatchedInApp": "Juga dihentikan di Pawchive Downloader",
   "bridge.unwatchOld": "Versi Pawchive Downloader ini tidak bisa berhenti memantau dari sini. Hapus juga di aplikasi, atau perbarui aplikasinya.",
   "bridge.waiting_other": "{count} perubahan pantauan menunggu Pawchive Downloader.",

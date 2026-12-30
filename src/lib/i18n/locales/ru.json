@@ -690,6 +690,7 @@
   "bridge.watchLater": "Pawchive Downloader не запущен. Он получит это изменение, когда запустится.",
   "bridge.forgotten": "Pawchive Downloader больше не знает этот браузер. Выполните сопряжение снова в настройках.",
   "bridge.unwatchForgotten": "Pawchive Downloader больше не знает этот браузер. Выполните сопряжение снова в настройках, и приложение тоже перестанет отслеживать.",
+  "bridge.refused": "Pawchive Downloader не принял это или принял только часть.",
   "bridge.unwatchedInApp": "В Pawchive Downloader отслеживание тоже отменено",
   "bridge.unwatchOld": "Эта версия Pawchive Downloader не умеет отменять отслеживание отсюда. Удалите и в приложении или обновите его.",
   "bridge.waiting_one": "{count} изменение отслеживания ждёт Pawchive Downloader.",

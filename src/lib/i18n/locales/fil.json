@@ -610,6 +610,7 @@
   "bridge.watchLater": "Hindi tumatakbo ang Pawchive Downloader. Makukuha nito ang pagbabagong ito kapag tumakbo.",
   "bridge.forgotten": "Hindi na kilala ng Pawchive Downloader ang browser na ito. Mag-pair ulit sa Settings.",
   "bridge.unwatchForgotten": "Hindi na kilala ng Pawchive Downloader ang browser na ito. Mag-pair ulit sa Settings, at ititigil din ng app ang pagbabantay.",
+  "bridge.refused": "Hindi ito tinanggap ng Pawchive Downloader, o bahagi lang nito ang tinanggap.",
   "bridge.unwatchedInApp": "Itinigil na rin sa Pawchive Downloader",
   "bridge.unwatchOld": "Hindi kayang ihinto ng bersyong ito ng Pawchive Downloader ang pagbabantay mula rito. Alisin din ito sa app, o i-update ang app.",
   "bridge.waiting_one": "{count} pagbabago sa binabantayan ang naghihintay sa Pawchive Downloader.",

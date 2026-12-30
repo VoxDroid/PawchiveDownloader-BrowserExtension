@@ -570,6 +570,7 @@
   "bridge.watchLater": "Pawchive Downloader가 실행 중이 아닙니다. 실행되면 이 변경 사항을 받습니다.",
   "bridge.forgotten": "Pawchive Downloader가 이 브라우저를 더 이상 알지 못합니다. 설정에서 다시 연결하세요.",
   "bridge.unwatchForgotten": "Pawchive Downloader가 이 브라우저를 더 이상 알지 못합니다. 설정에서 다시 연결하면 앱에서도 해제됩니다.",
+  "bridge.refused": "Pawchive Downloader가 이것을 받지 않았거나 일부만 받았습니다.",
   "bridge.unwatchedInApp": "Pawchive Downloader에서도 해제했습니다",
   "bridge.unwatchOld": "이 버전의 Pawchive Downloader는 여기서 해제할 수 없습니다. 앱에서도 삭제하거나 앱을 업데이트하세요.",
   "bridge.waiting_other": "관심 목록 변경 {count}건이 Pawchive Downloader를 기다리고 있습니다.",

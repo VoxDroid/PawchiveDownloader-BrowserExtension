@@ -570,6 +570,7 @@
   "bridge.watchLater": "Pawchive Downloader 沒有執行。等它執行時會收到這項變更。",
   "bridge.forgotten": "Pawchive Downloader 不再認得這個瀏覽器。請到「設定」重新配對。",
   "bridge.unwatchForgotten": "Pawchive Downloader 不再認得這個瀏覽器。請到「設定」重新配對，應用程式也會停止追蹤。",
+  "bridge.refused": "Pawchive Downloader 未接受這項內容，或只接受了一部分。",
   "bridge.unwatchedInApp": "Pawchive Downloader 也停止追蹤",
   "bridge.unwatchOld": "這個版本的 Pawchive Downloader 無法從這裡停止追蹤。請也在應用程式中移除，或更新應用程式。",
   "bridge.waiting_other": "有 {count} 項追蹤變更正在等待 Pawchive Downloader。",

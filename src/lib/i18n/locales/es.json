@@ -650,6 +650,7 @@
   "bridge.watchLater": "Pawchive Downloader no está abierto. Recibirá este cambio cuando se abra.",
   "bridge.forgotten": "Pawchive Downloader ya no reconoce este navegador. Vuelve a vincularlo en Ajustes.",
   "bridge.unwatchForgotten": "Pawchive Downloader ya no reconoce este navegador. Vuelve a vincularlo en Ajustes y la app también dejará de seguirlo.",
+  "bridge.refused": "Pawchive Downloader no ha aceptado esto, o solo una parte.",
   "bridge.unwatchedInApp": "También se ha dejado de seguir en Pawchive Downloader",
   "bridge.unwatchOld": "Esta versión de Pawchive Downloader no puede dejar de seguir desde aquí. Quítalo también en la app o actualízala.",
   "bridge.waiting_one": "{count} cambio de seguimiento espera a Pawchive Downloader.",

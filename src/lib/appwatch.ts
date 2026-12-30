@@ -44,7 +44,9 @@ export type SyncOutcome =
   /** The app runs, but does not know this browser: it waits for a new pairing. */
   | 'unknown-browser'
   /** The app is too old for it: it waits for a newer one. */
-  | 'old-app';
+  | 'old-app'
+  /** The app does not accept it: it is given up. */
+  | 'refused';
 
 export const pendingId = (p: Pick<PendingWatch, 'service' | 'creatorId' | 'tag'>): string =>
   watchId(p.service, p.creatorId, p.tag);
@@ -98,6 +100,8 @@ const AWAY = new Set(['not-running', 'not-paired', 'forbidden', 'network']);
 
 export class AppWatchQueue {
   private running: Promise<unknown> = Promise.resolve();
+  /** What the run before said: it may have sent what the next one is asked of. */
+  private last = new Map<string, SyncOutcome>();
 
   constructor(private readonly deps: AppWatchDeps) {}
 
@@ -115,7 +119,12 @@ export class AppWatchQueue {
   /** Sends what waits, oldest first; what became of each, by `pendingId`. */
   flush(): Promise<Map<string, SyncOutcome>> {
     // One run at a time: two would send the same entries.
-    const run = this.running.then(() => this.send());
+    const run = this.running.then(async () => {
+      const outcomes = await this.send();
+      const both = new Map([...this.last, ...outcomes]);
+      this.last = outcomes;
+      return both;
+    });
     this.running = run.catch(() => undefined);
     return run;
   }
@@ -140,6 +149,9 @@ export class AppWatchQueue {
       const { op, service, creatorId, name, tag, at } = entry;
       // A newer change of the same creator, made meanwhile, stays.
       const same = (p: PendingWatch) => pendingId(p) === id && p.at === entry.at && p.op === op;
+      // Sending many takes a while: what changed meanwhile is not sent any
+      // more, the newer choice goes with the next run.
+      if (!(await this.deps.load()).some(same)) continue;
       try {
         if (op === 'watch') await this.deps.watch(service, creatorId, name, tag, at);
         else await this.deps.unwatch(service, creatorId, tag, at);
@@ -158,7 +170,7 @@ export class AppWatchQueue {
           const tries = (entry.tries ?? 0) + 1;
           const over = code === 'unknown-action' || tries >= PENDING_TRIES;
           if (over) this.deps.dropped(entry, error);
-          else outcomes.set(id, 'waiting');
+          outcomes.set(id, over ? 'refused' : 'waiting');
           await this.deps.edit((all) =>
             over ? all.filter((p) => !same(p)) : all.map((p) => (same(p) ? { ...p, tries } : p)),
           );

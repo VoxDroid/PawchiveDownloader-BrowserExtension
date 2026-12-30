@@ -253,7 +253,9 @@ describe('the changes that wait for the app', () => {
       ['patreon:1', 'sent'],
       ['patreon:2', 'sent'],
     ]);
-    expect(second.size).toBe(0);
+    // The second is told what became of what the first took from under it.
+    expect(second).toEqual(first);
+    expect((await q.flush()).size).toBe(0);
     expect(told).toEqual(['watch 1', 'unwatch 2']);
     expect(list()).toEqual([]);
   });
@@ -305,6 +307,8 @@ describe('the changes that wait for the app', () => {
       last,
     ]);
     expect([...(await w.q.flush())]).toEqual([
+      ['patreon:1', 'refused'],
+      ['patreon:2', 'refused'],
       ['patreon:3', 'waiting'],
       ['patreon:4', 'old-app'],
     ]);
@@ -330,6 +334,27 @@ describe('the changes that wait for the app', () => {
     });
     await q.flush();
     expect(list).toEqual([newer]);
+  });
+
+  it('does not send what was changed again while others were sent', async () => {
+    let list = [change('1'), change('2'), change('3')];
+    const told: string[] = [];
+    const q = new AppWatchQueue({
+      load: async () => list,
+      edit: async (edit) => (list = edit(list)),
+      watch: async (_s, id) => {
+        told.push(`watch ${id}`);
+        // Meanwhile 2 is no longer watched.
+        if (id === '1') list = addPending(list, [change('2', { op: 'unwatch', at: NOW + 1 })]);
+      },
+      unwatch: async (_s, id) => void told.push(`unwatch ${id}`),
+      dropped: () => undefined,
+      now: () => NOW + 2,
+    });
+    expect([...(await q.flush()).keys()]).toEqual(['patreon:1', 'patreon:3']);
+    await q.flush();
+    expect(told).toEqual(['watch 1', 'watch 3', 'unwatch 2']);
+    expect(list).toEqual([]);
   });
 
   it('says what it gives up as too old or too many, and goes on after a fault', async () => {

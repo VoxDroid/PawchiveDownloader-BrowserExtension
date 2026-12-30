@@ -183,6 +183,10 @@ test.describe("the favorites of a site's account", () => {
     app.features = FEATURES;
     await add.click();
     await expect(ui.getByText('Also watching in Pawchive Downloader')).toBeVisible();
+    app.failWith['/v1/watch'] = 400;
+    await add.click();
+    await expect(ui.getByText('did not accept this, or only a part of it')).toBeVisible();
+    delete app.failWith['/v1/watch'];
 
     // What the app does not accept is not counted as there already.
     await panel.getByRole('radio', { name: 'Favorites' }).click();
