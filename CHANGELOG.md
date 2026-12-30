@@ -11,15 +11,15 @@ All notable changes to this project are documented here. The format follows
 - **Favorites from a site.** Signed in on Pawchive, Kemono or Coomer, open the
   panel there, press the star at the top and **Read my favorites**: your
   account's favorite creators and posts are listed, and the ones you pick go on
-  the watchlist or favorites, of the extension or of the desktop app. What the
-  app does not accept is counted and said. Your password and sign-in never leave
+  the watchlist or favorites, of the extension or of the desktop app. You are
+  told what the app does not accept. Your password and sign-in never leave
   the site.
 - **Six more languages:** Filipino, Traditional Chinese, Italian, Indonesian,
   Vietnamese and Thai, with the desktop app's words. Fifteen in all.
 - **New versions are said.** Off until you turn on **Look for new versions**
-  (About or Settings, or say yes when the popup asks, once). Once a day the extension then asks GitHub for the newest
-  version and says so in the popup and dashboard. **Check now** looks once. No
-  new permission is needed.
+  (About or Settings, or say yes when the popup asks, once). Once a day the
+  extension then asks GitHub for the newest version and says so in the popup and
+  dashboard. **Check now** looks once. No new permission is needed.
 - **Watch in the app too.** With the desktop app paired, creators you watched
   before are offered to it once. Say no and you can still add them later under
   Settings > Desktop app.
