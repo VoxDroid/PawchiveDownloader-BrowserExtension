@@ -326,6 +326,15 @@ export class PawchiveClient {
     return parseRelayLinks(html);
   }
 
+  /**
+   * The favorites of the signed-in account, as the site sends them (see
+   * account.ts). `url` is on the site's own page, so the browser adds the
+   * sign-in itself.
+   */
+  getAccountFavorites(url: string, signal?: AbortSignal): Promise<unknown> {
+    return this.json<unknown>(url, signal);
+  }
+
   private async json<T>(url: string, signal?: AbortSignal): Promise<T> {
     const body = await this.text(url, signal, 'text/css');
     try {

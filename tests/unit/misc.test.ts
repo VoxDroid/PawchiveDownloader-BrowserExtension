@@ -122,6 +122,20 @@ describe('i18n', () => {
     for (const locale of LOCALES) expect(LANGUAGE_NAMES[locale]).toBeTruthy();
   });
 
+  it('names "Check now" wherever it says when GitHub is asked', () => {
+    for (const [locale, dict] of Object.entries(DICTIONARIES)) {
+      const button = dict['update.now'] as string;
+      for (const key of ['about.privacyBody', 'update.checkHint'])
+        expect(dict[key], `${locale} ${key}`).toContain(button);
+    }
+  });
+
+  it('never reads in Italian as an order to download the extension', () => {
+    // "quindi scarica l'estensione" is "so download the extension".
+    const italian = Object.values(DICTIONARIES.it as Record<string, string>);
+    expect(italian.filter((text) => text.includes("quindi scarica l'estensione"))).toEqual([]);
+  });
+
   it('translates with plurals and placeholders', () => {
     expect(translate('en', 'post.files', { count: 1 })).toBe('1 file');
     expect(translate('en', 'post.files', { count: 1200 })).toBe('1,200 files');

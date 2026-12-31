@@ -14,6 +14,8 @@
 import type { CreatorRequest } from './jobs/creator';
 import type { JobOptions, JobRequest, JobSummary, PostRef } from './jobs/types';
 import { isAbortError } from './net/limiter';
+import { isBrief } from './pawchive/normalize';
+import { siteOfService } from './pawchive/sites';
 import { postKey } from './storage/db';
 
 export const BRIDGE_PORTS: readonly number[] = [49517, 49518, 49519];
@@ -26,16 +28,36 @@ export const REFS_PER_JOB = 5000;
 /** So much of whole posts goes into one job, for the same limit. */
 export const REQUEST_BYTES = 1_500_000;
 
-/**
- * Whether the app picks out a tag's posts itself (2.5.0 and later). An older
- * one ignores `tag` and would download the whole creator, so anything that is
- * not plainly a later version counts as older.
- */
-export function appReadsTags(version: string | null): boolean {
+/** Whether this is at least version 2.`minor`; anything unclear is older. */
+function atLeast2(version: string | null, minor: number): boolean {
   const match = /^(\d+)\.(\d+)\.\d+$/.exec(version ?? '');
   if (!match) return false;
   const major = Number(match[1]);
-  return major > 2 || (major === 2 && Number(match[2]) >= 5);
+  return major > 2 || (major === 2 && Number(match[2]) >= minor);
+}
+
+/**
+ * Whether the app picks out a tag's posts itself (2.5.0 and later). An older
+ * one ignores `tag` and would download the whole creator.
+ */
+export const appReadsTags = (version: string | null): boolean => atLeast2(version, 5);
+
+/**
+ * Whether the app downloads the large files Pawchive has for some weeks only
+ * (2.7.0 and later). An older one does not see them, and numbers the other
+ * files of such a post differently.
+ */
+export const appTakesTemporary = (version: string | null): boolean => atLeast2(version, 7);
+
+/** Favorites named per call, well within the 2 MB the app reads. */
+export const FAVORITES_PER_CALL = 500;
+
+/** A post or creator as `POST /v1/favorites` takes it. */
+export interface AppFavorite {
+  service: string;
+  creatorId: string;
+  postId: string | null;
+  title: string;
 }
 
 export interface BridgeState {
@@ -62,6 +84,8 @@ export interface BridgeStatus {
   paired: boolean;
   port: number | null;
   version: string | null;
+  /** What the app says it can do beyond its version (`features` of its hello). */
+  features: string[];
 }
 
 /** A job of the app's queue, as `GET /v1/jobs` lists it. */
@@ -81,6 +105,13 @@ export class BridgeError extends Error {
       | 'unknown-action'
       | 'tag-list'
       | 'tag-app'
+      /** The app is too old for the large files that are there for some weeks. */
+      | 'large-app'
+      /** The app is too old for files picked in posts it reads itself. */
+      | 'picks-app'
+      /** The app cannot do this yet (see its `features`). */
+      | 'unwatch-app'
+      | 'favorites-app'
       | 'crowded'
       /** It is not known whether the app took a download. */
       | 'unsure',
@@ -149,7 +180,30 @@ export function toAppRequest(request: JobRequest): Record<string, unknown> {
 }
 
 type PostsRequest = Extract<JobRequest, { kind: 'posts' }>;
-type SentJob = { jobId: string; duplicate: boolean };
+/** `large`: the app is too old to get the large temporary files there may be. */
+type SentJob = { jobId: string; duplicate: boolean; large?: boolean };
+
+/** Whether the app reads Pawchive posts itself for this, which have such files. */
+function readByApp(request: JobRequest): boolean {
+  if (request.kind === 'creator') return siteOfService(request.service) === 'pawchive';
+  return (
+    request.kind === 'refs' && request.refs.some((r) => siteOfService(r.service) === 'pawchive')
+  );
+}
+
+/**
+ * Whether files are picked by their number in Pawchive posts the app reads
+ * itself. Without the posts at hand nobody knows whether those have large
+ * files, which an older app does not count: the numbers would name other files.
+ */
+function picksByNumber(request: JobRequest): boolean {
+  return (
+    request.kind === 'refs' &&
+    request.refs.some(
+      (ref) => request.picks?.[postKey(ref)] && siteOfService(ref.service) === 'pawchive',
+    )
+  );
+}
 
 /** An app that answered on a port. */
 interface FoundApp {
@@ -159,6 +213,7 @@ interface FoundApp {
   proves: boolean;
   /** Whether it knows this browser's token. */
   paired: boolean;
+  features: string[];
 }
 
 const hex = (bytes: Uint8Array): string =>
@@ -206,6 +261,8 @@ export interface BridgeDeps {
 export class AppBridge {
   private readonly timeoutMs: number;
   private readonly queueTimeoutMs: number;
+  /** The version of the app the last call went to. */
+  private calledVersion: string | null = null;
 
   constructor(private readonly deps: BridgeDeps) {
     this.timeoutMs = deps.timeoutMs ?? BRIDGE_TIMEOUT_MS;
@@ -251,7 +308,12 @@ export class AppBridge {
     port: number,
     path: string,
     token: string | null,
-  ): Promise<{ version?: unknown; paired?: unknown; proofs?: unknown } | null> {
+  ): Promise<{
+    version?: unknown;
+    paired?: unknown;
+    proofs?: unknown;
+    features?: unknown;
+  } | null> {
     try {
       const response = await this.request(port, path, { token });
       if (!response.ok) return null;
@@ -260,6 +322,7 @@ export class AppBridge {
         version?: unknown;
         paired?: unknown;
         proofs?: unknown;
+        features?: unknown;
       };
       return body.app === 'Pawchive Downloader' ? body : null;
     } catch {
@@ -275,7 +338,10 @@ export class AppBridge {
     const nonce = hex(crypto.getRandomValues(new Uint8Array(32)));
     const body = await this.hello(port, `/v1/hello?nonce=${nonce}`, null);
     if (!body) return null;
-    const app = { port, version: String(body.version ?? '') };
+    const features = Array.isArray(body.features)
+      ? body.features.filter((f): f is string => typeof f === 'string')
+      : [];
+    const app = { port, version: String(body.version ?? ''), features };
     const { proofs } = body;
     if (!Array.isArray(proofs)) return { ...app, proves: false, paired: false };
     const paired =
@@ -338,8 +404,12 @@ export class AppBridge {
   async status(): Promise<BridgeStatus> {
     const state = await this.deps.load();
     const app = await this.locate(state);
-    if (!app) return { running: false, paired: false, port: null, version: state.appVersion };
-    return { running: true, paired: app.paired, port: app.port, version: app.version };
+    if (!app) {
+      const version = state.appVersion;
+      return { running: false, paired: false, port: null, version, features: [] };
+    }
+    const { paired, port, version, features } = app;
+    return { running: true, paired, port, version, features };
   }
 
   /**
@@ -371,7 +441,8 @@ export class AppBridge {
       pairedAt: Date.now(),
       proofs: app.proves,
     });
-    return { running: true, paired: true, port: app.port, version: app.version };
+    const { port, version, features } = app;
+    return { running: true, paired: true, port, version, features };
   }
 
   /** Forgets the pairing here, and asks the app to forget it too. */
@@ -408,6 +479,7 @@ export class AppBridge {
     init: { method?: 'GET' | 'POST'; body?: unknown } = {},
     /** It puts a download in the queue, which must not be in two places. */
     queues = false,
+    time = queues ? this.queueTimeoutMs : this.timeoutMs,
   ): Promise<Answer> {
     /** The token shown last: the pairing may change while the app is asked. */
     let shown: string | null = null;
@@ -419,7 +491,7 @@ export class AppBridge {
       // The token stays here: this may be another program, or another's app.
       if (!app.paired) throw new BridgeError('not-paired');
       shown = state.token;
-      const time = queues ? this.queueTimeoutMs : this.timeoutMs;
+      this.calledVersion = app.version;
       return this.request(app.port, path, { ...init, token: shown }, time);
     };
     // Once more when the line breaks: the app may have started on another port.
@@ -449,6 +521,21 @@ export class AppBridge {
   /** Queues a download in the app. */
   async send(request: JobRequest): Promise<SentJob> {
     if (request.kind === 'posts' && request.posts.length > 0) return this.sendPosts(request);
+    if (request.kind === 'refs' && Object.keys(request.picks ?? {}).length > 0) {
+      const { paired, version } = await this.status();
+      if (paired && picksByNumber(request) && !appTakesTemporary(version))
+        throw new BridgeError('large-app');
+      // Before 2.5.0 it passes over the picks and takes the posts whole.
+      // (The same versions that read tags take picks.)
+      if (paired && !appReadsTags(version)) throw new BridgeError('picks-app');
+    }
+    const sent = await this.sendRead(request);
+    const old = !appTakesTemporary(this.calledVersion);
+    return readByApp(request) && old ? { ...sent, large: true } : sent;
+  }
+
+  /** A request whose posts the app reads itself. */
+  private async sendRead(request: JobRequest): Promise<SentJob> {
     if (request.kind === 'creator' && request.tag) {
       const status = await this.status();
       if (!status.running) throw new BridgeError('not-running');
@@ -467,6 +554,10 @@ export class AppBridge {
     const app = await this.status();
     if (!app.running) throw new BridgeError('not-running');
     const { title, creator, posts, options } = request;
+    // An app that does not know such files would leave them out, and take the
+    // picked numbers for other files.
+    const large = posts.some((p) => p.post.files.some(isBrief));
+    if (large && !appTakesTemporary(app.version)) throw new BridgeError('large-app');
     // (The same versions that read tags take picks.)
     if (!appReadsTags(app.version) && posts.some((p) => p.fileIndexes))
       return this.queueAll(bySize(posts).map((part) => ({ ...request, posts: part })));
@@ -536,18 +627,72 @@ export class AppBridge {
   /**
    * Adds a creator, or one tag of theirs, to the app's watchlist; false when it
    * was already there. An app that does not read `tag` would follow the whole
-   * creator, so it is not told at all.
+   * creator, so it is not told at all. `at` is when this was chosen (epoch ms),
+   * for a change that waited.
    */
-  async watch(service: string, creatorId: string, name: string, tag?: string): Promise<boolean> {
+  async watch(
+    service: string,
+    creatorId: string,
+    name: string,
+    tag?: string,
+    at?: number,
+  ): Promise<boolean> {
     if (tag) {
       const status = await this.status();
       if (!status.running) throw new BridgeError('not-running');
+      if (!status.paired) throw new BridgeError('not-paired');
       if (!appReadsTags(status.version)) throw new BridgeError('tag-app');
     }
     const response = await this.authed('/v1/watch', {
       method: 'POST',
-      body: { service, creatorId, name, ...(tag ? { tag } : {}) },
+      body: { service, creatorId, name, ...(tag ? { tag } : {}), at },
     });
     return (response.body as { added?: boolean } | undefined)?.added === true;
+  }
+
+  /** The running app, when it says it can do this. */
+  private async able(feature: string, otherwise: 'unwatch-app' | 'favorites-app'): Promise<void> {
+    const status = await this.status();
+    if (!status.running) throw new BridgeError('not-running');
+    if (!status.paired) throw new BridgeError('not-paired');
+    if (!status.features.includes(feature)) throw new BridgeError(otherwise);
+  }
+
+  /**
+   * Stops following a creator, or one tag of theirs, in the app. With `at`, the
+   * app keeps one that was added there after that time.
+   */
+  async unwatch(service: string, creatorId: string, tag?: string, at?: number): Promise<boolean> {
+    await this.able('unwatch', 'unwatch-app');
+    const response = await this.authed('/v1/unwatch', {
+      method: 'POST',
+      body: { service, creatorId, ...(tag ? { tag } : {}), at },
+    });
+    return (response.body as { removed?: boolean } | undefined)?.removed === true;
+  }
+
+  /**
+   * Adds posts and creators to the app's favorites: how many were new there,
+   * and how many it left out because it does not accept them.
+   */
+  async addFavorites(
+    favorites: readonly AppFavorite[],
+  ): Promise<{ added: number; skipped: number }> {
+    await this.able('favorites', 'favorites-app');
+    let added = 0;
+    let skipped = 0;
+    for (let from = 0; from < favorites.length; from += FAVORITES_PER_CALL) {
+      const init = {
+        method: 'POST',
+        body: { favorites: favorites.slice(from, from + FAVORITES_PER_CALL) },
+      } as const;
+      // As long as a download gets: given up early and sent again, what the
+      // first call added would count as there already.
+      const response = await this.authed('/v1/favorites', init, false, this.queueTimeoutMs);
+      const body = response.body as { added?: unknown; skipped?: unknown } | undefined;
+      added += Number(body?.added ?? 0) || 0;
+      skipped += Number(body?.skipped ?? 0) || 0;
+    }
+    return { added, skipped };
   }
 }

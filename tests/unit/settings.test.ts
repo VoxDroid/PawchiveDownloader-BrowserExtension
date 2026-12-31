@@ -61,9 +61,22 @@ describe('resolveLocale', () => {
   it('maps browser languages', () => {
     expect(resolveLocale('auto', 'pt-BR')).toBe('pt_BR');
     expect(resolveLocale('auto', 'pt-PT')).toBe('pt_BR');
-    expect(resolveLocale('auto', 'zh-TW')).toBe('zh_CN');
+    expect(resolveLocale('auto', 'zh-TW')).toBe('zh_TW');
+    expect(resolveLocale('auto', 'zh-Hant')).toBe('zh_TW');
+    expect(resolveLocale('auto', 'zh_HK')).toBe('zh_TW');
+    expect(resolveLocale('auto', 'zh-MO')).toBe('zh_TW');
+    expect(resolveLocale('auto', 'zh-CN')).toBe('zh_CN');
+    expect(resolveLocale('auto', 'zh-Hans-TW')).toBe('zh_CN');
+    expect(resolveLocale('auto', 'zh')).toBe('zh_CN');
     expect(resolveLocale('auto', 'de-AT')).toBe('de');
-    expect(resolveLocale('auto', 'it')).toBe('en');
+    expect(resolveLocale('auto', 'it')).toBe('it');
+    expect(resolveLocale('auto', 'fil-PH')).toBe('fil');
+    expect(resolveLocale('auto', 'tl')).toBe('fil');
+    expect(resolveLocale('auto', 'id')).toBe('id');
+    expect(resolveLocale('auto', 'in-ID')).toBe('id');
+    expect(resolveLocale('auto', 'vi')).toBe('vi');
+    expect(resolveLocale('auto', 'th-TH')).toBe('th');
+    expect(resolveLocale('auto', 'nl')).toBe('en');
     expect(resolveLocale('ko', 'en-US')).toBe('ko');
   });
 });

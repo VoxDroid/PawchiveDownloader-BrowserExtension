@@ -1,4 +1,5 @@
 import { fileHostLinks, findPasswords, linkAddress } from './links';
+import { isRelayUrl } from './relay';
 import { qualify, siteFromUrl, type Site } from './sites';
 import { decodeEntities, htmlToText, tags } from './text';
 import type {
@@ -142,13 +143,25 @@ function rawFile(value: unknown): RawFile | null {
   const raw = record(value);
   if (!raw) return null;
   const path = text(raw.path);
-  if (!path) return null;
+  const name = text(raw.name);
+  // Large videos and archives have no place on the site: all it tells of one
+  // is a name, and in the post itself a link for some weeks.
+  const brief = !path && raw.deferred === true && name.trim() !== '';
+  if (!path && !brief) return null;
   return {
     path,
-    name: text(raw.name) || undefined,
+    name: name || undefined,
     server: text(raw.server) || undefined,
     preview_only: raw.preview_only === true,
+    temp_url: text(raw.temp_url) || undefined,
+    temp_download_url: text(raw.temp_download_url) || undefined,
   };
+}
+
+/** Whether nothing at all says where this file is: only the full post can. */
+function unplaced(value: unknown): boolean {
+  const raw = record(value);
+  return !raw || (!text(raw.path) && !text(raw.temp_url) && !text(raw.temp_download_url));
 }
 
 /**
@@ -164,6 +177,23 @@ function embedOf(value: unknown): { url: string; name: string } | null {
   return { url, name: name.replace(/\s+/g, ' ').trim().slice(0, 200) };
 }
 
+/** A large file the site has for some weeks only: it has no place there. */
+export const isBrief = (file: Pick<PostFile, 'path'>): boolean => file.path === '';
+
+/**
+ * What tells a file from others in the records of what is saved: its content.
+ * One the site has for some weeks only has no checksum, so it goes by its post,
+ * its name and where its link points.
+ */
+export function fileMark(
+  post: Pick<Post, 'service' | 'creatorId' | 'id'>,
+  file: Pick<PostFile, 'hash' | 'path' | 'name' | 'tempUrl'>,
+): string | null {
+  if (file.hash || !isBrief(file)) return file.hash;
+  const link = file.tempUrl?.split('?')[0] ?? '';
+  return `temp:${post.service}:${post.creatorId}:${post.id}:${file.name}|${link}`;
+}
+
 export function extensionOf(name: string): string {
   const base = name.split(/[\\/]/).pop() as string;
   const dot = base.lastIndexOf('.');
@@ -176,21 +206,26 @@ export function categoryOf(ext: string): FileCategory {
 }
 
 function buildFile(site: Site, raw: RawFile, role: FileRole, index: number): PostFile | null {
-  if (!raw.path || !raw.path.startsWith('/')) return null;
-  const info = hashFromPath(raw.path);
-  const name = raw.name?.trim() || raw.path.split('/').pop() || `file-${index}`;
+  // (No path at all is one of the files that are there for some weeks.)
+  const path = raw.path as string;
+  if (path && !path.startsWith('/')) return null;
+  const info = hashFromPath(path);
+  const name = raw.name?.trim() || path.split('/').pop() || `file-${index}`;
   const ext = extensionOf(name) || info?.ext || '';
   const url = fileUrl(raw, site);
+  // The video link first: a video's other link is only for watching it.
+  const temporary = [raw.temp_download_url, raw.temp_url].find((u) => u && isRelayUrl(u));
   return {
     index,
     role,
     name,
     ext,
     hash: info?.hash ?? null,
-    path: raw.path,
+    path,
     url,
-    thumbnailUrl: THUMBNAIL_EXTENSIONS.has(ext) ? thumbnailUrl(raw.path, site) : null,
+    thumbnailUrl: THUMBNAIL_EXTENSIONS.has(ext) ? thumbnailUrl(path, site) : null,
     previewOnly: url === null,
+    ...(url === null && temporary ? { tempUrl: temporary } : {}),
     category: categoryOf(ext),
   };
 }
@@ -257,7 +292,9 @@ export function normalizePost(raw: RawPost, site: Site = 'pawchive'): Post {
   for (const [rawFile, role] of candidates) {
     const file = buildFile(site, rawFile, role, files.length + 1);
     if (!file) continue;
-    const key = file.hash ?? file.path;
+    // Without a place, by its name and link, as the app does. (The signature
+    // in the link is a new one each time.)
+    const key = file.hash ?? (file.path || `${file.name}|${file.tempUrl?.split('?')[0] ?? ''}`);
     if (seen.has(key)) continue;
     seen.add(key);
     files.push(file);
@@ -280,7 +317,7 @@ export function normalizePost(raw: RawPost, site: Site = 'pawchive'): Post {
     url: pageUrls.post(service, creatorId, id),
     nextId: idOf(raw.next),
     prevId: idOf(raw.prev),
-    incomplete: attachments.some((a) => !rawFile(a)),
+    incomplete: attachments.some(unplaced) || (main !== null && unplaced(main)),
     ...(partial ? { partial } : {}),
     links,
     linkNames: embed?.name && links.includes(embed.url) ? { [embed.url]: embed.name } : {},

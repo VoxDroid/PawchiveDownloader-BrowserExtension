@@ -1,5 +1,7 @@
 import { browser } from 'wxt/browser';
+import type { SyncOutcome } from './appwatch';
 import type { AppJobAction, AppJobSummary, BridgeStatus } from './bridge';
+import type { SiteFavorite } from './pawchive/account';
 import type { Backup } from './backup';
 import type { Favorite } from './favorites';
 import type { Job, JobRequest, JobSummary } from './jobs/types';
@@ -16,7 +18,11 @@ import type { ZipSpec } from './zip/builder';
 export interface BackgroundApi {
   'jobs:create': { req: { request: JobRequest }; res: { jobId: string; duplicate: boolean } };
   /** In the desktop app when downloads go to it and it runs, else here. */
-  'jobs:start': { req: { request: JobRequest }; res: { duplicate: boolean; inApp: boolean } };
+  'jobs:start': {
+    req: { request: JobRequest };
+    /** `large`: the app may leave out large temporary files. */
+    res: { duplicate: boolean; inApp: boolean; large?: boolean };
+  };
   'jobs:action': { req: { jobId: string; action: JobAction }; res: null };
   'jobs:all': { req: { action: 'pause' | 'resume' }; res: null };
   'jobs:clear-finished': { req: Record<string, never>; res: null };
@@ -33,16 +39,19 @@ export interface BackgroundApi {
   };
   'history:requeue': {
     req: { id: string };
-    res: { duplicate: boolean; inApp: boolean } | null;
+    res: { duplicate: boolean; inApp: boolean; large?: boolean } | null;
   };
   'links:save': { req: { name: string; text: string }; res: null };
   'watch:list': { req: Record<string, never>; res: WatchEntry[] };
-  /** Without a name the site is asked for it. */
+  /**
+   * Without a name the site is asked for it. `app` says what became of telling
+   * the paired desktop app, where it was told.
+   */
   'watch:add': {
     req: { service: string; creatorId: string; name?: string; tag?: string };
-    res: WatchEntry;
+    res: WatchEntry & { app?: SyncOutcome };
   };
-  'watch:remove': { req: { key: string }; res: null };
+  'watch:remove': { req: { key: string }; res: { app?: SyncOutcome } };
   'watch:update': {
     req: { key: string; patch: Partial<Pick<WatchEntry, 'autoDownload' | 'name'>> };
     res: null;
@@ -50,13 +59,13 @@ export interface BackgroundApi {
   'watch:check': { req: { key?: string }; res: { found: number; failed: number } };
   'watch:download-new': {
     req: { key: string };
-    res: { duplicate: boolean; inApp: boolean } | null;
+    res: { duplicate: boolean; inApp: boolean; large?: boolean } | null;
   };
   'watch:mark-seen': { req: { key?: string; ids?: string[] }; res: null };
   /** `failed` could not be looked up, the first for the reason `error`. */
   'watch:import': {
     req: { lines: string[] };
-    res: { added: number; failed: number; error?: string };
+    res: { added: number; failed: number; error?: string; app?: SyncOutcome };
   };
   'media:check': { req: { url: string }; res: { reachable: boolean; host: string } };
   'reads:mark': { req: { key: string }; res: null };
@@ -81,14 +90,30 @@ export interface BackgroundApi {
   'bridge:unpair': { req: Record<string, never>; res: null };
   'bridge:send': {
     req: { request: JobRequest };
-    res: BridgeOutcome<{ jobId: string; duplicate: boolean }>;
+    res: BridgeOutcome<{ jobId: string; duplicate: boolean; large?: boolean }>;
   };
   'bridge:jobs': { req: Record<string, never>; res: AppJobSummary[] };
   'bridge:action': { req: { jobId: string; action: AppJobAction }; res: null };
-  'bridge:watch': {
-    req: { service: string; creatorId: string; name: string; tag?: string };
-    res: BridgeOutcome<{ added: boolean }>;
+  /** Puts favorites read from a site on a list, here or in the desktop app. */
+  'sitefav:add': {
+    req: { items: SiteFavorite[]; list: 'watch' | 'favorites'; where: 'extension' | 'app' };
+    res: BridgeOutcome<{ added: number; already: number; skipped?: number; app?: SyncOutcome }>;
   };
+  /** The one-time offer, taken or not. */
+  'app:offer': { req: { add: boolean }; res: { app?: SyncOutcome } };
+  /**
+   * Watch changes the app has not taken: how many wait, which of them a newer
+   * app is needed for, and how many creators watched earlier can be offered,
+   * or still added after a "no" (`later`).
+   */
+  'app:watches': {
+    req: Record<string, never>;
+    res: { waiting: number; blocked: string[]; offer: number; later: number };
+  };
+  /** A newer published version, or null. */
+  'update:status': { req: Record<string, never>; res: { version: string | null } };
+  /** Looks for one now; `ok` is false when it could not. */
+  'update:check': { req: Record<string, never>; res: { ok: boolean; version: string | null } };
   'logs:list': { req: Record<string, never>; res: LogEntry[] };
   'logs:clear': { req: Record<string, never>; res: null };
   'app:open-dashboard': { req: { tab?: string }; res: null };

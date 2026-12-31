@@ -1495,35 +1495,6 @@ test.describe('with downloads sent to the desktop app', () => {
     await expect(ui.getByText('Extension context invalidated')).toBeVisible();
     await expect(jobCards(panel)).toHaveCount(1);
   });
-
-  test('a creator watched here is watched by the app too, when it can', async ({
-    context,
-    worker,
-    extensionId,
-  }) => {
-    const app = await fakeApp(context);
-    await setSettings(worker, { sendToApp: true });
-    await paired(worker, app);
-    const { page, ui, panel } = await openPanel(context, CREATOR_URL);
-    const watch = panel.getByRole('button', { name: 'Watch', exact: true });
-    const stop = panel.getByRole('button', { name: 'Watching' });
-    const inApp = ui.getByText('Also watching in Pawchive Downloader');
-    await watch.click();
-    await expect(inApp).toBeVisible();
-    await expect(inApp).toHaveCount(0, { timeout: 15_000 });
-
-    app.running = false;
-    await stop.click();
-    await watch.click();
-    await expect(stop).toBeVisible();
-    await expect(inApp).toHaveCount(0);
-
-    await unanswered(page, extensionId, ['bridge:watch']);
-    await stop.click();
-    await watch.click();
-    await expect(stop).toBeVisible();
-    await expect(inApp).toHaveCount(0);
-  });
 });
 
 // --------------------------------------------------------------- messages

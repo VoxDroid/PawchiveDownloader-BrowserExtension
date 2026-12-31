@@ -2,8 +2,8 @@
   import { onDestroy, onMount } from 'svelte';
   import { fade } from 'svelte/transition';
   import { call } from '../../../lib/messages';
-  import { FILE_CATEGORIES, htmlToText } from '../../../lib/pawchive/normalize';
-  import { findRelay, parseRelayLinks } from '../../../lib/pawchive/relay';
+  import { FILE_CATEGORIES, fileMark, htmlToText, isBrief } from '../../../lib/pawchive/normalize';
+  import { findRelay, isLiveRelay, parseRelayLinks } from '../../../lib/pawchive/relay';
   import type { Creator, FileCategory, Post } from '../../../lib/pawchive/types';
   import { app, fmt, t } from '../../../ui/state/app.svelte';
   import { toast } from '../../../ui/state/toasts.svelte';
@@ -50,9 +50,7 @@
   });
   const visible = $derived(
     post!.files.filter(
-      (f) =>
-        (filter.size === 0 || filter.has(f.category)) &&
-        !(hideDownloaded && f.hash && known.has(f.hash)),
+      (f) => (filter.size === 0 || filter.has(f.category)) && !(hideDownloaded && saved(f)),
     ),
   );
   const allVisibleSelected = $derived(
@@ -60,10 +58,17 @@
   );
   // (These are only read once the post is there.)
   const text = $derived(htmlToText(post!.contentHtml));
-  const previewOnly = $derived(post!.files.filter((f) => f.previewOnly).length);
+  const previewOnly = $derived(post!.files.filter((f) => f.previewOnly && !isBrief(f)).length);
+  /** Large files that are there for some weeks only. */
+  const brief = $derived(post!.files.filter(isBrief).length);
+
+  /** Whether this file is among those saved before. */
+  const saved = (file: Post['files'][number]) => known.has(fileMark(post!, file) as string);
 
   async function refreshKnown() {
-    const hashes = (post?.files ?? []).map((f) => f.hash).filter((h): h is string => Boolean(h));
+    const hashes = (post?.files ?? [])
+      .map((f) => fileMark(post!, f))
+      .filter((h): h is string => Boolean(h));
     if (!hashes.length) return;
     known = new Set(await call('history:known-hashes', { hashes }).catch(() => [] as string[]));
   }
@@ -94,7 +99,12 @@
       if (loaded.files.some((f) => f.previewOnly)) {
         const index = parseRelayLinks(document.documentElement.outerHTML);
         relayable = new Set(
-          loaded.files.filter((f) => f.previewOnly && findRelay(index, f)).map((f) => f.index),
+          loaded.files
+            .filter(
+              (f) =>
+                f.previewOnly && (findRelay(index, f) || (f.tempUrl && isLiveRelay(f.tempUrl))),
+            )
+            .map((f) => f.index),
         );
       }
       if (wanted) quickDownload();
@@ -315,6 +325,15 @@
             </span>
           </p>
         {/if}
+        {#if brief > 0}
+          <p class="notice">
+            <span>
+              {app.settings.previewOnly === 'relay'
+                ? t('post.briefNotice', { count: brief })
+                : t('post.briefSkipped', { count: brief })}
+            </span>
+          </p>
+        {/if}
         <div
           class="grid"
           role="listbox"
@@ -325,7 +344,7 @@
             <FileTile
               {file}
               selected={selected.has(file.index)}
-              downloaded={Boolean(file.hash && known.has(file.hash))}
+              downloaded={saved(file)}
               relay={relayable.has(file.index)}
               onselect={(e) => onselect(file.index, e)}
             />

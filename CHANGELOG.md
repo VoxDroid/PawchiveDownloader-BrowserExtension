@@ -4,7 +4,56 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.5.0] - 2026-12-31
+
+### Added
+
+- **Favorites from a site.** Signed in on Pawchive, Kemono or Coomer, open the
+  panel there, press the star at the top and **Read my favorites**: your
+  account's favorite creators and posts are listed, and the ones you pick go on
+  the watchlist or favorites, of the extension or of the desktop app. You are
+  told what the app does not accept. Your password and sign-in never leave
+  the site.
+- **Six more languages:** Filipino, Traditional Chinese, Italian, Indonesian,
+  Vietnamese and Thai, with the desktop app's words. Fifteen in all.
+- **New versions are said.** Off until you turn on **Look for new versions**
+  (About or Settings, or say yes when the popup asks, once). Once a day the
+  extension then asks GitHub for the newest version and says so in the popup and
+  dashboard. **Check now** looks once. No new permission is needed.
+- **Watch in the app too.** With the desktop app paired, creators you watched
+  before are offered to it once. Say no and you can still add them later under
+  Settings > Desktop app.
+
+### Changed
+
+- Watching and stopping now reach the paired desktop app from everywhere: the
+  panel, popup, right-click menu, dashboard, imports and restored backups. Before,
+  only Watch in the panel did. It no longer needs "Send downloads to the app",
+  and has its own switch. While the app is closed, the changes wait, one for each
+  creator, 90 days at most. Switched off, what waits is dropped, but favorites
+  of a site that you picked for the app are still sent. A change that waited
+  does not overrule what you chose in the app since (app 2.7.0 or later).
+- With this browser removed in the app's settings, watching, stopping and site
+  favorites say that the app no longer knows it, not that the app is closed.
+  What you stopped watching is sent once you pair again.
+- Stopping in the extension stops in the app too, with a version of the app that
+  can (it says so itself). With an older one you are told, and it waits.
+
+### Fixed
+
+- Large videos and archives that Pawchive keeps for some weeks only were left
+  out without a word. They are now listed and downloaded, first in line, from
+  their temporary links. One that has no link fails and is tried again. With
+  "Send downloads to the app" on and an app older than 2.7.0, the extension
+  itself downloads what you pick in a post or a creator's list in the panel
+  when it has such files, and "Download again" of files picked by hand.
+  Everything else goes to that app, which leaves them out; you are told (the
+  README lists which).
+- The Firefox package no longer says it works on Firefox for Android, where it
+  cannot save files.
+- With "Send downloads to the app" on and an app older than 2.5.0, "Download
+  again" of files picked by hand downloaded whole posts. The extension now
+  downloads the picked files itself.
 
 ## [1.4.0] - 2026-12-26
 

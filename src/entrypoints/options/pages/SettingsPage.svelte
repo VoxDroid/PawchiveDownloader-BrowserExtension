@@ -607,6 +607,13 @@
         options={WATCH_INTERVALS.map((n) => ({ value: n, label: t(`interval.${n}`) }))}
       />
     </SettingRow>
+    <SettingRow label={t('update.check')} description={t('update.checkHint')}>
+      <Switch
+        label={t('update.check')}
+        checked={s.checkUpdates}
+        onchange={(v) => set('checkUpdates', v)}
+      />
+    </SettingRow>
     <SettingRow label={t('settings.recordHistory')} description={t('settings.recordHistoryHint')}>
       <Switch
         label={t('settings.recordHistory')}

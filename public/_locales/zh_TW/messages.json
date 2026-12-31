@@ -1,0 +1,16 @@
+{
+  "extName": {
+    "message": "Pawchive Downloader",
+    "description": "Extension name"
+  },
+  "extDescription": {
+    "message": "下載 Pawchive、Kemono 和 Coomer 的貼文、附件和整位創作者，支援 ZIP 壓縮檔、追蹤清單和桌面應用程式。",
+    "description": "Store and browser description, at most 132 characters"
+  },
+  "cmdTogglePanel": {
+    "message": "開啟或關閉下載面板"
+  },
+  "cmdDownloadPage": {
+    "message": "下載你正在看的貼文"
+  }
+}

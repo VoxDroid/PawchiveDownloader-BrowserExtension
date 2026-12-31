@@ -94,6 +94,7 @@ describe('finding the app', () => {
       paired: false,
       port: null,
       version: null,
+      features: [],
     });
   });
 
@@ -492,7 +493,7 @@ describe('a download whose fate is not known', () => {
 
   it('waits longer for the app to queue it than for anything else', async () => {
     const { bridge, sent } = app((_, signal) => late(40, signal));
-    expect(await bridge.send(request)).toEqual({ jobId: 'j', duplicate: false });
+    expect(await bridge.send(request)).toEqual({ jobId: 'j', duplicate: false, large: true });
     expect(sent()).toBe(1);
   });
 
@@ -512,7 +513,8 @@ describe('a download whose fate is not known', () => {
       if (n === 1) throw new TypeError('Failed to fetch');
       return Response.json({ jobId: 'j', duplicate: true });
     };
-    expect(await app(broken).bridge.send(request)).toEqual({ jobId: 'j', duplicate: true });
+    const again = { jobId: 'j', duplicate: true, large: true };
+    expect(await app(broken).bridge.send(request)).toEqual(again);
     const gone = app(async () => {
       throw new TypeError('Failed to fetch');
     });
@@ -521,7 +523,12 @@ describe('a download whose fate is not known', () => {
 
   it('is not for the browser once the app has a part of it', async () => {
     const posts = Array.from({ length: REFS_PER_JOB + 1 }, (_, i) => ({
-      post: { service: 'patreon', creatorId: '1', id: String(i) } as Post,
+      post: {
+        service: 'patreon',
+        creatorId: '1',
+        id: String(i),
+        files: [] as Post['files'],
+      } as Post,
     }));
     const fails = (from: number) =>
       app(async (n) =>

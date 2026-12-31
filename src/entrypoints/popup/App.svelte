@@ -11,6 +11,7 @@
   import { LINKS } from '../../lib/links';
   import { app, overallProgress, t, themeDocument, fmt } from '../../ui/state/app.svelte';
   import { describeError } from '../../ui/state/errors';
+  import { sayLeftOut, sayWatchNote } from '../../ui/state/appnote';
   import { toast } from '../../ui/state/toasts.svelte';
   import Button from '../../ui/components/Button.svelte';
   import Empty from '../../ui/components/Empty.svelte';
@@ -18,6 +19,7 @@
   import IconButton from '../../ui/components/IconButton.svelte';
   import JobCard from '../../ui/components/JobCard.svelte';
   import AppJobs from './AppJobs.svelte';
+  import UpdateAsk from './UpdateAsk.svelte';
   import Logo from '../../ui/components/Logo.svelte';
   import Toaster from '../../ui/components/Toaster.svelte';
   import Tooltip from '../../ui/components/Tooltip.svelte';
@@ -53,7 +55,11 @@
     return job.status === 'queued' || job.status === 'paused' ? 1 : 2;
   }
 
+  /** A newer version of the extension, where one is known. */
+  let newer = $state<string | null>(null);
+
   onMount(async () => {
+    void call('update:status').then((found) => (newer = found.version));
     const [active] = await browser.tabs.query({ active: true, currentWindow: true });
     tab = { id: active?.id, url: active?.url ?? '', title: active?.title ?? '' };
     ref = parsePageUrl(tab.url);
@@ -74,10 +80,11 @@
     try {
       const result = await action();
       // The same download still in the queue is not added again.
-      const made = result as { duplicate?: boolean; inApp?: boolean } | null;
+      const made = result as { duplicate?: boolean; inApp?: boolean; large?: boolean } | null;
       if (made?.inApp) toast(t(made.duplicate ? 'bridge.sentDuplicate' : 'bridge.sent'), 'success');
       else if (made?.duplicate) toast(t('toast.alreadyQueued'), 'info');
       else if (message) toast(message, 'success');
+      sayLeftOut(made);
     } catch (error) {
       toast(describeError(error), 'error');
     } finally {
@@ -227,13 +234,17 @@
                 loading={busy === 'watch'}
                 onclick={() =>
                   run('watch', async () => {
-                    if (watch) await call('watch:remove', { key: watch.key });
-                    else
-                      await call('watch:add', {
+                    if (watch) {
+                      const { app: inApp } = await call('watch:remove', { key: watch.key });
+                      sayWatchNote('unwatch', inApp);
+                    } else {
+                      const added = await call('watch:add', {
                         service: r.service,
                         creatorId: r.creatorId,
                         ...(tag ? { tag } : {}),
                       });
+                      sayWatchNote('watch', added.app);
+                    }
                     watched = await call('watch:list');
                   })}
               >
@@ -246,12 +257,21 @@
     {/if}
   </section>
 
+  {#if newer}
+    <button type="button" class="news" onclick={() => browser.tabs.create({ url: LINKS.kofi })}>
+      <span>{t('update.available', { version: newer })}</span>
+      <Icon name="external" />
+    </button>
+  {/if}
+
   {#if app.watchNew > 0}
     <button type="button" class="news" onclick={() => dashboard('watchlist')} in:fade>
       <span>{t('popup.newPosts', { count: app.watchNew })}</span>
       <Icon name="chevronRight" class="chev" />
     </button>
   {/if}
+
+  <UpdateAsk />
 
   <div class="queues">
     <section class="jobs">

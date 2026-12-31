@@ -117,6 +117,7 @@ describe('proving the app', () => {
       paired: true,
       port: 49517,
       version: '2.5.0',
+      features: [],
     });
     await w.bridge.status();
     expect(w.shown()).toEqual([]);

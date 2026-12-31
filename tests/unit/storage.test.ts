@@ -28,7 +28,7 @@ import {
   watchSettings,
   settingsReader,
 } from '../../src/lib/storage/settings-store';
-import { supportCardDismissed } from '../../src/lib/storage/prefs';
+import { supportCardDismissed, updateAsk } from '../../src/lib/storage/prefs';
 import { DEFAULT_SETTINGS } from '../../src/lib/settings';
 
 function entry(id: string, finishedAt: number, extra: Partial<HistoryEntry> = {}): HistoryEntry {
@@ -398,6 +398,12 @@ describe('interface state', () => {
     expect(await fakeBrowser.storage.local.get('supportCardDismissed')).toEqual({
       supportCardDismissed: true,
     });
+  });
+
+  it('knows nothing of the question about new versions until the popup was opened', async () => {
+    expect(await updateAsk.getValue()).toBeNull();
+    await updateAsk.setValue('opened');
+    expect(await fakeBrowser.storage.local.get('updateAsk')).toEqual({ updateAsk: 'opened' });
   });
 });
 

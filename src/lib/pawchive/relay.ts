@@ -5,8 +5,9 @@ import { canonicalPath, isSiteHost } from './urls';
 /**
  * Preview-only files have no permanent URL. The post page instead links them
  * to a signed relay (`https://t4.pawchive.pw/f/<id>/<name>?e=<expiry>&s=<sig>`)
- * that serves the full file for a limited time. Only the HTML page carries
- * these links, so they are scraped from it.
+ * that serves the full file for a limited time; a large video comes from
+ * `/d/<id>/<name>`, always from its beginning (`/v/` is only for watching it).
+ * The API does not always have these links, so they are scraped from the page.
  *
  * This parser is regex based on purpose: it has to run in Chrome's service
  * worker, which has no DOMParser.
@@ -31,7 +32,7 @@ export function isRelayUrl(url: string): boolean {
       parsed.protocol === 'https:' &&
       isSiteHost(parsed.hostname) &&
       /^t\d*\./i.test(parsed.hostname) &&
-      parsed.pathname.startsWith('/f/')
+      (parsed.pathname.startsWith('/f/') || parsed.pathname.startsWith('/d/'))
     );
   } catch {
     return false;
@@ -97,6 +98,14 @@ export function parseRelayLinks(html: string): RelayIndex {
   // other file.
   for (const name of shared) index.byName.delete(name);
   return index;
+}
+
+/** Whether this is a temporary link that still works, as far as it tells. */
+export function isLiveRelay(url: string, now = Date.now()): boolean {
+  if (!isRelayUrl(url)) return false;
+  const expiresAt = expiryOf(url);
+  // Leave a minute of slack so a download does not start on a dying link.
+  return expiresAt === null || expiresAt - 60_000 > now;
 }
 
 /** The relay link for a file, if the page offered one that has not expired. */

@@ -1,0 +1,16 @@
+{
+  "extName": {
+    "message": "Pawchive Downloader",
+    "description": "Extension name"
+  },
+  "extDescription": {
+    "message": "ดาวน์โหลดโพสต์ ไฟล์แนบ และทั้งครีเอเตอร์จาก Pawchive, Kemono และ Coomer พร้อมไฟล์ ZIP รายการติดตาม และแอปเดสก์ท็อป",
+    "description": "Store and browser description, at most 132 characters"
+  },
+  "cmdTogglePanel": {
+    "message": "เปิดหรือปิดแผงดาวน์โหลด"
+  },
+  "cmdDownloadPage": {
+    "message": "ดาวน์โหลดโพสต์ที่กำลังดู"
+  }
+}

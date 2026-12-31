@@ -5,6 +5,7 @@
   import { pageUrls } from '../../../lib/pawchive/urls';
   import { app, fmt, t, updateSettings } from '../../../ui/state/app.svelte';
   import { describeFailure, sayError } from '../../../ui/state/errors';
+  import { sayLeftOut } from '../../../ui/state/appnote';
   import { toast } from '../../../ui/state/toasts.svelte';
   import Button from '../../../ui/components/Button.svelte';
   import Checkbox from '../../../ui/components/Checkbox.svelte';
@@ -84,6 +85,7 @@
     } finally {
       requeuing = null;
     }
+    sayLeftOut(result);
     if (result?.inApp)
       toast(t(result.duplicate ? 'bridge.sentDuplicate' : 'bridge.sent'), 'success');
     else if (result?.duplicate) toast(t('toast.alreadyQueued'), 'info');

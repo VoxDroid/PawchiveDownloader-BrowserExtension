@@ -51,3 +51,7 @@ arrives. See the test for details.
 - Mozilla's linter reports two `innerHTML` warnings from Svelte's compiled
   runtime, which clones static templates; no site data is assigned to
   `innerHTML`.
+- It also warns that `data_collection_permissions` is newer than the minimum
+  version on Firefox for Android. The manifest has no `gecko_android` key,
+  because the extension cannot save files there, so it is not offered for
+  Android; do not add the key to silence the warning.

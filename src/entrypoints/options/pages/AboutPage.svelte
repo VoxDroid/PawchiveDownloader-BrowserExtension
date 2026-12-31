@@ -1,12 +1,36 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import { browser } from 'wxt/browser';
-  import { t } from '../../../ui/state/app.svelte';
+  import { call } from '../../../lib/messages';
+  import { app, t, updateSettings } from '../../../ui/state/app.svelte';
+  import Switch from '../../../ui/components/Switch.svelte';
+  import SettingRow from '../SettingRow.svelte';
   import Button from '../../../ui/components/Button.svelte';
   import Logo from '../../../ui/components/Logo.svelte';
   import SupportCard from '../../../ui/components/SupportCard.svelte';
   import { LINKS } from '../../../lib/links';
 
   const version = browser.runtime.getManifest().version;
+
+  /** A newer published version, where one is known. */
+  let newer = $state<string | null>(null);
+  /** What the last press of "Check now" came to. */
+  let said = $state<'current' | 'failed' | null>(null);
+  let checking = $state(false);
+
+  async function checkNow() {
+    checking = true;
+    said = null;
+    const result = await call('update:check').catch(() => null);
+    checking = false;
+    newer = result?.version ?? null;
+    if (!result?.ok) said = 'failed';
+    else if (!result.version) said = 'current';
+  }
+
+  onMount(async () => {
+    newer = (await call('update:status')).version;
+  });
 
   const FEATURES = [
     'about.featurePanel',
@@ -32,6 +56,33 @@
     </p>
   </div>
 </div>
+
+<section class="updates">
+  <SettingRow label={t('update.check')} description={t('update.checkHint')}>
+    <Switch
+      label={t('update.check')}
+      checked={app.settings.checkUpdates}
+      onchange={(v) => void updateSettings({ checkUpdates: v })}
+    />
+    <Button icon="sync" loading={checking} onclick={checkNow}>{t('update.now')}</Button>
+  </SettingRow>
+  <div aria-live="polite">
+    {#if newer}
+      <p class="newer">
+        <span>{t('update.available', { version: newer })}</span>
+        <Button
+          variant="primary"
+          icon="external"
+          onclick={() => browser.tabs.create({ url: LINKS.kofi })}
+        >
+          {t('update.get')}
+        </Button>
+      </p>
+    {:else if said}
+      <p class="muted">{t(said === 'current' ? 'update.current' : 'update.failed')}</p>
+    {/if}
+  </div>
+</section>
 
 <section>
   <h2>{t('about.start')}</h2>
@@ -158,6 +209,17 @@
   }
   .credits {
     font-size: var(--fs-sm);
+  }
+  .updates {
+    max-width: 860px;
+  }
+  .newer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 20px;
+    font-size: var(--fs-lg);
+    font-weight: 800;
   }
   @media (max-width: 760px) {
     .hero {

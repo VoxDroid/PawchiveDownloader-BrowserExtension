@@ -8,6 +8,8 @@
   import { watchName, type WatchEntry } from '../../../lib/watch';
   import { app, fmt, t } from '../../../ui/state/app.svelte';
   import { describeText, sayError } from '../../../ui/state/errors';
+  import { sayLeftOut, sayWatchNote } from '../../../ui/state/appnote';
+  import AppWatches from '../AppWatches.svelte';
   import { toast } from '../../../ui/state/toasts.svelte';
   import Button from '../../../ui/components/Button.svelte';
   import Dialog from '../../../ui/components/Dialog.svelte';
@@ -37,8 +39,9 @@
   async function remove(entry: WatchEntry) {
     removing = null;
     try {
-      await call('watch:remove', { key: entry.key });
+      const { app: inApp } = await call('watch:remove', { key: entry.key });
       toast(t('watch.removed', { name: watchName(entry) }));
+      sayWatchNote('unwatch', inApp);
       await load();
     } catch (error) {
       sayError(error);
@@ -78,9 +81,10 @@
     if (!link.trim()) return;
     adding = true;
     try {
-      const { added, failed, error } = await call('watch:import', { lines: [link] });
+      const { added, failed, error, app: inApp } = await call('watch:import', { lines: [link] });
       if (added) {
         toast(t('watch.addedCount', { count: added }), 'success');
+        sayWatchNote('watch', inApp);
         link = '';
         await load();
       } else if (failed) sayNotAdded(failed, error);
@@ -100,6 +104,7 @@
     try {
       const result = await call('watch:download-new', { key: entry.key });
       if (result) toast(t('toast.queuedPosts', { count: entry.newPosts.length }), 'success');
+      sayLeftOut(result);
       await load();
     } catch (error) {
       sayError(error);
@@ -113,8 +118,9 @@
     if (text === null) return;
     try {
       const lines = text.split(/\r?\n/);
-      const { added, failed, error } = await call('watch:import', { lines });
+      const { added, failed, error, app: inApp } = await call('watch:import', { lines });
       toast(t('watch.addedCount', { count: added }), added ? 'success' : 'info');
+      sayWatchNote('watch', inApp);
       if (failed) sayNotAdded(failed, error);
       await load();
     } catch (error) {
@@ -166,6 +172,8 @@
     ? t('watch.schedule', { interval: t(`interval.${interval}`) })
     : t('watch.scheduleOff')}
 </p>
+
+<AppWatches />
 
 {#if entries === null}
   <p class="muted">{t('common.loading')}</p>

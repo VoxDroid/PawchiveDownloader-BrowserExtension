@@ -9,6 +9,7 @@
   import { pageUrls } from '../../../lib/pawchive/urls';
   import { fmt, t } from '../../../ui/state/app.svelte';
   import { sayError } from '../../../ui/state/errors';
+  import { sayLeftOut } from '../../../ui/state/appnote';
   import { toast } from '../../../ui/state/toasts.svelte';
   import Avatar from '../../../ui/components/Avatar.svelte';
   import Button from '../../../ui/components/Button.svelte';
@@ -134,7 +135,9 @@
             creatorId: f.creatorId,
             ...(f.tag ? { tag: f.tag } : {}),
           };
-    const { duplicate, inApp } = await call('jobs:start', { request });
+    const sent = await call('jobs:start', { request });
+    const { duplicate, inApp } = sent;
+    sayLeftOut(sent);
     if (inApp) toast(t(duplicate ? 'bridge.sentDuplicate' : 'bridge.sent'), 'success');
     else if (duplicate) toast(t('toast.alreadyQueued'), 'info');
     else toast(t('favorites.queued', { count: 1 }), 'success');
@@ -165,6 +168,8 @@
     {t('favorites.add')}
   </Button>
 </div>
+
+<p class="from-site">{t('sitefav.hint')}</p>
 
 <div class="filters">
   <Segmented
@@ -243,6 +248,11 @@
   }
   .filters {
     margin-bottom: 28px;
+  }
+  .from-site {
+    max-width: 720px;
+    margin-bottom: 24px;
+    color: var(--text-dim);
   }
   .add > :global(.field),
   .filters > :global(.field) {

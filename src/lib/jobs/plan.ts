@@ -1,4 +1,5 @@
 import { linksText } from '../pawchive/links';
+import { fileMark, isBrief } from '../pawchive/normalize';
 import { htmlToText } from '../pawchive/text';
 import type { Announcement, Comment, Post, PostFile } from '../pawchive/types';
 import { DEFAULT_SETTINGS, type Settings } from '../settings';
@@ -152,6 +153,8 @@ interface PlannedFile {
   url: string | null;
   relay: boolean;
   skip?: FileItem['skipReason'];
+  /** What the records of saved files know it by. */
+  mark: string | null;
 }
 
 function planFile(
@@ -167,25 +170,30 @@ function planFile(
   let relay = false;
   let skip: PlannedFile['skip'];
 
+  // (Said of its own: such a file does not come back.)
+  const left = isBrief(original) ? 'temporary' : 'preview-only';
   if (options.thumbnailsOnly) {
     // The media server is down: thumbnails, where there are any.
     if (file.thumbnailUrl) {
       url = file.thumbnailUrl;
       file = previewName(file);
-    } else skip = 'preview-only';
+    } else skip = left;
   } else if (file.previewOnly) {
-    if (options.previewOnly === 'relay') relay = true;
-    else if (options.previewOnly === 'thumbnail' && file.thumbnailUrl) {
+    if (options.previewOnly === 'relay') {
+      relay = true;
+      url = file.tempUrl ?? null;
+    } else if (options.previewOnly === 'thumbnail' && file.thumbnailUrl) {
       url = file.thumbnailUrl;
       file = previewName(file);
-    } else skip = 'preview-only';
+    } else skip = left;
   }
-  if (!skip && options.skipDownloaded && file.hash && known.has(file.hash)) skip = 'duplicate';
+  const mark = fileMark(post, original);
+  if (!skip && options.skipDownloaded && mark && known.has(mark)) skip = 'duplicate';
 
   const ctx = nameContext(post, creator, file, now);
   const path = buildFilePath(options.folderTemplate, options.fileTemplate, ctx);
   const entryName = buildFilePath('', options.fileTemplate, ctx);
-  return { file, path, entryName, url, relay, skip };
+  return { file, path, entryName, url, relay, skip, mark };
 }
 
 function baseItem(post: Post) {
@@ -250,7 +258,7 @@ export function planPost(
     label: p.file.name,
     path: p.path,
     source: { url: p.url, relay: p.relay, path: p.file.path, name: p.file.name },
-    hash: p.file.hash,
+    hash: p.mark,
     category: p.file.category,
     thumbnail: thumbnailOf(p),
     ...(p.skip ? { status: 'skipped' as const, skipReason: p.skip } : {}),
@@ -302,7 +310,7 @@ export function planPost(
     entries.push({
       name: p.entryName,
       source: { url: p.url, relay: p.relay, path: p.file.path, name: p.file.name },
-      hash: p.file.hash,
+      hash: p.mark,
       category: p.file.category,
       thumbnail: thumbnailOf(p),
     });
@@ -468,7 +476,9 @@ export function computeStats(items: readonly Item[]): JobStats {
 export function hashesOf(posts: readonly Post[]): string[] {
   return [
     ...new Set(
-      posts.flatMap((p) => p.files.map((f) => f.hash).filter((h): h is string => Boolean(h))),
+      posts.flatMap((p) =>
+        p.files.map((f) => fileMark(p, f)).filter((h): h is string => Boolean(h)),
+      ),
     ),
   ];
 }

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { browser } from 'wxt/browser';
-  import type { BridgeStatus } from '../../lib/bridge';
+  import { appTakesTemporary, type BridgeStatus } from '../../lib/bridge';
   import { call } from '../../lib/messages';
   import { app, t, updateSettings } from '../../ui/state/app.svelte';
   import { toast } from '../../ui/state/toasts.svelte';
@@ -10,6 +10,7 @@
   import TextInput from '../../ui/components/TextInput.svelte';
   import SettingRow from './SettingRow.svelte';
   import SettingSection from './SettingSection.svelte';
+  import AppWatches from './AppWatches.svelte';
 
   const APP_URL = 'https://github.com/VoxDroid/PawchiveDownloader';
 
@@ -76,12 +77,24 @@
     </Button>
   </div>
 
+  {#if status?.paired && !appTakesTemporary(status.version)}
+    <p class="old">{t('bridge.oldAppLarge')}</p>
+  {/if}
+
   {#if paired}
+    <AppWatches settings />
     <SettingRow label={t('bridge.sendToApp')} description={t('bridge.sendToAppHint')}>
       <Switch
         label={t('bridge.sendToApp')}
         checked={app.settings.sendToApp}
         onchange={(v) => void updateSettings({ sendToApp: v })}
+      />
+    </SettingRow>
+    <SettingRow label={t('bridge.watchInApp')} description={t('bridge.watchInAppHint')}>
+      <Switch
+        label={t('bridge.watchInApp')}
+        checked={app.settings.watchInApp}
+        onchange={(v) => void updateSettings({ watchInApp: v })}
       />
     </SettingRow>
     <SettingRow label={t('bridge.unpair')} description={t('bridge.unpairHint')}>
@@ -145,5 +158,9 @@
   }
   .get {
     padding: 6px 0;
+  }
+  .old {
+    padding: 4px 0 8px;
+    color: var(--warning);
   }
 </style>

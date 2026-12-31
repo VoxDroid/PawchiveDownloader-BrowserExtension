@@ -36,7 +36,8 @@ Chrome, Edge and Firefox packages.
   reach only its own handlers. With the desktop app paired, `src/lib/bridge.ts`
   hands jobs to the app on `127.0.0.1` instead (see the app's `docs/BRIDGE.md`);
   when the app that runs does not know this browser any more, nothing is sent
-  and the options page offers to pair again.
+  and the options page offers to pair again. Watch changes go to the app through
+  `src/lib/appwatch.ts` (see below).
 - **Offscreen document** (`src/entrypoints/offscreen`). Chrome's service
   worker cannot create object URLs, so ZIP archives are built in an offscreen
   page. Before each request it asks the background to pace it, so one limiter
@@ -136,6 +137,57 @@ page hears of them and sends a copy into the panel; `entrypoints/content` drops
 every click, key, input and change there that is neither real nor one of those
 copies (`byHand`). Components must therefore change their state directly, not
 by sending events to themselves.
+
+## Large temporary files
+
+Pawchive keeps very large videos and archives for some weeks only. Such a file
+has no `path`, is marked `deferred`, and only the full post has its
+`temp_download_url` (video) or `temp_url`. `normalize.ts` reads them as the
+desktop app does (`PostFile.path` is empty, `tempUrl` has the link), so both
+number the files of a post alike. They count as preview-only, so they go first
+in the queue. The engine uses the link of the post while it works, and reads the
+post page after a failure. `/f/` and `/d/` links are accepted; `/v/` is only for
+watching. `/d/` links start over every time: the extension never resumes a
+download in the middle. They have no checksum, so the records of saved files
+know them by `fileMark` (post, name and link). While the site gives no link,
+a record of that post and name counts, whatever link it had. Without any link
+and no record the item fails (not skipped), so that it is told of and retried.
+
+## Watching in the desktop app
+
+`src/lib/appwatch.ts` keeps what the paired app has not taken in
+`local:appPending`: one entry for each creator or tag, the newest change wins,
+5,000 entries and 90 days at most. It is flushed after each change, on the
+minute's alarm and when a page asks for the app's state. A closed app stops the
+run, and so does one that does not know this browser (`unknown-browser`). Each
+change goes with the time it was made (`at`), so that the app keeps a choice
+made there since. A new pairing keeps what was picked by hand and the stops of
+what is not watched again; ending it here drops all. What the app is too old
+for (`unwatch` without the feature, a tag before 2.5.0) stays and is shown in
+Settings. `local:appOffer` remembers since when the
+app was told of each change, for the one-time offer of creators watched before.
+`local:appSwitch` is "Watch in the app too" as last acted on: it is compared at
+the start and before each send, and a listener registered at once wakes the
+worker for a change. Switched off, what waits is dropped, but what was picked
+from a site's favorites (`byHand`) is still sent.
+
+## Favorites of a site's account
+
+`src/lib/pawchive/account.ts` and `entrypoints/content/views/SiteFavoritesView.svelte`.
+On a press only, the content script asks
+`<origin>/api/v1/account/favorites?type=artist` and `?type=post` from the page's
+own origin, so the browser adds the sign-in and the extension never sees it.
+Only ids, services, names and titles are read from the answer. This is the
+interface of the software the sites run; it is not proven against the live sites.
+
+## New versions
+
+`src/lib/update.ts`. Only with the setting on (or on **Check now**) the
+background asks GitHub's `releases/latest`, at most once a day (an hour after a
+failure). GitHub allows any origin, so no permission is needed and none is
+added: a new required permission would switch the extension off on update. The
+popup asks once whether to turn it on, from its second opening
+(`local:updateAsk`); any change of the switch answers the question.
 
 ## Politeness
 

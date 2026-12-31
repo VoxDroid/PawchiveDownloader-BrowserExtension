@@ -131,6 +131,21 @@ function result<T>(request: IDBRequest<T>): Promise<T> {
 export const postKey = (ref: PostRef): string => `${ref.service}:${ref.creatorId}:${ref.postId}`;
 
 /**
+ * The records that say a file is saved. A large file the site gives no link to
+ * just now (its mark ends in a bare `|`, see fileMark) goes by its post and
+ * name, whichever link it had when it was saved.
+ */
+async function recordsOf(store: IDBObjectStore, mark: string): Promise<FileRecord[]> {
+  if (mark.startsWith('temp:') && mark.endsWith('|')) {
+    const all = IDBKeyRange.bound(mark, `${mark}\uffff`);
+    const records = (await result(store.getAll(all))) as FileRecord[];
+    return records.map((record) => ({ ...record, hash: mark }));
+  }
+  const record = (await result(store.get(mark))) as FileRecord | undefined;
+  return record ? [record] : [];
+}
+
+/**
  * Which of these files were downloaded before. With `present`, only those
  * still on disk count: a file deleted since is downloaded again.
  */
@@ -145,10 +160,7 @@ export async function knownHashes(
   const store = tx.objectStore('files');
   const records: FileRecord[] = [];
   await Promise.all(
-    hashes.map(async (hash) => {
-      const record = (await result(store.get(hash))) as FileRecord | undefined;
-      if (record) records.push(record);
-    }),
+    hashes.map(async (hash) => void records.push(...(await recordsOf(store, hash)))),
   );
   if (!present) return new Set(records.map((r) => r.hash));
   return present(records).catch(() => new Set(records.map((r) => r.hash)));

@@ -9,6 +9,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fakeApp, paired, type FakeApp } from './fake-app';
 import { CREATOR_URL, expect, POST_URL, recordedDownloads, test as base } from './fixtures';
+import { stopWorker } from './next-helpers';
 
 interface Port {
   postMessage(message: unknown): void;
@@ -425,10 +426,13 @@ test.describe('the desktop app', () => {
       },
     ];
     for (const { request, label } of requests) {
+      // (This app is too old for the large temporary files, and says so where
+      // it reads the posts itself.)
       expect(await send(page, 'bridge:send', { request })).toEqual({
         ok: true,
         jobId: 'app-1',
         duplicate: false,
+        large: true,
       });
       expect(await logs(page)).toContain(`Sent "${label}" to the desktop app`);
     }
@@ -442,12 +446,8 @@ test.describe('the desktop app', () => {
     await send(page, 'bridge:action', { jobId: 'app-1', action: 'pause' });
     expect(calls(app, '/v1/jobs/app-1/pause')).toHaveLength(1);
     expect(
-      await send(page, 'bridge:watch', {
-        service: 'patreon',
-        creatorId: CREATOR_ID,
-        name: 'Histy',
-      }),
-    ).toEqual({ ok: true, added: true });
+      await send(page, 'watch:add', { service: 'patreon', creatorId: CREATOR_ID, name: 'Histy' }),
+    ).toMatchObject({ app: 'sent' });
 
     // The app is closed: said so, without an error.
     app.running = false;
@@ -1401,18 +1401,6 @@ test.describe('requests from the pages', () => {
 
 // ------------------------------------------------------ starting the worker
 
-/** Stops the service worker as the browser does when it is idle. */
-async function stopWorker(context: BrowserContext, worker: Worker, page: Page): Promise<void> {
-  // Gone with this worker: what tells it apart from the next one.
-  await worker.evaluate(() => {
-    (globalThis as unknown as Kept).__old = true;
-  });
-  const session = await context.newCDPSession(page);
-  await session.send('ServiceWorker.enable');
-  await session.send('ServiceWorker.stopAllWorkers');
-  await session.detach();
-}
-
 /** So many stored log lines that reading them keeps the start busy for a moment. */
 const fillLog = (worker: Worker) =>
   worker.evaluate(() =>
@@ -1845,7 +1833,8 @@ test.describe('with downloads sent to the desktop app', () => {
     const [entry] = await send<Array<{ id: string }>>(page, 'history:list');
     await expect
       .poll(() => send(page, 'history:requeue', { id: entry!.id }))
-      .toEqual({ duplicate: false, inApp: true });
+      // (This app is too old for the large temporary files.)
+      .toEqual({ duplicate: false, inApp: true, large: true });
     expect(sent().at(-1)).toMatchObject({ kind: 'refs', refs: [{ postId: '602' }] });
     expect(await jobList(page)).toHaveLength(1);
   });

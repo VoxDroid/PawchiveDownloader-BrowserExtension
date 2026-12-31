@@ -1,0 +1,16 @@
+{
+  "extName": {
+    "message": "Pawchive Downloader",
+    "description": "Extension name"
+  },
+  "extDescription": {
+    "message": "Tải bài đăng, tệp đính kèm và cả nhà sáng tạo từ Pawchive, Kemono và Coomer, có tệp ZIP, theo dõi và ứng dụng máy tính.",
+    "description": "Store and browser description, at most 132 characters"
+  },
+  "cmdTogglePanel": {
+    "message": "Mở hoặc đóng bảng tải"
+  },
+  "cmdDownloadPage": {
+    "message": "Tải bài đăng đang xem"
+  }
+}
